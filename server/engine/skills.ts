@@ -188,7 +188,7 @@ export function applySkillChoice(
  *   나에게 걸린 부정한 효과(효과 감소 · 출혈) 중 무작위 하나의 남은 턴 −N(Max는 정화).
  * - 디자인어: 내 배율을 걸거나 키운다(enhanceMermaidAfter). Lv.6부터 상대가 쌓아 둔 배율을 ÷N(Max는 ×1로).
  *   Lv.Max는 상대가 고르는 기술의 효과를 ÷10으로 만들고 그것이 2턴(쌓이면 최대 5턴) 이어지며, 내 다음 차례까지 상대 기술을 20% 확률로 피한다.
- * - 특허랑이: 상대 체력 `−값 × 배율`(가진 만큼만 — 빼앗지 않는다) · 출혈 +턴(한 턴의 양 = 공격력의 50%). Lv.6부터
+ * - 특허랑이: 상대 체력 `−값 × 배율`(가진 만큼만 — 빼앗지 않는다) · 출혈 +턴(한 턴의 양 = 보호막 등을 지나 체력에 든 피해의 50% — 다 막히면 출혈 없음, 2026-11-28). Lv.6부터
  *   상대의 회복 효율 −N%(상대의 다음 1턴), Lv.Max는 상대의 이로운 효과를 모두 걷는다.
  * 상대에게 거는 것(특허랑이 전부 · 디자인어의 배율 나누기와 ÷10)은 상대의 기술 회피(디자인어 Lv.Max)에 걸리면 하나도 들지 않는다.
  * 경험치는 깎지 않는다(레벨은 쌓아 올린 강화 단계다). 배율·나눗셈을 쓰는지·쿨타임을 거는지는 부르는 쪽이 정한다.
@@ -282,7 +282,7 @@ function applyEnhanceEffect(
     }
   }
 
-  // 출혈 · 지속 회복을 더한다(턴은 더하고 상한에서 자른다). 한 턴의 양 = 이번에 건 카드 수치의 50%(enhanceDotTick) — 중첩 없음.
+  // 출혈 · 지속 회복을 더한다(턴은 더하고 상한에서 자른다). 한 턴의 양 = cardValue의 50%(enhanceDotTick) — 지속 회복은 카드 수치, 출혈은 체력에 든 피해 — 중첩 없음.
   // 그 편이 지금 차례인 편이면(내가 나에게 건 지속 회복) 이번 차례 끝에는 들지 않도록 fresh에 함께 적어 둔다 — "발동 턴의 다음 턴부터".
   const addDot = (side: SideId, kind: 'bleed' | 'regen', turns: number, cardValue: number) => {
     const d = (enh[kind][side] ??= { turns: 0, amount: 0 });
@@ -401,7 +401,9 @@ function applyEnhanceEffect(
         foe.pendingExtraDraws = 0;
         if (enh.evade) enh.evade[opponent] = 0;
       }
-      bleedAdded = addDot(opponent, 'bleed', enhanceTigerBleedTurns(level) + myAcorn.bleedTurns, Math.round(atkBase * (1 + atkPct / 100)));
+      // 출혈은 **체력에 든 피해**를 기준으로 건다(2026-11-28 요청) — 대상의 피해 감소 · 다음 공격 −% · 보호막을 지나고 남은 피해(추가 발동 포함)의 50%.
+      // 보호막에 다 막히면 출혈도 걸리지 않는다. 남은 체력에서 자르기 전의 값을 쓴다(체력이 바닥인 대상 · 번영전의 0 체력에도 출혈이 약해지지 않게).
+      if (hit.landed > 0) bleedAdded = addDot(opponent, 'bleed', enhanceTigerBleedTurns(level) + myAcorn.bleedTurns, hit.landed);
       const healCut = Math.min(ACORN_CAPS.healCut, enhanceTigerHealCut(level) + myAcorn.healCut + (wasBleeding ? myAcorn.healCutBleed : 0));
       if (healCut > 0) {
         const c = (enh.healCut[opponent] ??= { turns: 0, pct: 0 });

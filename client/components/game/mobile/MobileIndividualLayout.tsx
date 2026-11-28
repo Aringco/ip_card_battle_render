@@ -8,6 +8,7 @@ import type { AnimationState, PlayerEmoticon } from '@/hooks/useAnimationQueue';
 import type { ReceivedEmote } from '@/hooks/useWebSocket';
 import { canUseSkill, finishingMove, levelOf, withDisplayedExp, withDisplayedHp, withDisplayedTeams } from '@/lib/skills';
 import { isFinished, opponentOrder, sideColor, sideName, withDisplayedFinish } from '@/lib/individual';
+import { useRightOpponent } from '@/lib/useRightOpponent';
 import { useGameHotkeys } from '@/lib/useGameHotkeys';
 import { PLAY_ASSETS } from '@/lib/playAssets';
 import { EffectLayer } from '@/components/effects/EffectLayer';
@@ -32,7 +33,10 @@ import { MobilePhase, PHASE_HERO_MS } from './MobilePhase';
 import type { MobilePhaseKind } from './MobilePhase';
 import { MobileNotice } from './MobileNotice';
 import { StatusSheet } from './StatusSheet';
-import { MobileTargetPicker, OpponentListSheet } from './IndividualPanels';
+import { OpponentListSheet } from './IndividualPanels';
+import { TargetPicker } from '../TargetPicker';
+import { OpponentFan, fanOrder } from '../OpponentFan';
+import { PinIcon } from '../PinIcon';
 import { PANEL_AREA, useSwipeGestures } from './useSwipePanels';
 
 function shakeScale(level: number): number {
@@ -43,8 +47,6 @@ const CARDS_LINGER_MS = 900;
 const CARDS_RISE_MS = 400;
 const LEVELUP_FX_MS = 1450;
 const PROMO_FX_MS = 2700;
-/** 내가 다른 상대를 노렸을 때 그 상대를 오른쪽에 잠깐 세워 두는 시간 — 체력이 깎이고 상태가 붙는 연출을 보고 돌아온다 */
-const ATTACK_SHOW_MS = 4500;
 
 /** 'mine' 내 카드 상세 · 'oppList' 상대 목록 · 'oppDetail' 고른 상대의 카드 상세 · 'cards' 기술 카드 띠 */
 type Panel = 'cards' | 'mine' | 'oppList' | 'oppDetail';
@@ -53,10 +55,10 @@ type Panel = 'cards' | 'mine' | 'oppList' | 'oppDetail';
  * 개인전(3명 이상) 모바일(가로 폰) 화면 — 팀전 모바일 배치(MobileLayout)와 같은 모양에, 상대가 여럿인 것만 다르다.
  *
  * - 왼쪽은 나, 오른쪽은 **지금 차례인 상대**(내 차례에는 마지막으로 차례였던 상대). 두 열 · 이름 · 체력 막대는 그 사람이 대기실에서 고른 색이다.
- *   내가 오른쪽에 없는 상대를 노리면 그 상대를 잠깐(ATTACK_SHOW_MS) 오른쪽에 세워 깎이는 체력 · 붙는 상태를 보여 준다.
+ *   내가 오른쪽에 없는 상대를 노리면 그 상대를 잠깐(useRightOpponent의 ATTACK_SHOW_MS) 오른쪽에 세워 깎이는 체력 · 붙는 상태를 보여 준다.
  * - 손짓: 오른쪽 → 왼쪽은 **상대 목록**(한 사람을 고른 채 한 번 더 밀면 그 사람의 카드 상세), 왼쪽 → 오른쪽은 내 카드 상세(상세 · 목록이
  *   열려 있으면 한 단계씩 닫는다), 아래 → 위는 기술 카드 띠(위 → 아래로 닫는다). 다른 곳을 누르면 닫힌다.
- * - 공격 카드(특허랑이 · 강화 방 Lv.6+ 디자인어 — needsTarget)는 대상 고르기 창(MobileTargetPicker)을 띄운다. 한 번 눌러 고르고, 한 번 더
+ * - 공격 카드(특허랑이 · 강화 방 Lv.6+ 디자인어 — needsTarget)는 대상 고르기 창(TargetPicker의 focus 모드 — 정보 카드)을 띄운다. 한 번 눌러 고르고, 한 번 더
  *   누르면 확정 — 고른 채 오른쪽 → 왼쪽으로 밀면 그 상대의 카드 상세가 이 위에 열린다.
  *
  * ⚠️ 판단(내 차례 · 순위가 정해진 사람은 조작 잠금 · 고를 기술이 없으면 자동 턴 마치기 · 화면상 값)은 PC의 IndividualLayout과 같은 기준이다 —
@@ -110,17 +112,10 @@ export function MobileIndividualLayout({
   const enhance = !!gameState.enhance;
 
   // ── 오른쪽에 세울 상대 — 지금 차례인 상대, 내 차례에는 직전 상대. 내가 노린 상대는 잠깐 그 자리를 빌린다.
-  const opponents = opponentOrder(gameState, mySide, mySide);
-  const lastOpp = useRef<SideId | null>(null);
-  if (activeSide !== leftSide && opponents.includes(activeSide)) lastOpp.current = activeSide;
-  const baseRight: SideId | null =
-    lastOpp.current && opponents.includes(lastOpp.current)
-      ? lastOpp.current
-      : (opponents.find(s => !isFinished(gameState, s)) ?? opponents[0] ?? null);
-  const [attackShow, setAttackShow] = useState<SideId | null>(null);
-  const attackTimer = useRef(0);
-  useEffect(() => () => window.clearTimeout(attackTimer.current), []);
-  const rightSide: SideId | null = attackShow ?? baseRight;
+  //   세워 둔 상대가 탈락하면 "탈락"을 잠깐 보인 뒤 다음 생존 상대로 바꾼다(lib/useRightOpponent.ts — PC 강화 판과 같다).
+  //   정보 카드(docs/OPPONENT_CARDS_ROADMAP.md) — 위 띠의 상대 이름을 누르면 상대 카드가 판 위에 펼쳐진다(한 번 누름 = focus · 판 오른쪽 미리보기, 한 번 더 = 고정).
+  const { opponents, rightSide, attackShow, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, leftSide, activeSide);
+  const [fanOpen, setFanOpen] = useState(false);
 
   // ── 단계 표시 · 카드 레벨 붙들기(팀전 MobileLayout과 같다)
   const lastPhase = useRef<MobilePhaseKind>('opponent');
@@ -193,17 +188,12 @@ export function MobileIndividualLayout({
   }, [isMyChoiceTurn]);
   useGameHotkeys(paused || picking !== null);
 
-  const showAttacked = useCallback(
-    (target: SideId) => {
-      if (target === baseRight) return;
-      setAttackShow(target);
-      window.clearTimeout(attackTimer.current);
-      attackTimer.current = window.setTimeout(() => setAttackShow(null), ATTACK_SHOW_MS);
-    },
-    [baseRight],
-  );
+  // 대상을 고르는 기술 — 카드를 바닥에 찍는 연출(SkillChoiceBar의 slam)은 대상을 고른 직후로 미룬다(취소하면 버린다)
+  const pendingSlam = useRef<(() => void) | null>(null);
+  // 고른 기술 카드의 칸 — 대상 고르기가 복제해 화면 아래 가운데로 들어 올린다(TargetPicker useSkillLift)
+  const [pickCell, setPickCell] = useState<HTMLElement | null>(null);
   const handleChoose = useCallback(
-    (animal: Animal) => {
+    (animal: Animal, slam: () => void, cell: HTMLElement | null) => {
       const level = mySide ? levelOf(skillPreviewGameState, mySide, animal) : 0;
       if ((animal === 'tiger' || animal === 'mermaid') && needsTarget(gameState, animal, level)) {
         if (targets.length === 1) {
@@ -213,8 +203,12 @@ export function MobileIndividualLayout({
           return;
         }
         if (targets.length > 0) {
+          pendingSlam.current = slam;
+          setPickCell(cell);
           setPicking(animal);
           setPickFocus(null);
+          setFanOpen(false);
+          return true;
         }
         return;
       }
@@ -227,6 +221,8 @@ export function MobileIndividualLayout({
     (target: SideId) => {
       if (!picking) return;
       holdCards();
+      pendingSlam.current?.();
+      pendingSlam.current = null;
       showAttacked(target);
       onChooseSkill(picking, target);
       setPicking(null);
@@ -336,9 +332,20 @@ export function MobileIndividualLayout({
         <div className="m-top-side m-top-right">
           <span className="m-pause-slot" aria-hidden />
           {rightSide && (
-            <span className="m-name" data-colored="" data-attacked={attackShow ? '' : undefined} style={nameStyle(rightColor)} title={nameOf(rightSide)}>
-              {nameOf(rightSide)}
-            </span>
+            // 상대 정보 카드 펼치기(R2) — 누르면 판 위에 상대 카드가 펼쳐진다. 핀 = 그 사람을 고정했는가(R5)
+            <button
+              type="button"
+              className="m-name m-name-btn"
+              data-colored=""
+              data-attacked={attackShow ? '' : undefined}
+              style={nameStyle(rightColor)}
+              title={nameOf(rightSide)}
+              aria-expanded={fanOpen}
+              onClick={() => setFanOpen(o => !o)}
+            >
+              <span className="m-name-text">{nameOf(rightSide)}</span>
+              <PinIcon filled={pinned === rightSide} className="m-name-pin" />
+            </button>
           )}
         </div>
         <div className="m-notice-float">
@@ -394,12 +401,32 @@ export function MobileIndividualLayout({
         </div>
       </section>
 
+      {/* 상대 정보 카드 펼치기 — 판 위에, 오른쪽에서 왼쪽으로 열린다(22-player-cards.css .ofan-m) */}
+      <OpponentFan
+        open={fanOpen && picking === null}
+        gameState={hpState}
+        sides={fanOrder(gameState, mySide, activeSide)}
+        activeSide={activeSide}
+        preview={preview}
+        pinned={pinned}
+        mode="focus"
+        className="ofan-m"
+        onPreview={setPreview}
+        onPin={togglePin}
+        onClose={() => setFanOpen(false)}
+      />
+
       {picking && isMyChoiceTurn && (
-        <MobileTargetPicker
+        <TargetPicker
           gameState={hpState}
+          previewState={skillPreviewGameState}
+          team={mySide}
+          sourceCell={pickCell}
           animal={picking}
           targets={targets}
-          lethal={mySide && picking === 'tiger' ? finishingMove(skillPreviewGameState, mySide, 'tiger').targets : []}
+          lethalTargets={mySide && picking === 'tiger' ? finishingMove(skillPreviewGameState, mySide, 'tiger').targets : []}
+          paused={paused}
+          mode="focus"
           focus={pickFocus}
           onFocus={setPickFocus}
           onPick={handlePick}

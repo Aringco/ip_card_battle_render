@@ -773,7 +773,15 @@
 .play-cell-exp-b { --exp-w: calc(var(--pf-w) * 0.14300); }
 .exp-row      { gap: calc(var(--exp-w) * 0.035); padding-inline: calc(var(--exp-w) * 0.035); }
 .exp-row-face { width: calc(var(--exp-w) * 0.26); height: calc(var(--exp-w) * 0.26); }
-.exp-row-lv   { padding-inline: calc(var(--exp-w) * 0.045); }
+/* 레벨 칸의 폭은 **Lv.Max 칸을 기준으로 고정**한다(2026-11-28 요청 — 레벨 숫자가 바뀔 때마다 칸 폭이 달라졌다: "1" 0.156 · "10" 0.246 · "Max" 0.203).
+   폭 = "Max" 글자(이 글꼴에서 자간 −0.06em일 때 1.861em × 아래 Max 글자 크기 0.096 = 0.1787) × 글씨 크기 단계 + 안여백 0.012 × 2.
+   글자는 가운데 정렬이라 "10"(0.156)도 들어간다. 글꼴 · Max 글자 크기 · 자간을 바꾸면 0.1787을 다시 잴 것.
+   작은 화면 단계(09-responsive-tiers)의 글자 하한(px)이 이 폭을 넘으면 잘리지 않게 그 글자 폭까지는 넓어진다(min-width). */
+.exp-row-lv {
+  width: calc(var(--exp-w) * (0.1787 * var(--font-scale) + 0.024));
+  min-width: max-content;
+  padding-inline: calc(var(--exp-w) * 0.012);
+}
 /* 글자는 0.8배로 줄였다(요청: 0.062/0.16/0.12 → 아래 값). 그 전 크기에서는 "0/20"의
    분모가 옆 칸(얼굴)에 닿아 잘려 보였다. */
 .exp-row-lv-cap { font-size: calc(var(--exp-w) * 0.0496 * var(--font-scale)); }
@@ -783,7 +791,6 @@
    레벨 칸이 두 자리 레벨("10")보다 22px 넓어져 옆의 "10/20"이 잘렸다 — 그래서 자간을 좁히고 이 칸만 안여백을 줄여 두 자리 레벨 칸과
    거의 같은 폭에 담고, 경험치 숫자도 이 줄에서만 조금 줄인다. */
 .exp-row-lv-max  { font-size: calc(var(--exp-w) * 0.096 * var(--font-scale)); letter-spacing: -0.06em; }
-.exp-row-lv:has(> .exp-row-lv-max) { padding-inline: calc(var(--exp-w) * 0.012); }
 .exp-row:has(.exp-row-lv-max) .exp-row-value { font-size: calc(var(--exp-w) * 0.084 * var(--font-scale)); }
 .exp-row-lv-over { font-size: calc(var(--exp-w) * 0.074 * var(--font-scale)); margin-top: calc(var(--exp-w) * 0.012); }
 .exp-row-value  { font-size: calc(var(--exp-w) * 0.096 * var(--font-scale)); }

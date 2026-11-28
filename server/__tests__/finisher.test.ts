@@ -25,6 +25,13 @@ describe('finisherTargets', () => {
     expect([...finisherTargets([skill('rabbit', { A: 800, B: 30 }, 0, 25), { type: 'gameEnd', winner: 'A', reason: 'knockout' }])]).toEqual([[0, 'A']]);
   });
 
+  it('번영전 — 진 쪽이 체력 0에 머물러 있어도 승리선에 닿은 쪽을 비춘다', () => {
+    const ev: GameEvent[] = [skill('rabbit', { A: 0, B: 800 }, 0, 25), { type: 'gameEnd', winner: 'B', reason: 'knockout' }];
+    expect([...finisherTargets(ev, false)]).toEqual([[0, 'B']]);
+    // 기본 판이면 0인 쪽(체력 0으로 진 쪽)
+    expect([...finisherTargets(ev)]).toEqual([[0, 'A']]);
+  });
+
   it('체력과 무관한 순위(항복 · 턴 제한)와 판 끝에는 끼우지 않는다', () => {
     expect(finisherTargets([{ type: 'ranked', team: 'p2', rank: 3, reason: 'forfeit' }]).size).toBe(0);
     expect(finisherTargets([skill('tiger', { A: 30, B: 5 }), { type: 'gameEnd', winner: 'A', reason: 'turnLimit' }]).size).toBe(0);

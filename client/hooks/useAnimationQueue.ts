@@ -2,10 +2,11 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Animal, ClientGameEvent, ClientGameState, EnhanceStatus, FinishReason, Place, StackedCard, SideId } from 'shared';
-import { ANIMALS, ENHANCE_SLAM_FROM, FINISHER_BURST_MS, FINISHER_GATHER_MS, cloneEnhanceStatus, enhanceSlamLandMs, enhanceSlamMs, finisherLeadMs, finisherTargets } from 'shared';
+import { ANIMALS, ENHANCE_SLAM_FROM, FINISHER_BURST_MS, FINISHER_GATHER_MS, cloneEnhanceStatus, enhanceSlamLandMs, enhanceSlamMs, finisherLeadMs, finisherTargets, losesAtZero } from 'shared';
 import { ANIMAL_INFO } from '@/lib/animals';
 import { SKILL_TITLE } from '@/lib/skillInfo';
-import { playRandomSound, playRandomSoundSequence } from '@/lib/sounds';
+import { pickSfx, playRandomSound, playRandomSoundSequence, playSfxSrc, playSoundClip } from '@/lib/sounds';
+import type { SfxName } from '@/lib/assetManifest';
 import { SLOT_SPIN_DUR, SLOT_TOTAL_DUR, WOOL_BALL_DUR, PLACE_DRAW_STEP, rollDrawStep } from '@/lib/drawTiming';
 
 type DeltaKey = `${SideId}:${Animal}`;
@@ -275,6 +276,10 @@ const FESTIVAL_START_INFO_DUR = 2600; // "이제부터 K턴마다 N회!" 규칙 
 const DECISIVE_HIT_DUR = 1800;
 // 마무리 연출 — 빛이 모이는 동안(화면이 느려진다) · 터진 뒤 여운(shared/finisher.ts — 서버 유예와 같은 값)
 export const FINISHER_GATHER_DUR = FINISHER_GATHER_MS;
+/** 차오르는 소리 — rise.mp3의 이 구간(초)을 1배속으로(길이는 shared FINISHER_CHARGE_MS와 짝). 소리가 커서(꼭대기 1.0) 조금 줄여 튼다. */
+const FINISHER_CHARGE_FROM_SEC = 1;
+const FINISHER_CHARGE_TO_SEC = 4;
+const FINISHER_CHARGE_VOLUME = 0.8;
 export const FINISHER_BURST_DUR = FINISHER_BURST_MS;
 // 싹쓸이 — 카드가 다 날아가 필드가 빈 뒤 "싹쓸이!"가 뜨고(그때 보너스 경험치가 오른다), 이어 새 카드가 한 장씩 깔린다.
 // 서버 room.ts의 TL_SWEEP_MS(= 이 셋의 합)와 같은 값이어야 한다.
@@ -759,22 +764,43 @@ export function useAnimationQueue(
     // ── 마무리 연출: 한 사람의 승패(팀전 판 끝 · 개인전 순위 — 체력 0 · 승리선)를 정한 체력 변화 바로 앞에서, 그 사람의 체력 막대 ·
     // 정보창이 커지고 화면이 느려지며 빛이 모였다가 터지는 순간 체력이 움직인다(2026-11-07). 어느 이벤트 앞에 누구에게인지는
     // shared finisherTargets — 서버 settleTimelineMs가 같은 함수로 그 길이를 판의 유예에 얹는다(그동안 판이 흐르지 않는다).
-    const finTargets = finisherTargets(lastEvents);
-    const playFinisherBefore = (ev: ClientGameEvent) => {
+    // 번영전은 체력 0이 지는 것이 아니다 — 그 판의 판 끝은 승리선 도달이라 이긴 쪽을 비춘다
+    const finTargets = finisherTargets(lastEvents, gameState ? losesAtZero(gameState) : true);
+    // 판을 끝내는 체력 변화 앞의 마무리 연출. 끼웠으면 true — 회복으로 끝내는 판이면 그 회복 소리를 여기서 내므로 지속 회복 틱은 제 소리를 뺀다.
+    const playFinisherBefore = (ev: ClientGameEvent): boolean => {
       const side = finTargets.get(lastEvents.indexOf(ev));
-      if (side === undefined) return;
+      if (side === undefined) return false;
       const at = cursor;
       const id = ++floatIdCounter;
       // 회복으로 끝내는 판(상표토끼 · 지속 회복) — 빛을 주황이 아니라 초록으로(2026-11-17 요청)
       const heal = (ev.type === 'skillApplied' && ev.animal === 'rabbit') || (ev.type === 'enhanceTick' && ev.kind === 'regen');
       sched(() => setFinisher({ id, side, heal }), at);
+      // 소리(2026-11-28 요청) — 차오르는 소리(rise.mp3의 1~4초 구간) → 정적 → 터지는 소리(쓰러뜨림 whoosh · 회복으로 목표 달성 healfull).
+      // 빛이 모이는 시간이 이 순서의 합이고(shared/finisher.ts), 터지는 연출 · 체력 변화는 터지는 소리가 가장 커지는 순간(FINISHER_IMPACT_MS 뒤)이다.
+      sched(() => playSoundClip('rise', FINISHER_CHARGE_FROM_SEC, FINISHER_CHARGE_TO_SEC, 1, FINISHER_CHARGE_VOLUME), at);
+      // 터지는 소리는 **그 소리가 가장 커지는 순간**을 터지는 순간(impact)에 맞춰 튼다(lib/sounds.ts SFX_PEAK_SEC — 2026-11-28 요청).
+      // 회복은 세 소리를 한꺼번에 겹친다 — healfull(0.44초) · heal1(0.86초) · heal2(1.42초)가 차례로 가장 커져, 터진 뒤에도 차오름이 이어진다.
+      // 특허랑이로 쓰러뜨리면 발톱 소리도 같은 순간에 가장 커지게 여기서 튼다(tiger_1~3은 0.6 ~ 1.14초에 가장 크다 — 정적 끝무렵부터 울리기 시작한다).
+      // 그 기술 연출(아래 tiger 블록)은 이때 제 소리를 내지 않는다.
+      const impact = at + FINISHER_GATHER_DUR;
+      const atPeak = (name: SfxName, along: SfxName[] = []) => {
+        const s = pickSfx(name);
+        if (!s) return;
+        sched(() => {
+          playSfxSrc(s.src);
+          along.forEach(n => playRandomSound(n));
+        }, Math.max(at, impact - s.peakMs));
+      };
+      if (heal) atPeak('healfull', ['heal1', 'heal2']);
+      else atPeak('whoosh');
+      if (!heal && ev.type === 'skillApplied' && ev.animal === 'tiger') atPeak('tiger');
       sched(() => {
         setScreenShakeLevel(3);
-        playRandomSound('bomb');
         sched(() => setScreenShakeLevel(0), SHAKE_PULSE_DUR);
       }, at + FINISHER_GATHER_DUR);
       sched(() => setFinisher(prev => (prev?.id === id ? null : prev)), at + FINISHER_GATHER_DUR + FINISHER_BURST_DUR);
       cursor = at + finisherLeadMs(ev, TIGER_RECOIL_DUR);
+      return true;
     };
     let bonusRollTeam: SideId | null = null;
     let bonusRollRemaining = 0;
@@ -1219,7 +1245,8 @@ export function useAnimationQueue(
         // 특허랑이의 대상은 서버가 알려준 값을 그대로 쓴다(개인전). 팀전 이벤트에는 target이 없으니
         // 이벤트가 알려주는 편 중 나 아닌 쪽이 상대다 — 화면이 "반대편"을 스스로 뒤집어 구하지 않는다.
         const opp: SideId = skillEv.target ?? Object.keys(skillEv.hpAfter).find(s => s !== team) ?? team;
-        playFinisherBefore(skillEv);
+        // 판을 끝내는 기술이면 마무리 연출이 그 소리(특허랑이 발톱)를 터지는 순간에 맞춰 이미 틀었다
+        const finishing = playFinisherBefore(skillEv);
         const at = cursor;
 
         // 큰 캡션은 이제 캐치프레이즈("실용신양의 힘!" 류) 대신, 스킬 선택 패널
@@ -1357,7 +1384,7 @@ export function useAnimationQueue(
               setTigerImpact(true);
               revealHp();
               setScreenShakeLevel(2); // 발톱자국이 슉 그어지는 순간 화면이 짧게 흔들린다
-              playRandomSound('tiger');
+              if (!finishing) playRandomSound('tiger');
               sched(() => setTigerSlash(null), TIGER_HIT_DUR);
               sched(() => setTigerImpact(false), 600);
               sched(() => setScreenShakeLevel(0), SHAKE_PULSE_DUR);
@@ -1404,7 +1431,7 @@ export function useAnimationQueue(
           continue;
         }
         if (ev.type !== 'enhanceTick') continue;
-        playFinisherBefore(ev);
+        const finishing = playFinisherBefore(ev);
         const at = cursor;
         const bleed = ev.kind === 'bleed';
         const left = ev.turnsLeft > 0 ? ` (남은 ${ev.turnsLeft}턴)` : '';
@@ -1417,8 +1444,8 @@ export function useAnimationQueue(
           if (ev.amount > 0) {
             pulseHp(ev.team, bleed ? 'loss' : 'gain');
             addFloat(bleed ? `-${ev.amount}` : `+${ev.amount}`, ev.team, bleed ? 'penalty' : 'bonus');
-            // 효과음 — 출혈 bleed.mp3 / 지속 회복 heal.mp3(public/sounds)
-            playRandomSound(bleed ? 'bleed' : 'heal');
+            // 효과음 — 출혈 bleed.mp3 / 지속 회복 heal.mp3(public/sounds). 이 회복이 판을 끝냈으면 마무리 연출이 이미 heal을 냈다.
+            if (bleed || !finishing) playRandomSound(bleed ? 'bleed' : 'heal');
           }
           const id = ++floatIdCounter;
           setDotPulse(prev => new Map([...prev, [ev.team, { id, kind: ev.kind }]]));

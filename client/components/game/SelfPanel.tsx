@@ -4,6 +4,7 @@ import { withDisplayedExp } from '@/lib/skills';
 import { finishLabel, sideColor, sideName } from '@/lib/individual';
 import { LeafDecoration } from '@/components/ui/LeafDecoration';
 import { ScorePanel } from './ScorePanel';
+import { PinIcon } from './PinIcon';
 
 /**
  * 개인전 왼쪽 패널 — **내** 동물별 레벨·경험치(요구 G4: 왼쪽은 자신의 정보 유지).
@@ -19,7 +20,16 @@ export function SelfPanel({
   gameState,
   animState,
   opponent = false,
+  card = false,
+  pinned,
+  onPinClick,
 }: {
+  /** 정보 카드 모양(docs/OPPONENT_CARDS_ROADMAP.md R1 · R9 — 강화 판 PC): 카드 테두리 · 이름 상자 */
+  card?: boolean;
+  /** 오른쪽 상대 칸 — 고정 핀(R5). 주면 오른쪽 위에 그린다(빈 핀 = 해제 · 채운 핀 = 고정) */
+  pinned?: boolean;
+  /** 핀을 누르면(고정된 상태에서 해제) */
+  onPinClick?: () => void;
   /** 이 패널이 보여주는 편 — 보통 mySide, 관전자는 지금 차례인 편 */
   side: SideId;
   /** 강화 방 PC의 오른쪽 상대 칸(1:1과 같은 판 — 지금 차례인 상대)으로 쓸 때 — "보는 중" 표시를 달지 않는다 */
@@ -42,6 +52,7 @@ export function SelfPanel({
   return (
     <div
       data-rabbit-target={side}
+      data-pcard-panel={card || undefined}
       className={`play-panel-body min-h-0 ${isActive ? 'play-panel-turn' : ''} ${recoilClass} ${hitShakeClass} ${rabbitPressureClass} transition-shadow ${
         finished ? 'ind-finished' : ''
       }`}
@@ -58,20 +69,48 @@ export function SelfPanel({
       <div className="play-team-scroll relative z-[1] h-full min-h-0 flex flex-col gap-1.5 overflow-y-auto p-2">
         <div className="flex items-center gap-1.5 flex-wrap text-base font-bold text-jungle-900">
           {/* 사람을 구분하는 단서는 색만이 아니다 — 색 칩 옆에 언제나 닉네임이 있다. */}
-          <span
-            aria-hidden
-            className="inline-block w-4 h-4 rounded-sm border border-black/30 shrink-0"
-            style={{ backgroundColor: color }}
-          />
-          <span data-player-anchor={`${side}:0`} className="truncate min-w-0">
-            {isActive && <span className="mr-1">▶</span>}
-            {sideName(gameState, side)}
-          </span>
+          {card ? (
+            // R9 — 색 · 닉네임을 상자 하나에(도토리 카드 영역과 같은 고동색 · radius 15px · padding 2px)
+            <span className="pcard-namebox" style={{ ['--pc' as string]: color }}>
+              <span className="pcard-chip" aria-hidden />
+              <span data-player-anchor={`${side}:0`} className="pcard-name">
+                {isActive && <span aria-hidden>▶ </span>}
+                {sideName(gameState, side)}
+              </span>
+            </span>
+          ) : (
+            <>
+              <span
+                aria-hidden
+                className="inline-block w-4 h-4 rounded-sm border border-black/30 shrink-0"
+                style={{ backgroundColor: color }}
+              />
+              <span data-player-anchor={`${side}:0`} className="truncate min-w-0">
+                {isActive && <span className="mr-1">▶</span>}
+                {sideName(gameState, side)}
+              </span>
+            </>
+          )}
           {isMine ? (
             <span className="inline-flex items-center gap-1 bg-white/80 text-amber-600 text-2xs font-bold px-2 py-0.5 rounded-full shadow-sm border border-amber-200">
               <span aria-hidden>⭐</span> 나
             </span>
-          ) : opponent ? null : (
+          ) : opponent ? (
+            pinned !== undefined && (
+              <button
+                type="button"
+                className="pcard-pin-btn"
+                aria-label={pinned ? '고정 해제' : '상대 정보 카드 펼치기'}
+                title={pinned ? '고정 해제' : '눌러서 펼치고 고정할 상대 고르기'}
+                onClick={e => {
+                  e.stopPropagation();
+                  onPinClick?.();
+                }}
+              >
+                <PinIcon filled={pinned} />
+              </button>
+            )
+          ) : (
             <span className="inline-flex items-center gap-1 bg-white/80 text-jungle-600 text-2xs font-bold px-2 py-0.5 rounded-full shadow-sm border border-jungle-200">
               <span aria-hidden>👀</span> 보는 중
             </span>

@@ -54,8 +54,8 @@ export const SETTINGS_LIMITS = {
   // 0이면 그 방에서는 일시정지를 아예 쓸 수 없다(항복·나가기는 그대로 남는다).
   pauseMaxCount: { min: 0, max: 10 },
   pauseMaxMin: { min: 1, max: 30 },
-  // 카드 강화 판의 기술 수 증가 — 몇 턴마다 · 최대 몇 장(기술 카드가 넷이라 4장이 끝이다)
-  skillGrowthTurns: { min: 1, max: 999 },
+  // 카드 강화 판의 기술 수 증가 — 몇 턴마다 · 최대 몇 장(기술 카드가 넷이라 4장이 끝이다). 주기 0 = 처음부터 최대 장수(2026-11-28)
+  skillGrowthTurns: { min: 0, max: 999 },
   skillGrowthMax: { min: 2, max: 4 },
   // 카드 강화 판의 장소 장수 증가 — 이 턴마다 +1장(0 = 끔)
   drawGrowthTurns: { min: 0, max: 999 },

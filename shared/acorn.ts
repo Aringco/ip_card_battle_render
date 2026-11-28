@@ -556,7 +556,7 @@ export function acornAttackPct(state: WithAcorn & { teams: Record<SideId, { hp: 
   return Math.min(ACORN_CAPS.dmg, pct);
 }
 
-/** 내가 거는 출혈 한 턴의 양 — 기본(공격력의 50%) × (1 + 출혈 %) + 고정 피해 */
+/** 내가 거는 출혈 한 턴의 양 — 기본(체력에 든 피해의 50%) × (1 + 출혈 %) + 고정 피해 */
 export function acornBleedAmount(tick: number, bonusPct: number, flat: number): number {
   return Math.round(tick * (1 + Math.min(ACORN_CAPS.bleed, bonusPct) / 100)) + flat;
 }

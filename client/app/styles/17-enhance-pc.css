@@ -193,7 +193,8 @@ body:has(.enh-top) .pause-fab {
 .enh-hp[data-side='left'] { grid-column: 1; }
 .enh-hp[data-side='right'] { grid-column: 5; }
 .enh-hp .m-hp { flex: 1; }
-.enh-hp .m-hp-track { height: calc(var(--enh-bar-h) * 0.66); }
+/* 막대 두께는 변수로 — 막대 · 오라 · 보호막 띠가 함께 따른다(보호막이 막대를 감싸는 크기도 이 값에서 나온다) */
+.enh-hp .m-hp { --hp-track-h: calc(var(--enh-bar-h) * 0.66); }
 .enh-hp .m-hp-value,
 .enh-hp .m-hp-delta { font-size: calc(var(--enh-bar-h) * 0.36); }
 /* 마무리 연출 동안 커진 막대가 이웃 칸(카드 필드 · 기술 카드) 위로 */

@@ -495,7 +495,13 @@ export function SkillChoiceBar({
    * 손가락 가이드는 고른 카드에만 뜬다(PC는 누를 수 있는 카드마다). 끄면 PC와 똑같다.
    */
   tapFocus?: boolean;
-  onChoose: (animal: Animal) => void;
+  /**
+   * 카드를 썼다. slam은 그 카드를 바닥에 내려찍는 연출(카드 강화 판 — SkillQuake)이다. **true를 돌려주면 미룬다** — 상대를 고르는 기술은
+   * 대상을 고른 직후에 쓰는 것이므로 레이아웃이 그때 slam()을 부른다(2026-11-28 요청 — 고르기 창이 뜨기 전에 먼저 쿵 했다). 고르기를
+   * 취소하면 부르지 않는다. 그 밖에는 누르는 순간 내려찍는다.
+   */
+  // cell — 그 카드의 칸(.holo-cell): 대상 고르기가 그 카드를 복제해 화면 아래 가운데로 들어 올린다(TargetPicker의 useSkillLift)
+  onChoose: (animal: Animal, slam: () => void, cell: HTMLElement | null) => boolean | void;
   onPass: () => void;
 }) {
   const previews = ANIMAL_ORDER.map(animal => previewSkill(gameState, team, animal));
@@ -631,13 +637,13 @@ export function SkillChoiceBar({
                   return;
                 }
                 setFocus(null);
-                if (enhance) {
-                  const cell = e.currentTarget.closest('.holo-cell');
-                  // 그 카드가 실제로 받는 배율 — 디자인어 배율 × Lv.Max 별도 배수
-                  const mult = gameState.teams[team].pendingMultiplier * (preview.over ?? 1);
-                  if (cell instanceof HTMLElement) quake.trigger(cell, quakeStageOf(mult));
-                }
-                onChoose(animal);
+                const cell = e.currentTarget.closest('.holo-cell');
+                // 그 카드가 실제로 받는 배율 — 디자인어 배율 × Lv.Max 별도 배수(누른 순간의 값으로 무게를 정해 둔다)
+                const mult = gameState.teams[team].pendingMultiplier * (preview.over ?? 1);
+                const slam = () => {
+                  if (enhance && cell instanceof HTMLElement && cell.isConnected) quake.trigger(cell, quakeStageOf(mult));
+                };
+                if (onChoose(animal, slam, cell instanceof HTMLElement ? cell : null) !== true) slam();
               }}
               disabled={!clickable}
               // play-card-frame이 ::after로 금색 액자를, ::before로 네 모서리 장식과

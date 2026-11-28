@@ -188,6 +188,52 @@ export function openPack(rng: () => number = Math.random): OpenedCard[] | null {
   return cards;
 }
 
+// ─── 중복 카드 판매(2026-11-28 요청) ────────────────────────────────────────────
+/**
+ * 한 장을 팔면 받는 도토리 반도체 — 등급이 높을수록 비싸다(무지개빛이 가장 비싸다).
+ * ⚠️ 팩을 사서 팔기만 해도 반도체가 늘면 안 된다 — 팩 한 개(카드 5장, 100개)를 모두 팔았을 때의 기댓값이
+ * 0.45×2 + 0.27×5 + 0.135×15 + 0.1×30 + 0.045×60 ≈ 10 × 5장 ≈ 50개(팩 값의 절반)다. 값을 올리면 이 계산을 다시 할 것.
+ */
+export const SELL_PRICE: Record<PackRarity, number> = { bronze: 2, silver: 5, gold: 15, diamond: 30, rainbow: 60 };
+
+export function sellPriceOf(id: string): number {
+  const def = acornCard(id);
+  return def ? SELL_PRICE[rarityOf(def)] : 0;
+}
+
+/** 팔 수 있는 장수 — 한 장은 갤러리에 남긴다 */
+export function sellableOf(c: AcornCollection, id: string): number {
+  return Math.max(0, (c.owned[id] ?? 0) - 1);
+}
+
+/** 중복 카드 n장을 판다(한 장은 언제나 남긴다). 받은 반도체 — 팔 것이 없으면 0 */
+export function sellCards(id: string, n: number): number {
+  const c = current();
+  const k = Math.min(Math.max(0, Math.floor(n)), sellableOf(c, id));
+  if (k <= 0) return 0;
+  const gain = k * sellPriceOf(id);
+  commit({ ...c, chips: c.chips + gain, owned: { ...c.owned, [id]: c.owned[id] - k } });
+  return gain;
+}
+
+/** 모든 중복 카드를 한꺼번에 판다(rarities가 주어지면 그 등급만). 판 장수 · 받은 반도체 */
+export function sellAllDuplicates(rarities?: readonly PackRarity[]): { cards: number; chips: number } {
+  const c = current();
+  const owned = { ...c.owned };
+  let cards = 0;
+  let chips = 0;
+  for (const [id, n] of Object.entries(owned)) {
+    const def = acornCard(id);
+    if (!def || n <= 1) continue;
+    if (rarities && !rarities.includes(rarityOf(def))) continue;
+    cards += n - 1;
+    chips += (n - 1) * SELL_PRICE[rarityOf(def)];
+    owned[id] = 1;
+  }
+  if (cards > 0) commit({ ...c, chips: c.chips + chips, owned });
+  return { cards, chips };
+}
+
 /** 갤러리 북의 쪽 순서 — 동물 넷 + 다이아, 쪽 안에서는 단계 순 */
 export const GALLERY_FAMILIES = ['sheep', 'rabbit', 'mermaid', 'tiger', 'diamond'] as const;
 export type GalleryFamily = (typeof GALLERY_FAMILIES)[number];

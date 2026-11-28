@@ -1,11 +1,15 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { PlankButton } from '@/components/ui/PlankButton';
+import { ACORN_CARDS } from 'shared';
+import { AcornCard } from '@/components/game/acorn/AcornCard';
 import {
-  DAILY_CHIPS, PACK_PRODUCTS, PACK_SIZE, RARITY_NAME, buyProduct, canClaimDaily, claimDaily, packOdds, useAcornCollection,
+  DAILY_CHIPS, PACK_PRODUCTS, PACK_SIZE, RARITY_NAME, RARITY_RANK, SELL_PRICE, buyProduct, canClaimDaily, claimDaily, displayTierOf,
+  packOdds, rarityOf, sellAllDuplicates, sellCards, sellableOf, useAcornCollection,
+  type AcornCollection, type PackRarity,
 } from '@/lib/acornCollection';
 import { ChipIcon, PackArt } from './CardsIcons';
 
@@ -72,6 +76,8 @@ export function PackShop() {
         })}
       </ul>
 
+      {col && <DuplicateSeller col={col} onSold={text => setToast({ text, open: false })} />}
+
       <div className="shop-foot">
         <button type="button" className="shop-odds-btn" onClick={() => setShowOdds(true)}>확률 정보</button>
         <p>도토리 반도체는 이 게임 안에서만 쓰는 화폐예요. 실제 돈으로 사거나 바꿀 수 없고, 수집 기록은 이 브라우저에만 남아요.</p>
@@ -120,5 +126,85 @@ function OddsDialog({ onClose }: { onClose: () => void }) {
       </div>
     </div>,
     document.body,
+  );
+}
+
+/**
+ * 중복 카드 판매(2026-11-28 요청) — 두 장 이상 가진 카드를 등급별 값(SELL_PRICE — 무지개빛이 가장 비싸다)에 판다.
+ * 한 장은 언제나 갤러리에 남긴다. 한꺼번에 팔기는 되돌릴 수 없어 한 번 더 묻는다.
+ */
+function DuplicateSeller({ col, onSold }: { col: AcornCollection; onSold: (text: string) => void }) {
+  const [confirmAll, setConfirmAll] = useState(false);
+  const dups = useMemo(
+    () =>
+      ACORN_CARDS.map(def => ({ def, rarity: rarityOf(def), sellable: sellableOf(col, def.id) }))
+        .filter(d => d.sellable > 0)
+        .sort((a, b) => RARITY_RANK[b.rarity] - RARITY_RANK[a.rarity] || a.def.id.localeCompare(b.def.id)),
+    [col],
+  );
+  const total = dups.reduce((n, d) => n + d.sellable, 0);
+  const totalChips = dups.reduce((n, d) => n + d.sellable * SELL_PRICE[d.rarity], 0);
+  useEffect(() => { if (total === 0) setConfirmAll(false); }, [total]);
+  const fmt = (n: number) => n.toLocaleString('ko-KR');
+
+  return (
+    <section className="shop-sell" aria-label="중복 카드 판매">
+      <header className="shop-sell-head">
+        <div>
+          <h2>중복 카드 판매</h2>
+          <p>두 장 이상 가진 카드를 도토리 반도체로 바꿔요. 한 장은 언제나 갤러리에 남아요.</p>
+          <ul className="shop-sell-prices">
+            {(Object.keys(SELL_PRICE) as PackRarity[]).map(r => (
+              <li key={r} data-rarity={r}><b>{RARITY_NAME[r]}</b> <ChipIcon className="shop-price-icon" />{SELL_PRICE[r]}</li>
+            ))}
+          </ul>
+        </div>
+        {total > 0 && (
+          confirmAll ? (
+            <div className="shop-sell-confirm">
+              <span>중복 {fmt(total)}장을 모두 팔까요?</span>
+              <PlankButton onClick={() => {
+                const r = sellAllDuplicates();
+                setConfirmAll(false);
+                if (r.cards > 0) onSold(`중복 카드 ${fmt(r.cards)}장을 팔아 도토리 반도체 ${fmt(r.chips)}개를 받았어요`);
+              }}>
+                <span className="shop-price"><ChipIcon className="shop-price-icon" />+{fmt(totalChips)} 판매</span>
+              </PlankButton>
+              <button type="button" className="shop-sell-cancel" onClick={() => setConfirmAll(false)}>취소</button>
+            </div>
+          ) : (
+            <PlankButton onClick={() => setConfirmAll(true)}>
+              <span className="shop-price">중복 모두 팔기 · {fmt(total)}장 · <ChipIcon className="shop-price-icon" />{fmt(totalChips)}</span>
+            </PlankButton>
+          )
+        )}
+      </header>
+      {total === 0 ? (
+        <p className="shop-sell-empty">아직 중복 카드가 없어요 — 팩을 열어 같은 카드를 두 장 이상 모으면 여기서 팔 수 있어요.</p>
+      ) : (
+        <ul className="shop-sell-list">
+          {dups.map(({ def, rarity, sellable }) => (
+            <li key={def.id} className="shop-sell-item" data-rarity={rarity}>
+              <div className="shop-sell-card"><AcornCard id={def.id} tier={displayTierOf(def)} compact /></div>
+              <div className="shop-sell-info">
+                <b className="shop-sell-name">{def.name}</b>
+                <span className="shop-sell-meta"><b data-rarity={rarity}>{RARITY_NAME[rarity]}</b> · {col.owned[def.id]}장 보유</span>
+                <span className="shop-sell-meta">한 장 <ChipIcon className="shop-price-icon" />{SELL_PRICE[rarity]}</span>
+              </div>
+              <div className="shop-sell-actions">
+                <button type="button" onClick={() => { const g = sellCards(def.id, 1); if (g > 0) onSold(`${def.name} 1장을 팔아 반도체 ${g}개를 받았어요`); }}>
+                  1장 팔기
+                </button>
+                {sellable > 1 && (
+                  <button type="button" onClick={() => { const g = sellCards(def.id, sellable); if (g > 0) onSold(`${def.name} ${sellable}장을 팔아 반도체 ${fmt(g)}개를 받았어요`); }}>
+                    {sellable}장 모두 · {fmt(sellable * SELL_PRICE[rarity])}
+                  </button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

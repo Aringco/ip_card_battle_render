@@ -5,6 +5,8 @@ import type { AnimationState, PlayerEmoticon } from '@/hooks/useAnimationQueue';
 import type { ReceivedEmote } from '@/hooks/useWebSocket';
 import { canUseSkill, finishingMove, levelOf, withDisplayedExp, withDisplayedHp, withDisplayedTeams } from '@/lib/skills';
 import { isFinished, opponentOrder, sideColor, sideName, withDisplayedFinish } from '@/lib/individual';
+import { useRightOpponent } from '@/lib/useRightOpponent';
+import { OpponentFan, fanOrder } from './OpponentFan';
 import { useGameHotkeys } from '@/lib/useGameHotkeys';
 import { LeafDecoration } from '@/components/ui/LeafDecoration';
 import { EffectLayer } from '@/components/effects/EffectLayer';
@@ -38,8 +40,6 @@ import { TeamTotalPanel } from './TeamTotalPanel';
 
 
 // 화면 흔들림 레벨 → 진폭(GameLayout.shakeScale과 같은 식).
-/** 내가 노린 상대를 오른쪽에 세워 두는 시간 — 모바일 개인전(MobileIndividualLayout)과 같다 */
-const ATTACK_SHOW_MS = 4500;
 
 function shakeScale(level: number): number {
   return Math.min(0.6 + (level - 1) * 0.35, 3.2);
@@ -132,27 +132,11 @@ export function IndividualLayout({
 
   // ─ 강화 방 PC의 오른쪽 상대(2026-11-25 요청 — 1:1과 같은 판을 쓰고 오른쪽 정보만 차례에 따라 바뀐다).
   //   규칙은 모바일 개인전(MobileIndividualLayout)과 같다: 지금 차례인 상대, 내 차례에는 직전 상대 그대로,
-  //   내가 다른 상대를 노리면 그 상대를 잠깐(ATTACK_SHOW_MS) 세워 깎이는 체력 · 붙는 상태를 보여 준다.
-  const enhOpponents = opponentOrder(gameState, mySide, mySide);
-  const lastOpp = useRef<SideId | null>(null);
-  if (activeSide !== focusSide && enhOpponents.includes(activeSide)) lastOpp.current = activeSide;
-  const baseRight: SideId | null =
-    lastOpp.current && enhOpponents.includes(lastOpp.current)
-      ? lastOpp.current
-      : (enhOpponents.find(s => !isFinished(gameState, s)) ?? enhOpponents[0] ?? null);
-  const [attackShow, setAttackShow] = useState<SideId | null>(null);
-  const attackTimer = useRef(0);
-  useEffect(() => () => window.clearTimeout(attackTimer.current), []);
-  const rightSide: SideId | null = attackShow ?? baseRight;
-  const showAttacked = useCallback(
-    (target: SideId) => {
-      if (!gameState.enhance || target === baseRight) return;
-      setAttackShow(target);
-      window.clearTimeout(attackTimer.current);
-      attackTimer.current = window.setTimeout(() => setAttackShow(null), ATTACK_SHOW_MS);
-    },
-    [baseRight, gameState.enhance],
-  );
+  //   내가 다른 상대를 노리면 그 상대를 잠깐(useRightOpponent의 ATTACK_SHOW_MS) 세워 깎이는 체력 · 붙는 상태를 보여 준다.
+  //   세워 둔 상대가 탈락하면 "탈락"을 잠깐 보인 뒤 다음 생존 상대로 바꾼다(lib/useRightOpponent.ts).
+  //   정보 카드(docs/OPPONENT_CARDS_ROADMAP.md) — 오른쪽 상대 칸을 누르면 상대 카드가 왼쪽으로 펼쳐지고(fanOpen), 가리키면 미리보기 · 누르면 고정.
+  const { rightSide, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, focusSide, activeSide, !!gameState.enhance);
+  const [fanOpen, setFanOpen] = useState(false);
 
   // ─ 상대 선택 — 특허랑이, 그리고 강화 방의 Lv.6+ 디자인어(shared의 needsTarget) ─
   const [picking, setPicking] = useState<TargetSkill | null>(null);
@@ -168,8 +152,12 @@ export function IndividualLayout({
   // 특허랑이 대상 고르기 중에는 받지 않는다(그 화면은 숫자 키를 따로 쓴다).
   useGameHotkeys(paused || picking !== null);
 
+  // 대상을 고르는 기술 — 카드를 바닥에 찍는 연출(SkillChoiceBar의 slam)은 대상을 고른 직후로 미룬다(모바일과 같다, 취소하면 버린다)
+  const pendingSlam = useRef<(() => void) | null>(null);
+  // 고른 기술 카드의 칸 — 대상 고르기가 복제해 화면 아래 가운데로 들어 올린다(TargetPicker useSkillLift)
+  const [pickCell, setPickCell] = useState<HTMLElement | null>(null);
   const handleChoose = useCallback(
-    (animal: Animal) => {
+    (animal: Animal, slam: () => void, cell: HTMLElement | null) => {
       const level = mySide ? levelOf(skillPreviewGameState, mySide, animal) : 0;
       if ((animal === 'tiger' || animal === 'mermaid') && needsTarget(gameState, animal, level)) {
         // 1:1 판(시작 인원 2명)은 상대가 하나뿐이라 고를 것이 없다 — 화면을 띄우지 않고 그 사람을 바로 지목한다.
@@ -178,7 +166,12 @@ export function IndividualLayout({
           onChooseSkill(animal, targets[0]);
           return;
         }
-        if (targets.length > 0) setPicking(animal);
+        if (targets.length > 0) {
+          pendingSlam.current = slam;
+          setPickCell(cell);
+          setPicking(animal);
+          return true;
+        }
         return;
       }
       onChooseSkill(animal);
@@ -188,9 +181,11 @@ export function IndividualLayout({
   const handlePick = useCallback(
     (target: SideId) => {
       if (picking) {
+        pendingSlam.current?.();
         showAttacked(target);
         onChooseSkill(picking, target);
       }
+      pendingSlam.current = null;
       setPicking(null);
     },
     [picking, onChooseSkill, showAttacked],
@@ -276,7 +271,7 @@ export function IndividualLayout({
           {/* 판 액자(SVG). 강화 판은 1:1과 같은 테 두께(판 폭 0.013), 일반 개인전 판은 판이 1.1배 넓어 그만큼 줄인다(0.012 — 안여백 0.0185 안에 든다) */}
           <BoardFrame rimRatio={enhPc ? 0.013 : 0.012} />
           <div className={cls.me}>
-            <SelfPanel side={focusSide} mySide={mySide} gameState={viewState} animState={animState} />
+            <SelfPanel side={focusSide} mySide={mySide} gameState={viewState} animState={animState} card={enhPc} />
             {/* 강화 방은 1:1과 같이 화면 왼쪽 아래(.emote-fab — 아래) */}
             {canEmote && !enhPc && <EmotePicker onSend={onEmote} />}
           </div>
@@ -313,12 +308,27 @@ export function IndividualLayout({
             </div>
           </div>
 
-          <div className={cls.opp}>
+          <div
+            className={cls.opp}
+            data-fan-trigger={enhPc || undefined}
+            onClick={enhPc ? () => setFanOpen(o => !o) : undefined}
+            title={enhPc ? '눌러서 상대 정보 카드 펼치기' : undefined}
+          >
             {!enhPc ? (
               <OpponentList gameState={hpViewState} animState={animState} sides={opponents} />
             ) : rightSide ? (
               // key — 오른쪽 사람이 바뀌면 새로 그린다(아래 체력 구슬과 같은 이유 — 직전 사람과의 레벨 차이를 레벨업으로 읽지 않게)
-              <SelfPanel key={rightSide} side={rightSide} mySide={mySide} gameState={viewState} animState={animState} opponent />
+              <SelfPanel
+                key={rightSide}
+                side={rightSide}
+                mySide={mySide}
+                gameState={viewState}
+                animState={animState}
+                opponent
+                card
+                pinned={pinned === rightSide}
+                onPinClick={() => (pinned === rightSide ? togglePin(rightSide) : setFanOpen(true))}
+              />
             ) : null}
           </div>
 
@@ -374,6 +384,23 @@ export function IndividualLayout({
             </div>
           )}
 
+          {/* 상대 정보 카드 펼치기 — 판 grid의 board ~ opp 칸을 덮고, 오른쪽에서 왼쪽으로 열린다(22-player-cards.css .ofan-pc) */}
+          {enhPc && (
+            <OpponentFan
+              open={fanOpen && picking === null}
+              gameState={hpViewState}
+              sides={fanOrder(gameState, mySide, activeSide)}
+              activeSide={activeSide}
+              preview={preview}
+              pinned={pinned}
+              mode="hover"
+              className="ofan-pc"
+              onPreview={setPreview}
+              onPin={togglePin}
+              onClose={() => setFanOpen(false)}
+            />
+          )}
+
           <div className="play-prompt-strip">
             <IndividualPrompt
               gameState={gameState}
@@ -419,6 +446,9 @@ export function IndividualLayout({
       {picking && isMyChoiceTurn && (
         <TargetPicker
           gameState={hpViewState}
+          previewState={skillPreviewGameState}
+          team={mySide}
+          sourceCell={pickCell}
           animal={picking}
           targets={targets}
           lethalTargets={mySide && picking === 'tiger' ? finishingMove(skillPreviewGameState, mySide, 'tiger').targets : []}

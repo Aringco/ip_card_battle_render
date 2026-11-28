@@ -140,8 +140,10 @@ export function skillDetailLines(gameState: ClientGameState, team: SideId, anima
     const turnsNow = foeBleed?.turns ?? 0;
     lines.push({
       label: '출혈',
-      value: p.bleedTurns ? `턴당 −${p.bleedTick} · +${p.bleedTurns}턴${soleFoe ? `(남은 ${Math.min(ENHANCE_BLEED_MAX_TURNS, turnsNow + p.bleedTurns)}턴)` : ''}` : `턴당 −${p.bleedTick} · 이미 최대 ${ENHANCE_BLEED_MAX_TURNS}턴`,
-      note: '공격력의 50%',
+      value: p.bleedBlocked
+        ? '없음 — 보호막에 모두 막힌다'
+        : p.bleedTurns ? `턴당 ${soleFoe ? '' : '최대 '}−${p.bleedTick} · +${p.bleedTurns}턴${soleFoe ? `(남은 ${Math.min(ENHANCE_BLEED_MAX_TURNS, turnsNow + p.bleedTurns)}턴)` : ''}` : `턴당 −${p.bleedTick} · 이미 최대 ${ENHANCE_BLEED_MAX_TURNS}턴`,
+      note: '보호막을 지나 체력에 든 피해의 50%',
     });
     if (p.oppHealCut) lines.push({ label: '회복 감소', value: p.oppHealCut >= 100 ? '상대 회복 금지' : `상대 회복 −${p.oppHealCut}%`, note: '상대의 다음 1턴' });
     if (p.purge) lines.push({ label: '정화 공격', value: '상대의 이로운 효과 모두 제거', note: '지속 회복 · 회피 · 배율' });

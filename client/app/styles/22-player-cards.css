@@ -1,0 +1,213 @@
+/* ══ 플레이어 정보 카드 — 펼치기 · 대상 고르기(2026-11-28, docs/OPPONENT_CARDS_ROADMAP.md) ══════════════════════════════════════
+   PlayerCard(카드 한 장) · OpponentFan(상대 카드 펼치기) · TargetPicker(대상 고르기) · SelfPanel의 카드 모양.
+   PC는 hover, 모바일은 focus(한 번 누름)다 — 어느 쪽이든 "앞에 선 카드"는 data-front / data-focus / data-aimed로 온다. */
+
+/* ── 카드 한 장 ── */
+.pcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 0.6em 0.65em 0.7em;
+  border-radius: 14px;
+  text-align: left;
+  cursor: pointer;
+  font-size: var(--pcard-fs, 14px);
+  line-height: 1.25;
+  color: #3a1f0c;
+  background: linear-gradient(180deg, #fbf1dc 0%, #ecd3ad 100%);
+  border: 3px solid var(--pc, #a8692f);
+  box-shadow: inset 0 0 0 2px rgba(255, 248, 232, 0.85), 0 8px 18px rgba(0, 0, 0, 0.45);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.pcard:focus-visible { outline: 3px solid #fde68a; outline-offset: 2px; }
+.pcard[data-finished] { filter: grayscale(0.7) brightness(0.85); }
+.pcard-head { display: flex; align-items: center; gap: 0.35em; min-width: 0; }
+/* R9 — 색 · 닉네임 상자: 도토리 카드 영역(.play-cell-hp-b · .acorn-deck)과 같은 고동색, radius 15px, padding 2px */
+.pcard-namebox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px;
+  border-radius: 15px;
+  background: linear-gradient(180deg, #2a1708, #1a0e05);
+  color: #fdf4e3;
+  box-shadow: inset 0 0 0 1px rgba(255, 214, 150, 0.25);
+}
+.pcard-chip { flex: none; width: 1em; height: 1em; margin-left: 3px; border-radius: 50%; background: var(--pc); box-shadow: 0 0 0 2px #fdf4e3; }
+.pcard-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 900; padding-right: 0.55em; }
+.pcard-index {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  background: #3a1f0c;
+  color: #fde68a;
+  font-size: 0.85em;
+  font-weight: 900;
+}
+/* R5 — 고정 핀: 빈 핀 = 해제 · 채운 핀 = 고정 */
+.pin-icon { flex: none; width: 1.2em; height: 1.2em; color: #7a4a1c; }
+.pin-icon[data-filled] { color: #c0392b; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); }
+.pcard-pin { margin-left: auto; }
+.pcard-hp { display: flex; align-items: center; gap: 0.45em; font-weight: 800; }
+.pcard-hpbar { flex: 1; height: 0.5em; border-radius: 999px; background: rgba(90, 58, 26, 0.2); overflow: hidden; }
+.pcard-hpbar > span { display: block; height: 100%; border-radius: inherit; background: var(--pc); }
+.pcard-dots { display: inline-flex; gap: 0.25em; font-size: 0.85em; }
+.pcard-tags { display: flex; flex-wrap: wrap; gap: 0.3em; }
+.pcard-finish { font-size: 0.8em; font-weight: 800; color: #7d6a55; }
+.pcard-lethal { font-size: 0.8em; font-weight: 900; color: #fff; background: #dc2626; padding: 0.05em 0.55em; border-radius: 999px; }
+.pcard .target-info { font-size: 0.82em; }
+.pcard .target-info-animals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+/* R10 — 미리보기: 카드 **밖**(형제), 부모 칸 기준으로 카드 위에 선다(노려지는 카드가 떨어도 글자는 가만히) */
+.pcard-preview {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  z-index: 3;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5em;
+  white-space: nowrap;
+  padding: 0.35em 0.75em;
+  border-radius: 12px;
+  background: #1a0e05;
+  color: #fdf4e3;
+  border: 2px solid #fde68a;
+  font-size: var(--pcard-fs, 14px);
+  font-weight: 800;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+.pcard-preview b { color: #fca5a5; font-weight: 900; font-size: 1.1em; }
+.pcard-delta { font-style: normal; color: #f87171; }
+.pcard-shield-hit { color: #cbd5e1; }
+
+/* R8 — 노려지는 카드는 좌우로 까딱까딱 떤다(동물 얼굴은 우는 얼굴 — TargetInfo cry) */
+.pcard[data-crying] { animation: pcardWiggle 0.32s ease-in-out infinite; }
+@keyframes pcardWiggle {
+  0%, 100% { rotate: -2.5deg; }
+  50% { rotate: 2.5deg; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pcard[data-crying] { animation: none; }
+}
+
+/* ── R1 — 내 정보창 · 상대 정보창의 카드 모양(PC 강화 판 SelfPanel card) — 테두리만 그 사람 색으로(배치는 그대로 — outline은 상자를 밀지 않는다) ── */
+.play-panel-body[data-pcard-panel] { border-radius: 14px; outline: 3px solid var(--turn-ring); outline-offset: -3px; }
+.play-panel-body[data-pcard-panel] .pcard-namebox { font-size: 0.95em; }
+.pcard-pin-btn { margin-left: auto; display: grid; place-items: center; padding: 2px; border-radius: 8px; font-size: 1.1em; }
+.pcard-pin-btn:hover { background: rgba(0, 0, 0, 0.08); }
+[data-fan-trigger] { cursor: pointer; }
+
+/* ── R2 — 상대 카드 펼치기 ── */
+.ofan { pointer-events: none; }
+/* PC — 판 grid의 board ~ opp 칸(첫 줄)을 덮고, 오른쪽 상대 칸에서 왼쪽으로 열린다 */
+.ofan-pc { grid-column: board-start / opp-end; grid-row: opp-start / opp-end; position: relative; z-index: 40; min-width: 0; min-height: 0; }
+/* 모바일 — 위 띠 아래 판 위 */
+.ofan-m { position: absolute; inset: calc(var(--m-top-h, 52px) + 4px) 6px 40px 6px; z-index: 60; }
+.ofan-scrim { position: fixed; inset: 0; pointer-events: auto; background: rgba(0, 0, 0, 0.25); }
+.ofan-panel {
+  position: absolute;
+  inset: 0;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 12px 10px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #2a1708, #1a0e05);
+  box-shadow: 0 0 0 2px #c79a5e, 0 14px 32px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+  clip-path: inset(0 0 0 100% round 14px);
+  transition: clip-path 0.4s cubic-bezier(0.2, 0.8, 0.25, 1);
+}
+.ofan[data-open] .ofan-panel { pointer-events: auto; clip-path: inset(0 0 0 0 round 14px); }
+.ofan-tip { flex: none; text-align: center; color: #fde68a; font-weight: 700; font-size: clamp(11px, calc(var(--pf-w, 1600px) * 0.008), 15px); }
+/* 겹쳐 놓기 — 도토리 카드 보기 창(.acorn-slot)과 같은 식: 칸 폭 안에 다 들어가면 간격 g, 넘치면 그만큼 겹친다 */
+.ofan-row {
+  --g: 12px;
+  --w: min(calc(var(--pf-w, 1600px) * 0.15), 260px);
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  justify-content: center;
+  /* 카드는 내용 높이 그대로 가운데에(늘이면 아래 절반이 빈 종이였다) */
+  align-items: center;
+}
+.ofan-m .ofan-row { --w: min(210px, 34vw); }
+.ofan-slot { position: relative; flex: 0 0 var(--w); min-height: 0; transition: transform 0.18s ease; }
+.ofan-slot + .ofan-slot { margin-left: min(var(--g), calc((100cqw - 24px - var(--w)) / max(1, var(--n) - 1) - var(--w))); }
+/* R3 — 가리킨(모바일: 누른) 카드가 맨 앞으로 */
+.ofan-slot[data-front] { z-index: 5; transform: translateY(-3%); }
+.ofan-slot > .pcard { max-height: 100%; overflow: hidden; --pcard-fs: calc(var(--w) * 0.068); }
+.ofan-slot + .ofan-slot > .pcard { box-shadow: -6px 0 10px rgba(0, 0, 0, 0.55), 0 8px 18px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(255, 248, 232, 0.85); }
+.ofan-slot > .pcard[aria-selected='true'] { box-shadow: 0 0 0 3px #fde68a, 0 8px 18px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(255, 248, 232, 0.85); }
+@media (prefers-reduced-motion: reduce) {
+  .ofan-panel { transition: none; }
+}
+/* 펼친 동안 장소 안내 손(.place-guide-hand, z 95)이 카드 위에 떠 있었다 — 감춘다 */
+html:has(.ofan[data-open]) .place-guide-hand { visibility: hidden; }
+
+/* ── R6 · R7 — 대상 고르기: 어두운 막(검정 0.6) · 정보 카드 나열 · 고른 기술 카드는 아래 가운데에 1.3배(.tpick-lift — useSkillLift) ── */
+.tpick {
+  position: fixed;
+  inset: 0;
+  z-index: 91;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 2.5vh 16px var(--lift-h, 0px);
+  background: rgba(0, 0, 0, 0.6);
+  animation: acornFadeIn 0.2s ease-out both;
+}
+.tpick-head { flex: none; text-align: center; color: #fdf4e3; }
+.tpick-title { font-size: calc(var(--ui-fs, 16px) * 1.9); font-weight: 900; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); }
+.tpick-sub { font-size: calc(var(--ui-fs, 16px) * 1.05); opacity: 0.9; }
+.tpick-row {
+  /* 정보 카드 폭 — 화면 폭의 70% 안에 n장(2026-11-28 앞 요청의 70%를 이어받는다), 한 장 최대 300px */
+  --w: min(300px, calc((70vw - (var(--n, 3) - 1) * 16px) / var(--n, 3)));
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 16px;
+  padding-top: 3em;
+}
+.tpick-slot { position: relative; flex: 0 0 var(--w); }
+.tpick-slot[data-aimed] { z-index: 2; }
+.tpick-slot > .pcard { --pcard-fs: calc(var(--w) * 0.062); }
+.tpick-slot > .pcard:not([data-crying]):hover { transform: translateY(-3px); }
+.tpick-slot > .pcard[data-lethal] { box-shadow: 0 0 0 3px #ef4444, 0 0 22px rgba(239, 68, 68, 0.6), inset 0 0 0 2px rgba(255, 248, 232, 0.85); }
+.tpick-cancel {
+  position: absolute;
+  top: 14px;
+  right: 16px;
+  padding: 0.45em 1.2em;
+  border-radius: 999px;
+  font-size: var(--ui-fs, 16px);
+  font-weight: 800;
+  color: #fdf4e3;
+  background: rgba(255, 255, 255, 0.12);
+  border: 2px solid rgba(255, 255, 255, 0.3);
+}
+/* 들어 올린 기술 카드(복제) — 막 위, 누르지 못한다 */
+.tpick-lift { position: fixed; z-index: 1; pointer-events: none; transform-origin: center; }
+.tpick-lift > * { width: 100%; height: 100%; }
+/* 모바일(focus) — 화면이 낮아 카드를 좁게 · 글자를 작게 */
+.tpick[data-mode='focus'] { padding-top: 1vh; }
+.tpick[data-mode='focus'] .tpick-title { font-size: calc(var(--ui-fs, 13px) * 1.4); }
+.tpick[data-mode='focus'] .tpick-sub { font-size: calc(var(--ui-fs, 13px) * 0.95); }
+.tpick[data-mode='focus'] .tpick-row { --w: min(220px, calc((94vw - (var(--n, 3) - 1) * 10px) / var(--n, 3))); gap: 10px; padding-top: 2.4em; }
+.tpick[data-mode='focus'] .tpick-slot > .pcard { --pcard-fs: calc(var(--w) * 0.056); }
+.tpick[data-mode='focus'] .tpick-cancel { top: 6px; right: 8px; font-size: 12px; padding: 0.35em 0.9em; }

@@ -301,7 +301,7 @@ function rescueAfterDamage(state: GameState, side: SideId): AcornRescue[] {
  * → 체력(가진 만큼만) → 쓰러짐 방지 · 위기 회복 → 반사. raw는 공격자의 도토리 % · 추가 발동까지 얹은 값이다.
  */
 export function acornHit(state: GameState, attacker: SideId, victim: SideId, raw: number, rng: RNG): {
-  dealt: number; absorbed: number; wardUsed: number; reflected: number; rescue: AcornRescue[];
+  dealt: number; landed: number; absorbed: number; wardUsed: number; reflected: number; rescue: AcornRescue[];
 } {
   const enh = state.enhance!;
   const foe = state.teams[victim];
@@ -330,6 +330,8 @@ export function acornHit(state: GameState, attacker: SideId, victim: SideId, raw
     dmg -= absorbed;
   }
 
+  // 보호막을 지나 체력으로 간 피해(남은 체력에서 자르기 전) — 특허랑이 출혈의 기준(2026-11-28)
+  const landed = dmg;
   const dealt = Math.min(dmg, Math.max(0, foe.hp));
   foe.hp -= dealt;
   const rescue = rescueAfterDamage(state, victim);
@@ -342,7 +344,7 @@ export function acornHit(state: GameState, attacker: SideId, victim: SideId, raw
     me.hp -= reflected;
     rescue.push(...rescueAfterDamage(state, attacker));
   }
-  return { dealt, absorbed, wardUsed, reflected, rescue };
+  return { dealt, landed, absorbed, wardUsed, reflected, rescue };
 }
 
 /** 출혈 한 번 — 출혈 무효 → 받는 출혈 감소 → 체력(보호막은 막지 못한다) → 쓰러짐 방지 · 위기 회복 */

@@ -76,7 +76,7 @@ const RULE_FIELDS: RuleField[] = [
  * (shared/enhance.ts의 enhanceSkillsPerTurn — 기술 카드가 넷이라 4장이 끝이다). 끄면 판 끝까지 1장.
  */
 const GROWTH_FIELDS: RuleField[] = [
-  { key: 'skillGrowthTurns', label: '기술 카드 추가 주기', title: '사용 가능한 기술 카드 추가 — 이 턴마다 한 장씩', suffix: '턴', hint: 'N턴마다 +1장' },
+  { key: 'skillGrowthTurns', label: '기술 카드 추가 주기', title: '사용 가능한 기술 카드 추가 — 이 턴마다 한 장씩', suffix: '턴', hint: '0 = 처음부터 최대' },
   { key: 'skillGrowthMax', label: '기술 카드 최대', title: '사용 가능한 기술 카드 최대 개수', suffix: '장', hint: '최대 4장(전부)' },
 ];
 // 카드 강화 판 — 턴이 지날수록 장소에서 더 나오는 장수(2026-11-07, 실용신양 예약 뽑기와 별개 — shared/enhance.ts enhanceTurnDrawBonus)
@@ -124,7 +124,11 @@ const shownLimit = (key: NumKey, limits: SettingsLimits) => ({ min: limits[key].
 function clampField(key: NumKey, raw: string, limits: SettingsLimits = SETTINGS_LIMITS): number {
   const { min, max } = shownLimit(key, limits);
   const step = stepOf(key, limits);
-  const n = Number(raw) || DEFAULT_SETTINGS[key] * shownScale(key);
+  // 비웠거나 숫자가 아니면 기본값 — ⚠️ `Number(raw) || 기본값`으로 쓰지 말 것: 0이 "비었음"으로 읽혀 기본값으로 바뀐다
+  // (0이 뜻이 있는 칸 — 기술 카드 추가 주기 0 = 처음부터 최대 · 일시정지 횟수 0 · 뽑기 증가 주기 0 — 이 그래서 15 · 3 · 기본값으로 튀었다, 2026-11-28).
+  // 범위 밖의 0(최소가 1 이상인 칸)은 아래에서 최소로 잘린다.
+  const parsed = raw.trim() === '' ? NaN : Number(raw);
+  const n = Number.isFinite(parsed) ? parsed : DEFAULT_SETTINGS[key] * shownScale(key);
   return Math.min(max, Math.max(min, Math.round(n / step) * step)) / shownScale(key);
 }
 
@@ -335,7 +339,12 @@ function RuleEditDialog({
   onConfirm: (raw: string) => void;
 }) {
   const [draft, setDraft] = useState(String(value));
-  const step = (d: number) => setDraft(v => String(Math.max(limit.min, Math.min(limit.max, (Number(v) || value) + d * unit))));
+  // 칸이 비었거나 숫자가 아닐 때만 원래 값에서 — 0은 0에서 더하고 뺀다(clampField와 같은 이유)
+  const step = (d: number) =>
+    setDraft(v => {
+      const cur = v.trim() === '' || !Number.isFinite(Number(v)) ? value : Number(v);
+      return String(Math.max(limit.min, Math.min(limit.max, cur + d * unit)));
+    });
   return createPortal(
     <div className="rule-dialog-dim" onClick={onCancel}>
       <div className="rule-dialog" role="dialog" aria-label={field.title} onClick={e => e.stopPropagation()}>
@@ -531,7 +540,9 @@ export function RuleSummary({
           <span>
             🃏{' '}
             {settings.skillGrowth
-              ? `기술 카드 ${settings.skillGrowthTurns}턴마다 +1장 (최대 ${settings.skillGrowthMax}장)`
+              ? settings.skillGrowthTurns <= 0
+                ? `기술 카드 처음부터 ${settings.skillGrowthMax}장`
+                : `기술 카드 ${settings.skillGrowthTurns}턴마다 +1장 (최대 ${settings.skillGrowthMax}장)`
               : '기술 카드 증가 없음'}
           </span>
           {settings.drawGrowthTurns > 0 && <span>🌰 {settings.drawGrowthTurns}턴마다 장소 카드 +1장</span>}

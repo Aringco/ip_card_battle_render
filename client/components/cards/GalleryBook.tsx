@@ -3,9 +3,16 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AcornCardDef } from 'shared';
-import { ACORN_CARDS, ACORN_FAMILY_NAME } from 'shared';
-import { AcornCard } from '@/components/game/acorn/AcornCard';
+import { ACORN_CARDS, ACORN_FAMILY_NAME, ACORN_SCOPE_NAME } from 'shared';
+import { AcornCard, CardBack } from '@/components/game/acorn/AcornCard';
+import { acornCardDetail, splitNumbers } from '@/lib/acornDetail';
 import { PLAY_ASSETS } from '@/lib/playAssets';
+import { playSoundClip } from '@/lib/sounds';
+
+// 넘기는 소리(public/sounds/page.mp3)는 앞 0.62초가 거의 조용하다(0.72초에 가장 크다) — 처음부터 틀면 종이가 넘어간 뒤에 소리가 났다.
+// 이 지점부터 튼다(2026-11-28 요청 — 0.5초 빠르게). 파일을 바꾸면 다시 잴 것.
+const PAGE_SOUND_FROM_SEC = 0.5;
+const playPageSound = () => playSoundClip('page', PAGE_SOUND_FROM_SEC);
 import {
   GALLERY_FAMILIES, RARITY_NAME, cardsOfFamily, displayTierOf, rarityOf, useAcornCollection, type GalleryFamily,
 } from '@/lib/acornCollection';
@@ -339,6 +346,8 @@ export function GalleryBook() {
     const c: Cfg = { dir: to > spreadRef.current ? 1 : -1, from: spreadRef.current, to };
     s.cfg = c;
     s.mode = 'auto';
+    // 넘기는 소리(public/sounds/page.mp3) — 종이가 넘어가기 시작하는 순간. 끌어서 넘기면 아래 release가 낸다
+    playPageSound();
     s.G = corner(c, Lx);
     s.Pc = [s.G[0], s.G[1]];
     s.final = [2 * Lx.W - s.G[0], s.G[1]];
@@ -435,7 +444,13 @@ export function GalleryBook() {
     const c = s.cfg!;
     // 책등을 넘겼으면 끝까지, 아니면 제자리로
     const past = c.dir === 1 ? s.Pc[0] < Lx.W : s.Pc[0] > Lx.W;
-    if (past) { s.mode = 'finish'; s.final = [2 * Lx.W - s.G[0], s.G[1]]; s.Pt = s.final; }
+    if (past) {
+      s.mode = 'finish';
+      s.final = [2 * Lx.W - s.G[0], s.G[1]];
+      s.Pt = s.final;
+      // 책등을 넘겨 놓았다 — 이제 끝까지 넘어간다(제자리로 돌아가는 경우에는 소리를 내지 않는다)
+      playPageSound();
+    }
     else { s.mode = 'return'; s.Pt = c.dir === 1 && s.G[1] !== TAB_H ? restOf(s.G, Lx, 14) : [s.G[0], s.G[1]]; }
   };
   const onLeave = () => {
@@ -653,18 +668,60 @@ function PageFace({ page, side, L, owned, onZoom, have, total, ready, famCount }
   );
 }
 
+/** 수치(+30% · −1턴 · 3장 …)를 굵게 — 기술 카드 설명과 같은 방식(2026-11-28 요청) */
+function BoldNumbers({ text }: { text: string }) {
+  return <>{splitNumbers(text).map((part, i) => (i % 2 === 1 ? <b key={i}>{part}</b> : part))}</>;
+}
+
+/**
+ * 크게 보기 — 카드를 누르면 뒤집힌다(앞면 ↔ 뒷면, 2026-11-28 요청). 아래에는 판에서 이 카드가 무엇을 하는지 자세히(lib/acornDetail.ts).
+ * 바깥(어두운 막) · ✕ · Esc로 닫는다.
+ */
 function CardZoom({ id, count, onClose }: { id: string; count: number; onClose: () => void }) {
   const def = ACORN_CARDS.find(c => c.id === id);
+  const [flipped, setFlipped] = useState(false);
   if (!def || typeof document === 'undefined') return null;
+  const rarity = rarityOf(def);
+  const family = def.family === 'diamond' ? '다이아 도토리 — 모든 동물 공통' : `${ACORN_FAMILY_NAME[def.family]} 카드`;
   return createPortal(
     <div className="book-zoom" role="dialog" aria-modal="true" aria-label={def.name} onClick={onClose}>
-      <div className="book-zoom-card" data-owned={count > 0 ? '' : undefined} data-rarity={rarityOf(def)} onClick={e => e.stopPropagation()}>
-        <AcornCard id={def.id} tier={displayTierOf(def)} />
+      <div className="book-zoom-body" onClick={e => e.stopPropagation()}>
+        <button
+          type="button"
+          className="book-zoom-card"
+          data-owned={count > 0 ? '' : undefined}
+          data-rarity={rarity}
+          data-flipped={flipped ? '' : undefined}
+          onClick={() => setFlipped(f => !f)}
+          aria-label={flipped ? '앞면 보기' : '뒷면 보기'}
+        >
+          <span className="book-zoom-flip">
+            <span className="book-zoom-face book-zoom-front"><AcornCard id={def.id} tier={displayTierOf(def)} /></span>
+            <span className="book-zoom-face book-zoom-back"><CardBack glow={rarity} /></span>
+          </span>
+        </button>
+        <p className="book-zoom-info">
+          <b data-rarity={rarity}>{RARITY_NAME[rarity]}</b>
+          {count > 0 ? ` · ${count}장 보유` : ' · 아직 얻지 못한 카드'}
+          <span className="book-zoom-hint"> · 카드를 누르면 뒤집혀요</span>
+        </p>
+        <section className="book-zoom-detail" aria-label="카드 효과">
+          <h3>{def.name}</h3>
+          <p className="book-zoom-kind">{family} · {ACORN_SCOPE_NAME[def.scope]}</p>
+          <ul>
+            {acornCardDetail(def.id).map((line, i) => (
+              <li key={i}>
+                <span className="book-zoom-timing" data-timing={line.timing}>{line.timing}</span>
+                <div>
+                  <p className="book-zoom-effect"><BoldNumbers text={line.text} /></p>
+                  <p className="book-zoom-note"><BoldNumbers text={line.note} /></p>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <p className="book-zoom-foot">카드 강화 판의 도토리 축제에서 이 카드를 고르면 그 판이 끝날 때까지 내 것이 돼요. 여기서 모은 카드가 판에 들고 가지는 않아요.</p>
+        </section>
       </div>
-      <p className="book-zoom-info">
-        <b data-rarity={rarityOf(def)}>{RARITY_NAME[rarityOf(def)]}</b>
-        {count > 0 ? ` · ${count}장 보유` : ' · 아직 얻지 못한 카드'}
-      </p>
       <button type="button" className="book-zoom-close" onClick={onClose} aria-label="닫기">✕</button>
     </div>,
     document.body,

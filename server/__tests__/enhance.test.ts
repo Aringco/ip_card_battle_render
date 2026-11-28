@@ -511,6 +511,37 @@ describe('강화 판 지속 효과 · 중첩 · 회복 효율 · 정화 · 쿨�
     expect(s.teams.B.hp).toBe(50);
   });
 
+  it('특허랑이 출혈은 보호막을 지나 체력에 든 피해의 50%다 — 보호막에 다 막히면 출혈도 없다(2026-11-28)', () => {
+    const s = newGame({ targetScore: 500 });
+    setLevel(s, 'A', 'tiger', 5);
+    s.teams.A.pendingMultiplier = 3; // 공격 300
+    s.enhance!.shield = { B: 100 };
+    toChoice(s);
+    const ev = processSkillChoice(s, 'tiger').events[0];
+    // 보호막 100이 막고 200이 체력으로 → 출혈 100
+    expect(ev).toMatchObject({ oppHpDelta: -200, bleedAdded: { turns: 3, amount: 100 } });
+    expect(s.enhance!.bleed.B).toMatchObject({ turns: 3, amount: 100 });
+
+    const t = newGame({ targetScore: 500 });
+    setLevel(t, 'A', 'tiger', 5);
+    t.teams.A.pendingMultiplier = 3;
+    t.enhance!.shield = { B: 1000 };
+    toChoice(t);
+    const blocked = processSkillChoice(t, 'tiger').events[0];
+    expect(blocked).toMatchObject({ oppHpDelta: -0 });
+    expect(blocked).not.toHaveProperty('bleedAdded');
+    expect(t.enhance!.bleed.B?.turns ?? 0).toBe(0);
+  });
+
+  it('특허랑이 출혈은 남은 체력에서 자르기 전의 피해로 센다 — 체력이 바닥인 대상에게도 약해지지 않는다', () => {
+    const s = newGame({ targetScore: 500, winMode: 'recovery' });
+    setLevel(s, 'A', 'tiger', 5);
+    s.teams.A.pendingMultiplier = 3; // 공격 300
+    s.teams.B.hp = 0; // 번영전은 0에서 시작한다
+    toChoice(s);
+    expect(processSkillChoice(s, 'tiger').events[0]).toMatchObject({ bleedAdded: { amount: 150 } });
+  });
+
   it('출혈 · 지속 회복은 쌓이지 않는다 — 다시 걸면 턴만 더하고 한 턴의 양은 새로 건 값(카드 수치의 50%)', () => {
     const s = newGame({ targetScore: 2500 });
     setLevel(s, 'A', 'tiger', 6);
@@ -871,11 +902,25 @@ describe('강화 판 한 차례 여러 장', () => {
     expect([1, 16, 31, 200].map(t => enhanceSkillsPerTurn(t, off))).toEqual([1, 1, 1, 1]);
     const fast = { skillGrowth: true, skillGrowthTurns: 5, skillGrowthMax: 4 };
     expect([1, 5, 6, 11, 16, 100].map(t => enhanceSkillsPerTurn(t, fast))).toEqual([1, 1, 2, 3, 4, 4]);
-    // 범위 밖은 잘린다 — 최대 장수 2~4, 주기 1~999
-    const clamped = clampEnhanceSettings({ skillGrowthMax: 9, skillGrowthTurns: 0 });
+    // 범위 밖은 잘린다 — 최대 장수 2~4, 주기 0~999
+    const clamped = clampEnhanceSettings({ skillGrowthMax: 9, skillGrowthTurns: -3 });
     expect(clamped.skillGrowthMax).toBe(4);
-    expect(clamped.skillGrowthTurns).toBe(1);
+    expect(clamped.skillGrowthTurns).toBe(0);
+    // 주기 0 — 첫 턴부터 최대 장수
+    const now = { skillGrowth: true, skillGrowthTurns: 0, skillGrowthMax: 3 };
+    expect([1, 2, 50].map(t => enhanceSkillsPerTurn(t, now))).toEqual([3, 3, 3]);
     expect(clampEnhanceSettings({ skillGrowth: 'yes' as unknown as boolean }).skillGrowth).toBe(true);
+  });
+
+  it('주기 0이면 시작하자마자 최대 장수를 쓴다(팀전 1:1 · 개인전 모두, 끈 판은 1장)', () => {
+    const s = newGame({ skillGrowth: true, skillGrowthTurns: 0, skillGrowthMax: 4 });
+    expect(s.skillsPerTurn).toBe(4);
+    toChoice(s);
+    processPass(s);
+    expect(s.skillsPerTurn).toBe(4);
+    const ind = initIndividualGame(['p1', 'p2', 'p3'].map((side, i) => ({ side, nickname: side, color: PLAYER_COLORS[i].id })), rng0, { ...ENHANCE_SETTINGS, festivalTurn: 999, secondComp: 'off', skillGrowth: true, skillGrowthTurns: 0, skillGrowthMax: 3 }, true);
+    expect(ind.skillsPerTurn).toBe(3);
+    expect(newGame({ skillGrowth: false, skillGrowthTurns: 0 }).skillsPerTurn).toBe(1);
   });
 
   it('끈 판은 턴이 올라도 1장, 켠 판은 정한 주기대로 는다', () => {

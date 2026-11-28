@@ -8,6 +8,7 @@ import { FINISHER_GATHER_DUR, FINISHER_BURST_DUR } from '@/hooks/useAnimationQue
 // 판을 끝내는 마지막 체력 변화 직전(useAnimationQueue의 finisher) — 그 편의 체력 막대(`data-hp-bar`)가 커지고, 화면의 다른 움직임이
 // 느려지며(Web Animations playbackRate), 막대 가운데로 빛이 모였다가 터진다. 터지는 순간 큐가 체력을 움직이고 이어 GAME OVER가 뜬다.
 const SLOW_RATE = 0.25;
+// 소리(whoosh → 쿵 / 회복)는 이 층이 아니라 큐(useAnimationQueue의 playFinisherBefore)가 낸다.
 const SPARKS = Array.from({ length: 14 }, (_, i) => {
   const a = (i / 14) * Math.PI * 2 + (i % 2) * 0.2;
   const r = 110 + (i % 3) * 40;

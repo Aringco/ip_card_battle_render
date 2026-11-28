@@ -261,7 +261,9 @@ export function enhanceSkillsPerTurn(
   growth: Pick<GameSettings, 'skillGrowth' | 'skillGrowthTurns' | 'skillGrowthMax'> = ENHANCE_SETTINGS,
 ): number {
   if (!growth.skillGrowth) return 1;
-  const every = Math.max(1, growth.skillGrowthTurns);
+  // 주기 0 — 첫 차례부터 최대 장수(2026-11-28 요청)
+  if (growth.skillGrowthTurns <= 0) return growth.skillGrowthMax;
+  const every = growth.skillGrowthTurns;
   return Math.min(growth.skillGrowthMax, 1 + Math.floor((Math.max(1, turn) - 1) / every));
 }
 

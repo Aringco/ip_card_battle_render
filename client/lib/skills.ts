@@ -1,6 +1,7 @@
 // 턴 종료 행동 선택의 "예상 효과" 미리보기 — 서버 engine/skills.ts와 동일한
 // 공식을 클라이언트에서 그대로 복제한다(상태를 바꾸지 않는 순수 계산).
 import {
+  enhanceOppMultiplierAfter,
   enhanceCooldownLeft,
   enhanceCooldownShown,
   enhanceMermaidAfter,
@@ -151,6 +152,8 @@ export interface SkillPreview {
   // 카드 강화 — 상표토끼가 더할 보호막(서버 addShield와 같은 계산 — 상한 없음)
   shieldAdd?: number;
   bleedTick?: number;
+  /** 특허랑이 — 상대의 보호막에 다 막혀 출혈이 걸리지 않는다 */
+  bleedBlocked?: boolean;
   // 카드 강화 — 디자인어 Lv.Max의 기술 회피(%)
   evadePct?: number;
   // 카드 강화 — 내 회복에 걸린 회복 효율 감소(%) · 특허랑이 Lv.6+가 상대에게 거는 회복 효율 감소(%) · 특허랑이 Lv.Max의 이로운 효과 제거
@@ -181,6 +184,70 @@ export function overMultiplierOf(gameState: ClientGameState, team: SideId, anima
  * 계산은 서버 엔진과 같은 공식(레벨 × 배율, 강탈은 상대가 가진 만큼)이다. gameState에는 화면상 경험치
  * (withDisplayedExp)를 넣어 카드가 도착하기 전에 표시가 먼저 뜨지 않게 한다.
  */
+/**
+ * 카드 강화 — 특허랑이 공격 하나가 대상의 **체력으로 가는 피해**(서버 acornHit의 landed와 같은 순서): 대상의 피해 감소(내 관통만큼 덜어 냄)
+ * → 다음 공격 −% → 보호막(내 보호막 무시만큼 통과). 남은 체력에서 자르기 전의 값이다. 끝내는 수 판정과 출혈 미리보기가 함께 쓴다.
+ * shortcut: 추가 발동(확률)은 넣지 않는다.
+ */
+export function landedDamage(gameState: ClientGameState, team: SideId, foe: SideId, raw: number): number {
+  const hp = gameState.teams[foe]?.hp ?? 0;
+  const as = acornStats(gameState, team);
+  const va = acornSideOf(gameState, foe);
+  const vs = acornStats(gameState, foe);
+  const guard = vs.guard + (va && va.firstHitTurn !== gameState.turn ? vs.guardFirst : 0) + (hp <= acornHpPct(gameState, 30) ? vs.guardLow : 0);
+  let dmg = Math.round(raw * (1 - (Math.min(ACORN_CAPS.guard, guard) * (1 - Math.min(100, as.pierce) / 100)) / 100));
+  if (va && va.ward > 0) dmg = Math.round(dmg * (1 - va.ward / 100));
+  const shield = gameState.enhance?.shield?.[foe] ?? 0;
+  if (shield > 0 && dmg > 0) dmg -= Math.min(shield, Math.round(dmg * (1 - Math.min(100, as.shieldPierce) / 100)));
+  return dmg;
+}
+
+/** 카드 강화 — 특허랑이 공격 하나가 그 대상에게 가는 원래 피해(보호막 · 피해 감소 전): 표 × 배율 × Max 별도 배수 × 도토리 기술 % ÷ 효과 감소, 그 위에 대상별 공격 % */
+export function enhanceTigerRawOn(gameState: ClientGameState, team: SideId, foe: SideId): number {
+  const me = gameState.teams[team];
+  const level = levelOf(gameState, team, 'tiger');
+  const raw0 = enhanceAmount(
+    enhanceValue('tiger', level),
+    me.pendingMultiplier * overMultiplierOf(gameState, team, 'tiger') * acornSkillFactor(gameState, team),
+    acornDivisor(gameState, team, enhanceDivisorOf(gameState, team)),
+  );
+  return Math.round(raw0 * (1 + acornAttackPct(gameState, team, foe) / 100));
+}
+
+/**
+ * 대상 고르기의 미리보기(정보 카드 위에 뜨는 줄 — docs/OPPONENT_CARDS_ROADMAP.md R10) — 이 기술을 그 사람에게 쓰면 어떻게 되는가.
+ * 특허랑이: 체력 hp → hpAfter(보호막 · 피해 감소를 지난 피해, 체력에서 자른 값 — 서버 acornHit과 같은 순서), shieldHit = 보호막이 받아 낼 양.
+ * 디자인어(강화 Lv.6+): 그 사람의 배율 multBefore → multAfter. 확률 효과(추가 발동 · 회피 · 쓰러짐 방지)는 넣지 않는다.
+ */
+export interface TargetPreview {
+  hp: number;
+  hpAfter?: number;
+  shieldHit?: number;
+  multBefore?: number;
+  multAfter?: number;
+}
+export function targetPreview(gameState: ClientGameState, team: SideId, animal: 'tiger' | 'mermaid', foe: SideId): TargetPreview {
+  const target = gameState.teams[foe];
+  const hp = Math.max(0, target?.hp ?? 0);
+  if (!target) return { hp };
+  const level = levelOf(gameState, team, animal);
+  if (animal === 'mermaid') {
+    const before = target.pendingMultiplier;
+    return { hp, multBefore: before, multAfter: gameState.enhance ? enhanceOppMultiplierAfter(before, level) : before };
+  }
+  if (gameState.enhance) {
+    const raw = enhanceTigerRawOn(gameState, team, foe);
+    const landed = landedDamage(gameState, team, foe, raw);
+    const shield = gameState.enhance.shield?.[foe] ?? 0;
+    // 보호막이 받아 낸 양 — 보호막에 닿기 전의 피해에서 체력으로 간 몫을 뺀 것(보호막만큼까지)
+    const beforeShield = landedDamage({ ...gameState, enhance: { ...gameState.enhance, shield: {} } }, team, foe, raw);
+    return { hp, hpAfter: Math.max(0, hp - landed), shieldHit: Math.min(shield, Math.max(0, beforeShield - landed)) };
+  }
+  // 일반 판 — 레벨 × 배율만큼 빼앗는다(가진 만큼만)
+  const amount = level * gameState.teams[team].pendingMultiplier;
+  return { hp, hpAfter: Math.max(0, hp - Math.min(amount, hp)) };
+}
+
 export function finishingMove(
   gameState: ClientGameState,
   team: SideId,
@@ -203,19 +270,9 @@ export function finishingMove(
     // 대상마다 서버 acornHit과 같은 순서로 센다 — 도토리 기술 % · 공격 % → 대상의 피해 감소(관통만큼 덜어 냄) · 다음 공격 −% → 보호막.
     // 이것을 빼면 도토리 공격 카드로 끝낼 수 있는데 빨간 빛이 안 뜨고, 보호막에 막히는데 뜬다(2026-11-07).
     // shortcut: 추가 발동 · 쓰러짐 방지(확률)는 넣지 않는다, 확률을 화면에 보이게 되면 다시 볼 것.
-    const raw0 = enhanceAmount(enhanceValue(animal, level), me.pendingMultiplier * overMultiplierOf(gameState, team, animal) * acornSkillFactor(gameState, team), acornDivisor(gameState, team, enhanceDivisorOf(gameState, team)));
-    const as = acornStats(gameState, team);
     const targets = opponentsOf(gameState, team).filter(foe => {
       const hp = gameState.teams[foe]?.hp ?? 0;
-      const va = acornSideOf(gameState, foe);
-      const vs = acornStats(gameState, foe);
-      let dmg = Math.round(raw0 * (1 + acornAttackPct(gameState, team, foe) / 100));
-      const guard = vs.guard + (va && va.firstHitTurn !== gameState.turn ? vs.guardFirst : 0) + (hp <= acornHpPct(gameState, 30) ? vs.guardLow : 0);
-      dmg = Math.round(dmg * (1 - (Math.min(ACORN_CAPS.guard, guard) * (1 - Math.min(100, as.pierce) / 100)) / 100));
-      if (va && va.ward > 0) dmg = Math.round(dmg * (1 - va.ward / 100));
-      const shield = gameState.enhance?.shield?.[foe] ?? 0;
-      if (shield > 0 && dmg > 0) dmg -= Math.min(shield, Math.round(dmg * (1 - Math.min(100, as.shieldPierce) / 100)));
-      return hp <= dmg;
+      return hp <= landedDamage(gameState, team, foe, enhanceTigerRawOn(gameState, team, foe));
     });
     return { finishes: targets.length > 0, targets };
   }
@@ -280,6 +337,7 @@ export function previewSkill(gameState: ClientGameState, team: SideId, animal: A
     const oppDivisor = animal === 'mermaid' ? enhanceMermaidDivide(level) : 1;
     const myRegen = gameState.enhance.regen?.[team];
     const foeBleed = soleFoe !== undefined ? gameState.enhance.bleed?.[soleFoe] : undefined;
+    const bleedBase = animal !== 'tiger' ? 0 : soleFoe !== undefined ? landedDamage(gameState, team, soleFoe, value) : value;
     return {
       animal, level, myHpDelta, oppHpDelta, extraDraws, multiplierAfter, oppHpIsMax, divisor, over,
       acornFactor: acornF, acornAttack: atkPct, divisorAfter: divEff,
@@ -296,12 +354,14 @@ export function previewSkill(gameState: ClientGameState, team: SideId, animal: A
       cleanse: animal === 'rabbit' ? enhanceRabbitCleanse(level) : 0,
       // 지속 회복은 최대 20턴 · 출혈은 최대 40턴 — 서버처럼 이미 걸린 턴을 빼고 더해질 만큼만(꽉 찼으면 0이라 문구가 빠진다)
       regenTurns: animal === 'rabbit' ? dotRoom(enhanceRabbitRegenTurns(level) + ac.regenTurns, myRegen?.turns, ENHANCE_REGEN_MAX_TURNS + ac.regenCap) : 0,
-      bleedTurns: animal === 'tiger' ? dotRoom(enhanceTigerBleedTurns(level) + ac.bleedTurns, foeBleed?.turns, ENHANCE_BLEED_MAX_TURNS) : 0,
+      bleedTurns: animal === 'tiger' && bleedBase > 0 ? dotRoom(enhanceTigerBleedTurns(level) + ac.bleedTurns, foeBleed?.turns, ENHANCE_BLEED_MAX_TURNS) : 0,
       regenTick: animal === 'rabbit' ? acornRegenAmount(enhanceDotTick(value), ac) : 0,
       shieldAdd: animal === 'rabbit'
         ? Math.round((myHpDelta * (enhanceRabbitShieldPct(level) + ac.healShield)) / 100)
         : 0,
-      bleedTick: animal === 'tiger' ? acornBleedAmount(enhanceDotTick(value), ac.bleed, ac.bleedFlat) : 0,
+      // 출혈은 체력에 든 피해의 50%(서버 — 보호막 등을 지난 값). 상대가 하나면 그 상대의 보호막까지 빼고, 여럿이면 대상이 정해지기 전이라 공격력 그대로(최대)
+      bleedTick: animal === 'tiger' && bleedBase > 0 ? acornBleedAmount(enhanceDotTick(bleedBase), ac.bleed, ac.bleedFlat) : 0,
+      bleedBlocked: animal === 'tiger' && bleedBase <= 0,
       evadePct: animal === 'mermaid' ? enhanceMermaidEvadePct(level) : 0,
       healCut,
       oppHealCut: animal === 'tiger' ? enhanceTigerHealCut(level) : 0,

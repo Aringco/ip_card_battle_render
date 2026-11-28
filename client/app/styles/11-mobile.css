@@ -563,7 +563,8 @@ body:has(.m-layout) .settings-hint-popup { right: calc(var(--m-gutter) + var(--m
   position: relative;
   flex: 1;
   min-width: 0;
-  height: 22px;
+  /* 막대 두께 — 보호막 띠(15-acorn.css)가 이 값 + 4px로 막대를 감싼다. PC 강화 판은 이 변수만 바꾼다(17-enhance-pc.css) */
+  height: var(--hp-track-h, 22px);
   border: 2px solid #2a1a0a;
   background: rgba(30, 20, 10, 0.6);
   overflow: hidden;
@@ -667,7 +668,7 @@ body:has(.m-layout) .settings-hint-popup { right: calc(var(--m-gutter) + var(--m
   top: 50%;
   left: -3px;
   right: -3px;
-  height: calc(22px + 6px);
+  height: calc(var(--hp-track-h, 22px) + 6px);
   transform: translateY(-50%);
   z-index: 0;
   border: 3px solid var(--aura-c);

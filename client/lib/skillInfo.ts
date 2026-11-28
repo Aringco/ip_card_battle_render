@@ -158,7 +158,7 @@ export function describeEnhanceSkillShort(animal: Animal, level: number): string
     }
     case 'tiger': {
       const cut = enhanceTigerHealCut(level);
-      return `상대 체력을 ${v}만큼 깎습니다, 출혈 +${enhanceTigerBleedTurns(level)}턴(턴당 공격력의 50%, 최대 ${ENHANCE_BLEED_MAX_TURNS}턴)${cut > 0 ? `, 상대 회복 효율 −${cut}%(다음 1턴)` : ''}${enhanceTigerPurges(level) ? ', 상대의 이로운 효과 모두 제거' : ''}.${cdText}`;
+      return `상대 체력을 ${v}만큼 깎습니다, 출혈 +${enhanceTigerBleedTurns(level)}턴(턴당 체력에 든 피해의 50%, 최대 ${ENHANCE_BLEED_MAX_TURNS}턴)${cut > 0 ? `, 상대 회복 효율 −${cut}%(다음 1턴)` : ''}${enhanceTigerPurges(level) ? ', 상대의 이로운 효과 모두 제거' : ''}.${cdText}`;
     }
   }
 }

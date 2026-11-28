@@ -423,6 +423,8 @@ export function initEnhanceGame(
 ): GameState {
   const state = initGame(teamAMembers, teamBMembers, rng, settings, ENHANCE_SETTINGS_LIMITS);
   attachEnhance(state);
+  // 첫 차례의 기술 장수 — 기술 카드 추가 주기가 0이면 처음부터 최대다(그 밖에는 1장이라 그대로다)
+  state.skillsPerTurn = enhanceSkillsOf(state);
   // 축제 시작 턴이 1이면 첫 차례 전에 고르기가 열린다
   openAcornFestivalIfDue(state, rng);
   return state;

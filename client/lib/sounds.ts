@@ -21,7 +21,7 @@ function getBaseAudio(src: string): HTMLAudioElement {
   return audio;
 }
 
-function playSrc(src: string, rate = 1, volume = 1, fadeOutMs = 0) {
+function playSrc(src: string, rate = 1, volume = 1, fadeOutMs = 0, startSec = 0, endSec = 0) {
   const effectiveVolume = Math.min(1, Math.max(0, volume)) * getSfxVolume();
   if (effectiveVolume <= 0) return;
   const audio = getBaseAudio(src).cloneNode(true) as HTMLAudioElement;
@@ -46,7 +46,64 @@ function playSrc(src: string, rate = 1, volume = 1, fadeOutMs = 0) {
       { once: true },
     );
   }
+  // 중간부터 — 복제한 요소는 아직 길이를 모르므로 그것을 안 뒤에 자리를 옮기고 튼다(먼저 틀면 처음 몇 ms가 새어 나온다).
+  // endSec가 있으면 그 지점에서 잘라 낸다(끝 40ms를 줄여 뚝 끊기며 딸깍거리지 않게).
+  if (startSec > 0 || endSec > 0) {
+    const go = () => {
+      audio.currentTime = startSec;
+      audio.play().catch(() => {});
+      if (endSec > startSec) {
+        const CUT_FADE_MS = 40;
+        const playMs = ((endSec - startSec) * 1000) / rate;
+        window.setTimeout(() => {
+          const t0 = performance.now();
+          const tick = window.setInterval(() => {
+            const k = 1 - (performance.now() - t0) / CUT_FADE_MS;
+            audio.volume = effectiveVolume * Math.max(0, k);
+            if (k <= 0) {
+              window.clearInterval(tick);
+              audio.pause();
+            }
+          }, 10);
+        }, Math.max(0, playMs - CUT_FADE_MS));
+      }
+    };
+    if (audio.readyState >= 1) go();
+    else audio.addEventListener('loadedmetadata', go, { once: true });
+    return;
+  }
   audio.play().catch(() => {});
+}
+
+/**
+ * 효과음이 가장 커지는 지점(초, 20ms 단위로 잰 값) — 연출의 한 순간에 소리의 꼭대기를 맞출 때 쓴다(마무리 연출: 터지는 순간에
+ * whoosh · healfull · 특허랑이 발톱 소리가 함께 가장 커진다). 파일을 바꾸거나 더하면 다시 잴 것 — 없는 파일은 0(곧바로 튼다).
+ */
+const SFX_PEAK_SEC: Record<string, number> = {
+  '/sounds/whoosh.mp3': 0.48,
+  '/sounds/healfull.mp3': 0.44,
+  '/sounds/tiger_1.mp3': 0.6,
+  '/sounds/tiger_2.mp3': 0.94,
+  '/sounds/tiger_3.mp3': 1.14,
+};
+
+/** 한 묶음에서 무작위로 하나를 골라 그 파일과 꼭대기까지의 시간(ms)을 돌려준다 — 튼 것은 playSfxSrc로 */
+export function pickSfx(animal: SoundAnimal): { src: string; peakMs: number } | null {
+  const files = SFX_MANIFEST[animal];
+  if (!files || files.length === 0) return null;
+  const src = files[Math.floor(Math.random() * files.length)];
+  return { src, peakMs: (SFX_PEAK_SEC[src] ?? 0) * 1000 };
+}
+
+export function playSfxSrc(src: string, rate = 1, volume = 1) {
+  playSrc(src, rate, volume);
+}
+
+/** 한 효과음의 startSec ~ endSec 구간만 rate 배속으로(endSec 0이면 끝까지) — 마무리 연출의 차오르는 소리(rise.mp3의 1~4초) */
+export function playSoundClip(animal: SoundAnimal, startSec: number, endSec = 0, rate = 1, volume = 1) {
+  const files = SFX_MANIFEST[animal];
+  if (!files || files.length === 0) return;
+  playSrc(files[Math.floor(Math.random() * files.length)], rate, volume, 0, startSec, endSec);
 }
 
 export function playRandomSound(animal: SoundAnimal, rate = 1, volume = 1, fallback?: SoundAnimal, fadeOutMs = 0) {
