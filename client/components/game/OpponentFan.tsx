@@ -2,14 +2,12 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Animal, ClientGameState, SideId } from 'shared';
-import { ANIMALS, acornSideOf } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
 import { opponentOrder, sideColor, sideName } from '@/lib/individual';
 import { PlayerCard } from './PlayerCard';
 import { SelfPanel } from './SelfPanel';
 import { TipHpLine } from './TipHpLine';
-import { SkillDetailBody } from './SkillChoiceBar';
-import { AcornSummaryView } from './acorn/AcornLayer';
+import { PlayerInfoCols } from './PlayerInfoCols';
 
 /** 펼친 카드의 순서 — 지금 차례인 상대가 맨 왼쪽, 그다음 차례 순서대로(내 차례면 내 다음 사람부터 — opponentOrder) */
 export function fanOrder(gameState: ClientGameState, mySide: SideId | null, activeSide: SideId): SideId[] {
@@ -17,8 +15,6 @@ export function fanOrder(gameState: ClientGameState, mySide: SideId | null, acti
   const at = base.indexOf(activeSide);
   return at <= 0 ? base : [...base.slice(at), ...base.slice(0, at)];
 }
-
-const ANIMAL_LABEL: Record<Animal, string> = { sheep: '실용신양', rabbit: '상표토끼', mermaid: '디자인어', tiger: '특허랑이' };
 
 /**
  * 상대 정보 카드 펼치기(docs/OPPONENT_CARDS_ROADMAP.md R2~R5) — 오른쪽 상대 칸을 누르면 그 칸에서 **왼쪽으로** 판 위를 덮으며 펼쳐진다.
@@ -179,8 +175,6 @@ export function OpponentFan({
       />
     );
 
-  const acorn = focus !== null && gameState.enhance?.acorn ? acornSideOf(gameState, focus) : undefined;
-  const acornCount = acorn?.owned.length ?? 0;
   const sizeVars = animState && dims ? { ['--w' as string]: `${dims.w}px`, ['--ch' as string]: `${dims.h}px` } : {};
 
   return (
@@ -219,29 +213,11 @@ export function OpponentFan({
                 <span className="ofan-info-dot" style={{ background: sideColor(gameState, focus) }} aria-hidden />
                 {sideName(gameState, focus)}
                 {pinned === focus && <span className="ofan-info-pinned">고정됨</span>}
+                {/* 안내는 이름 줄 오른쪽 — 따로 한 줄을 쓰면 아래 두 칸(기술 · 도토리)의 높이를 깎는다 */}
+                <span className="ofan-info-hint">카드를 한 번 더 누르거나 핀을 누르면 고정 · 바깥을 누르면 판으로</span>
               </p>
               <div className="ofan-info-hp"><TipHpLine gameState={gameState} side={focus} /></div>
-              <p className="ofan-info-hint">카드를 한 번 더 누르거나 핀을 누르면 고정 · 바깥을 누르면 판으로</p>
-              <div className="ofan-info-cols">
-                <section className="ofan-info-skill">
-                  <div className="ofan-info-tabs" role="tablist" aria-label="기술 카드">
-                    {ANIMALS.map(a => (
-                      <button key={a} type="button" role="tab" aria-selected={skill === a} title={ANIMAL_LABEL[a]} onClick={() => setSkill(a)}>
-                        <img src={`/howto/face_${a}.webp`} alt={ANIMAL_LABEL[a]} draggable={false} />
-                      </button>
-                    ))}
-                  </div>
-                  <div className="ofan-info-skill-body acorn-sum-tip-skill">
-                    <SkillDetailBody gameState={gameState} team={focus} animal={skill} />
-                  </div>
-                </section>
-                {gameState.enhance?.acorn && (
-                  <section className="ofan-info-acorn">
-                    <p className="ofan-info-head">🌰 도토리 카드 <b className="tabular-nums">{acornCount}장</b></p>
-                    {acornCount > 0 ? <AcornSummaryView side={acorn} /> : <p className="ofan-info-none">아직 고른 도토리 카드가 없어요</p>}
-                  </section>
-                )}
-              </div>
+              <PlayerInfoCols gameState={gameState} side={focus} skill={skill} onSkill={setSkill} />
             </div>
           </div>
         )}

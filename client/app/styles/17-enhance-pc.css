@@ -565,8 +565,9 @@ body:has(.enh-top) .pause-fab {
   color: #fdf4e3;
 }
 /* 기술 카드 칸(.play-cards)은 칸보다 양옆으로 넓게 선다(margin-inline 음수) — 펼친 판도 그 끝까지 */
-.acorn-deck-expand[data-dir='right'] { grid-column: hpa-start / cards-end; margin-right: calc(var(--enh-side) * -0.2 + var(--pf-w) * 0.001); animation: acornDeckOpenR 0.32s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
-.acorn-deck-expand[data-dir='left'] { grid-column: cards-start / hpb-end; margin-left: calc(var(--enh-side) * -0.2 + var(--pf-w) * 0.001); animation: acornDeckOpenL 0.32s cubic-bezier(0.2, 0.8, 0.3, 1) both; }
+.acorn-deck-expand[data-dir='right'] { grid-column: hpa-start / cards-end; margin-right: calc(var(--enh-side) * -0.2 + var(--pf-w) * 0.001); animation: acornDeckOpenR 0.32s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
+.acorn-deck-expand[data-dir='left'] { grid-column: cards-start / hpb-end; margin-left: calc(var(--enh-side) * -0.2 + var(--pf-w) * 0.001); animation: acornDeckOpenL 0.32s cubic-bezier(0.2, 0.8, 0.3, 1) backwards; }
+/* ⚠️ 끝난 뒤에 clip-path를 붙들지 않는다(fill backwards) — inset(0)이 판 바깥에 그린 테두리(box-shadow)를 잘라 안쪽만 넓어진 것처럼 보였다(2026-11-29) */
 @keyframes acornDeckOpenR { from { clip-path: inset(0 78% 0 0 round var(--cell-r)); } to { clip-path: inset(0 0 0 0 round var(--cell-r)); } }
 @keyframes acornDeckOpenL { from { clip-path: inset(0 0 0 78% round var(--cell-r)); } to { clip-path: inset(0 0 0 0 round var(--cell-r)); } }
 .acorn-deck-expand-head {
