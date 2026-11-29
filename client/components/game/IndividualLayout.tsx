@@ -4,7 +4,7 @@ import { ANIMALS, emoteById, needsTarget } from 'shared';
 import type { AnimationState, PlayerEmoticon } from '@/hooks/useAnimationQueue';
 import type { ReceivedEmote } from '@/hooks/useWebSocket';
 import { canUseSkill, finishingMove, levelOf, withDisplayedExp, withDisplayedHp, withDisplayedTeams } from '@/lib/skills';
-import { isFinished, opponentOrder, sideColor, sideName, withDisplayedFinish } from '@/lib/individual';
+import { finishTone, isFinished, opponentOrder, sideColor, sideName, withDisplayedFinish } from '@/lib/individual';
 import { useRightOpponent } from '@/lib/useRightOpponent';
 import { OpponentFan, fanOrder } from './OpponentFan';
 import { OpponentStack } from './OpponentStack';
@@ -136,7 +136,7 @@ export function IndividualLayout({
   //   내가 다른 상대를 노리면 그 상대를 잠깐(useRightOpponent의 ATTACK_SHOW_MS) 세워 깎이는 체력 · 붙는 상태를 보여 준다.
   //   세워 둔 상대가 탈락하면 "탈락"을 잠깐 보인 뒤 다음 생존 상대로 바꾼다(lib/useRightOpponent.ts).
   //   정보 카드(docs/OPPONENT_CARDS_ROADMAP.md) — 오른쪽 상대 칸을 누르면 상대 카드가 왼쪽으로 펼쳐지고(fanOpen), 가리키면 미리보기 · 누르면 고정.
-  const { rightSide, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, focusSide, activeSide, true, animState.isSettling);
+  const { rightSide, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, focusSide, activeSide, true, animState.isSettling, animState.finisher?.side ?? animState.rankBanner?.team ?? null);
   const [fanOpen, setFanOpen] = useState(false);
   // 내 정보 카드 펼치기(2026-11-29 요청 — PC도 내 카드를 펼쳐 자세히 본다, 상대 펼치기와 같은 판 · 왼쪽에서 오른쪽으로). 둘은 함께 열리지 않는다
   const [selfOpen, setSelfOpen] = useState(false);
@@ -291,7 +291,7 @@ export function IndividualLayout({
           >
             {enhPc ? (
               // 내 정보도 정보 카드의 틀(도토리 카드와 같은 5:7 테 — 2026-11-29 요청)
-              <div className="pcard-frame pcard-frame-board" style={{ ['--pc' as string]: sideColor(gameState, focusSide) }}>
+              <div className="pcard-frame pcard-frame-board" data-finish={finishTone(gameState, focusSide)} style={{ ['--pc' as string]: sideColor(gameState, focusSide) }}>
                 <SelfPanel side={focusSide} mySide={mySide} gameState={viewState} animState={animState} card />
               </div>
             ) : (

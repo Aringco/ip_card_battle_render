@@ -39,6 +39,11 @@ export function useRightOpponent(
   attackEnabled = true,
   /** 연출 중(animState.isSettling) — 노린 상대는 그 연출이 다 끝날 때까지 세워 둔다(아래 ②) */
   settling = false,
+  /**
+   * ⓪ 지금 순위가 정해지는 사람(마무리 연출 animState.finisher → "n위 확정!" animState.rankBanner) — 무엇보다 먼저 오른쪽에 세운다(2026-11-30 요청:
+   * 화면에 없는 사람이 쓰러지면 마무리 연출이 그릴 체력 막대가 없어 소리만 났다). 연출이 끝나면 다시 아래 규칙대로.
+   */
+  forced: SideId | null = null,
 ) {
   const opponents = opponentOrder(gameState, mySide, mySide);
   const lastOpp = useRef<SideId | null>(null);
@@ -108,11 +113,12 @@ export function useRightOpponent(
   const togglePin = useCallback((side: SideId) => setPinned(p => (p === side ? null : side)), []);
   const validPreview = preview !== null && opponents.includes(preview) ? preview : null;
   const validPinned = pinned !== null && opponents.includes(pinned) ? pinned : null;
+  const validForced = forced !== null && forced !== leftSide && opponents.includes(forced) ? forced : null;
 
   return {
     opponents,
     baseRight,
-    rightSide: validPreview ?? attackShow ?? validPinned ?? baseRight,
+    rightSide: validForced ?? validPreview ?? attackShow ?? validPinned ?? baseRight,
     attackShow,
     showAttacked,
     preview: validPreview,

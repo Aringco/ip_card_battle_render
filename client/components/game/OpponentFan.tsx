@@ -3,18 +3,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Animal, ClientGameState, SideId } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
-import { finishLabel, isFinished, opponentOrder, sideColor, sideName } from '@/lib/individual';
+import { finishLabel, finishTone, isFinished, opponentOrder, sideColor, sideName } from '@/lib/individual';
 import { PlayerCard } from './PlayerCard';
 import { SelfPanel } from './SelfPanel';
 import { TipHpLine } from './TipHpLine';
 import { PlayerInfoCols } from './PlayerInfoCols';
 import { AcornSummaryTip } from './acorn/AcornSummaryTip';
-
-/** 순위가 패배로 정해진 사람(탈락 · 기권) */
-function isOut(gameState: ClientGameState, side: SideId): boolean {
-  const reason = gameState.teams[side]?.finish?.reason;
-  return reason === 'out' || reason === 'forfeit';
-}
 
 /** 정보 칸의 차례 한 줄 — 지금 차례 · 다음 차례 · n번째 뒤(살아 있는 사람만 센다) · 순위가 정해졌으면 그 순위 */
 function turnText(gameState: ClientGameState, side: SideId, activeSide: SideId): string {
@@ -187,8 +181,8 @@ export function OpponentFan({
       <div
         className="ofan-cell"
         style={{ ['--pc' as string]: sideColor(gameState, side) }}
-        // 패배한(탈락 · 기권) 사람 — 모바일은 회색으로 그린다(22-player-cards.css)
-        data-out={isOut(gameState, side) || undefined}
+        // 순위가 정해진 사람 — 탈락 · 기권 회색, 그 밖에는 순위 색(금 · 은 · 구리 — lib/individual finishTone, 22-player-cards.css)
+        data-finish={finishTone(gameState, side)}
         role="option"
         aria-selected={pinned === side}
         tabIndex={0}
@@ -263,8 +257,14 @@ export function OpponentFan({
             data-variant={animState ? 'panel' : 'card'}
             style={{ ['--n' as string]: sides.length, ...sizeVars }}
           >
-            {sides.map(side => (
-              <div key={side} className="ofan-slot" data-front={front === side || undefined}>
+            {sides.map((side, i) => (
+              <div
+                key={side}
+                className="ofan-slot"
+                data-front={front === side || undefined}
+                // 앞 카드의 둥근 왼쪽 모서리 자리에 뒤 카드의 테 색을 깐다(22-player-cards.css — 뒤 카드의 까만 몸통이 비쳤다)
+                style={i > 0 ? ({ ['--prev-pc' as string]: sideColor(gameState, sides[i - 1]) } as React.CSSProperties) : undefined}
+              >
                 {card(side, false)}
               </div>
             ))}

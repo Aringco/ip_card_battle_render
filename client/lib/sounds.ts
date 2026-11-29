@@ -116,6 +116,16 @@ export function playRandomSound(animal: SoundAnimal, rate = 1, volume = 1, fallb
   playSrc(src, rate, volume, fadeOutMs);
 }
 
+/**
+ * 한 묶음의 파일을 **모두 한꺼번에** — 여러 소리를 겹쳐 하나의 효과음으로 쓴다(보호막이 깨지는 소리 'break' = break_hard + break_glass1 +
+ * break_glass2, 2026-11-30 요청 "세 소리를 합성해"). 파일을 미리 섞지 않고 재생할 때 겹친다 — 섞을 도구 없이도 같은 소리가 나고, 한 파일만 바꾸기 쉽다.
+ */
+export function playSoundLayers(animal: SoundAnimal, volume = 1) {
+  const files = SFX_MANIFEST[animal];
+  if (!files) return;
+  for (const src of files) playSrc(src, 1, volume);
+}
+
 export function playRandomSoundSequence(animal: SoundAnimal, count: number, intervalMs = 150, fallback?: SoundAnimal) {
   for (let i = 0; i < count; i++) {
     setTimeout(() => playRandomSound(animal, 1, 1, fallback), i * intervalMs);

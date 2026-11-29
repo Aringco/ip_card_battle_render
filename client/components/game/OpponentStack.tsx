@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { ClientGameState, SideId } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
-import { isFinished, sideColor } from '@/lib/individual';
+import { finishTone, isFinished, sideColor } from '@/lib/individual';
 import { SelfPanel } from './SelfPanel';
 
 /** 아래에 깔리는 카드 층 — 이 이상은 그리지 않는다 */
@@ -64,6 +64,7 @@ export function OpponentStack({
         <div
           key={`leave-${leaving.n}`}
           className="pcard-frame pstack-card pstack-leaving"
+          data-finish={finishTone(gameState, leaving.side)}
           style={{ ['--pc' as string]: sideColor(gameState, leaving.side) }}
           onAnimationEnd={e => { if (e.target === e.currentTarget) setLeaving(null); }}
           aria-hidden
@@ -76,6 +77,7 @@ export function OpponentStack({
         key={top}
         className="pcard-frame pstack-card pstack-top"
         data-rise={leaving ? '' : undefined}
+        data-finish={finishTone(gameState, top)}
         style={{ ['--pc' as string]: sideColor(gameState, top) }}
       >
         <SelfPanel side={top} mySide={mySide} gameState={gameState} animState={animState} opponent card pinned={pinned} onPinClick={onPinClick} />

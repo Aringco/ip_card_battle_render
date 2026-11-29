@@ -6,6 +6,7 @@ import type { ClientGameState, SideId } from 'shared';
 import { ACORN_TIER_NAME, acornCard, acornCardLines, acornSkinOf, isAcornFestivalTurn, nextAcornFestivalTurn } from 'shared';
 import { AcornGlyph } from '@/lib/acornIcons';
 import { openAcornShelf } from './AcornLayer';
+import { playSoundLayers } from '@/lib/sounds';
 
 /**
  * 도토리 카드로 바뀐 능력치 표시 — 검은 도토리 안에 그 카드의 아이콘. 누르면 그 카드의 효과가 뜨고, [모두 보기]로 카드를 펼쳐 본다.
@@ -99,6 +100,11 @@ export function ShieldGauge({ gameState, side, dir }: { gameState: ClientGameSta
     setPrev(shield);
     setBroken(prev > 0 && shield <= 0 ? { len: Math.max(0, Math.min(1, prev / winHp)), key: (broken?.key ?? 0) + 1 } : null);
   }
+  // 깨지는 순간의 소리(2026-11-30 요청 — break_hard · break_glass1 · break_glass2를 겹쳐서). 깨짐마다 한 번(key)
+  const brokenKey = broken?.key ?? 0;
+  useEffect(() => {
+    if (brokenKey > 0) playSoundLayers('break');
+  }, [brokenKey]);
   if (shield <= 0) {
     if (!broken) return null;
     return (

@@ -49,6 +49,18 @@ export function isFinished(state: ClientGameState, side: SideId | null): boolean
 }
 
 /**
+ * 순위가 정해진 사람의 정보 카드 색(2026-11-30 요청 — 모든 정보 카드의 data-finish): 체력 0(탈락) · 기권은 회색('out'),
+ * 그 밖에 순위를 받은 사람(목표 달성 · 마지막 생존 · 턴 제한)은 순위에 따라 1위 금 · 2위 은 · 3위부터 구리. 아직이면 undefined.
+ * gameState는 withDisplayedFinish를 거친 것이어야 한다 — 그 "n위 확정!"이 뜨기 전에 색이 먼저 바뀌면 안 된다.
+ */
+export function finishTone(state: ClientGameState, side: SideId | null): 'out' | 'gold' | 'silver' | 'bronze' | undefined {
+  const f = side === null ? undefined : state.teams[side]?.finish;
+  if (!f) return undefined;
+  if (f.reason === 'out' || f.reason === 'forfeit') return 'out';
+  return f.rank === 1 ? 'gold' : f.rank === 2 ? 'silver' : 'bronze';
+}
+
+/**
  * 오른쪽 목록에 그릴 편들의 순서 — 기준 편(focus) **다음 차례부터** 한 바퀴 돈다. 그러면 맨 위 칸이
  * 곧 "내 다음에 두는 사람"이라 차례가 오는 순서가 눈으로 읽힌다. focus가 목록에 없으면(관전자)
  * turnOrder 그대로. omit이 주어지면 그 편은 뺀다(내 편은 왼쪽 패널에 있으므로).

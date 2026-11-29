@@ -600,7 +600,8 @@ body:has(.enh-top) .pause-fab {
   align-items: center;
   container-type: size;
 }
-.acorn-deck-expand[data-dir='left'] .acorn-deck-expand-row { justify-content: flex-end; }
+/* 카드는 어느 쪽 더미든 왼쪽 정렬 · 왼쪽부터 얻은 순서(2026-11-30 요청 — 오른쪽 더미는 오른쪽 정렬이었다) */
+.acorn-deck-expand[data-dir] .acorn-deck-expand-row { justify-content: flex-start; }
 .acorn-deck-expand-slot {
   position: relative;
   flex: 0 0 auto;

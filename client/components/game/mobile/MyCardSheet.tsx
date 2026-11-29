@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import type { Animal, ClientGameState, SideId } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
-import { sideColor } from '@/lib/individual';
+import { finishTone, sideColor } from '@/lib/individual';
 import { SelfPanel } from '../SelfPanel';
 import { TipHpLine } from '../TipHpLine';
 import { PlayerInfoCols } from '../PlayerInfoCols';
@@ -38,7 +38,7 @@ export function MyCardSheet({
         <div className="m-mine-body">
           {/* 틀(.pcard-frame)의 안여백 %는 감싼 상자의 폭을 따른다 — 넓은 줄에 곧바로 두면 테두리가 두껍게 부풀었다. 카드 크기의 상자로 한 겹 감싼다 */}
           <div className="m-mine-card">
-            <div className="pcard-frame m-mine-frame" style={{ ['--pc' as string]: sideColor(gameState, side) }}>
+            <div className="pcard-frame m-mine-frame" data-finish={finishTone(gameState, side)} style={{ ['--pc' as string]: sideColor(gameState, side) }}>
               <SelfPanel side={side} mySide={mySide} gameState={gameState} animState={animState} card hpBar anchors={false} onAnimalTap={setSkill} />
             </div>
           </div>

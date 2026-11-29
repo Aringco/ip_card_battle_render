@@ -5,6 +5,7 @@ import type { ClientGameState, SideId } from 'shared';
 import { startHpOf } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
 import { hpForecastOf, hpForecastText } from '@/lib/hpForecast';
+import { isFinished } from '@/lib/individual';
 import { ShieldGauge } from '../acorn/AcornBadges';
 
 /**
@@ -42,6 +43,9 @@ export function MobileHpBar({
   color?: string;
 }) {
   const hp = gameState.teams[team].hp;
+  // 순위가 정해진 사람(2026-11-30 요청) — 막대를 움직임 없이 그린다: 미리보기 · 펼친 카드를 가리켜 이 막대가 새로 그려질 때마다
+  // 다 깎임(터짐) · 다 채움(별빛)이 다시 재생됐다. 그 순간의 연출은 순위가 드러나기 전(마무리 연출)에 이미 끝났다(gameState는 withDisplayedFinish를 거친 값).
+  const still = isFinished(gameState, team);
   const winHp = gameState.settings.targetScore * 2;
   const fillPct = Math.max(0, Math.min(100, (hp / winHp) * 100));
   // 시작 체력 눈금 — 섬멸전(가득) · 번영전(0)은 양 끝이라 그리지 않는다(아래 조건)
@@ -97,6 +101,7 @@ export function MobileHpBar({
       data-color={color ? '' : undefined}
       data-rabbit-target={team}
       data-hp-bar={team}
+      data-still={still || undefined}
       style={color ? ({ ['--hp-color' as string]: color } as React.CSSProperties) : undefined}
       tabIndex={enh ? 0 : undefined}
       onFocus={enh ? () => setFocused(true) : undefined}
@@ -113,12 +118,12 @@ export function MobileHpBar({
       )}
       {dot && <span key={`d${dot.id}`} className={`m-hp-dotflash is-${dot.kind}`} aria-hidden />}
       {/* 다 깎임 — 막대의 안쪽 끝(가운데 쪽)에서 한 번 터진다. 다 채움 — 막대 위로 별빛이 여럿 떠오르며 반짝인다 */}
-      {hp <= 0 && (
+      {hp <= 0 && !still && (
         <span className="m-hp-burst" aria-hidden>
           {BURST.map((b, i) => <i key={i} style={{ ['--bx' as string]: `${b.bx}px`, ['--by' as string]: `${b.by}px`, ['--br' as string]: `${b.br}deg` } as React.CSSProperties} />)}
         </span>
       )}
-      {hp >= winHp && (
+      {hp >= winHp && !still && (
         <span className="m-hp-stars" aria-hidden>
           {STARS.map((t, i) => <i key={i} style={{ ['--sx' as string]: `${t.sx}%`, ['--ss' as string]: `${t.ss}px`, ['--sd' as string]: `${t.sd}ms`, ['--sdl' as string]: `${t.sdl}ms` } as React.CSSProperties} />)}
         </span>

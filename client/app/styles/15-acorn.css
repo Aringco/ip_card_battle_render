@@ -274,7 +274,8 @@
   --g: min(1.6vw, 14px);
   --w: min(calc((60vw - 36px - var(--g) * 3) / 4), calc((60vh - 100px) * 5 / 7));
   display: flex;
-  justify-content: center;
+  /* 왼쪽부터 얻은 순서대로 쌓는다(2026-11-30 요청 — 가운데 정렬이었다) */
+  justify-content: flex-start;
   width: calc(var(--w) * 4 + var(--g) * 3);
   max-width: 100%;
   padding: 10px 0 6px;

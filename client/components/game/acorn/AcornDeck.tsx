@@ -129,8 +129,8 @@ export function AcornDeck({ gameState, side, label }: { gameState: ClientGameSta
               <p className="acorn-deck-expand-empty">아직 고른 도토리 카드가 없어요</p>
             ) : (
               <div className="acorn-deck-expand-row" style={{ ['--n' as string]: n } as React.CSSProperties}>
-                {/* 최근 카드가 더미 쪽 끝 — 오른쪽으로 펼치면(왼쪽 더미) 거꾸로 */}
-                {(expand.dir === 'right' ? [...owned].reverse() : owned).map(o => (
+                {/* 언제나 왼쪽부터 얻은 순서대로(2026-11-30 요청 — 예전에는 최근 카드가 더미 쪽 끝이라 왼쪽 더미는 거꾸로였다) */}
+                {owned.map(o => (
                   <div key={o.id} className="acorn-deck-expand-slot" tabIndex={0}>
                     <AcornCard id={o.id} tier={o.tier} />
                   </div>

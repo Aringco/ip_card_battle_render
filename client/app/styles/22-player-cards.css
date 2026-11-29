@@ -321,7 +321,9 @@ html:has(.ofan[data-open]) .place-guide-hand { visibility: hidden; }
   .pstack-top[data-rise] { animation: none; }
 }
 /* 겹친 카드는 도토리 카드 보기 창처럼 뒤 카드가 앞 카드를 덮고, 왼쪽 가장자리에 그림자로 경계를 세운다 */
-.ofan-slot + .ofan-slot > .ofan-cell { box-shadow: -6px 0 10px rgba(0, 0, 0, 0.65), 0 6px 18px rgba(0, 0, 0, 0.45); }
+/* 겹친 뒤 카드 위의 경계는 얇고 옅은 선으로(2026-11-30 요청 — 짙은 그림자(-6px 0 10px · 검정 0.65)가 앞 카드의 둥근 모서리 자리에 몰려
+   뒤 카드의 테 대신 까만 귀퉁이가 생겼다. 테와 안쪽 몸통이 어긋나 보였다) */
+.ofan-slot + .ofan-slot > .ofan-cell { box-shadow: -1.5px 0 0 rgba(0, 0, 0, 0.28), -3px 0 5px rgba(0, 0, 0, 0.22), 0 6px 18px rgba(0, 0, 0, 0.45); }
 .ofan-slot[data-front] > .ofan-cell { translate: 0 -3%; box-shadow: 0 0 0 3px #fde68a, 0 0 24px rgba(253, 230, 138, 0.5); filter: brightness(1.05); }
 .ofan-cell[aria-selected='true'] { box-shadow: 0 0 0 3px #f59e0b, 0 6px 18px rgba(0, 0, 0, 0.45); }
 .ofan-cell:focus-visible { outline: 3px solid #fde68a; outline-offset: -3px; }
@@ -595,9 +597,40 @@ body:has(.m-layout) .acorn-sum-tip { pointer-events: auto; } /* 손가락으로 
 .pcard-frame .score-rows,
 .ofan-cell .score-rows { padding-block: 2%; }
 
-/* 모바일 — 패배한(탈락 · 기권) 상대의 카드는 회색으로(2026-11-29 요청). 초점 · 앞에 선 카드여도 회색은 그대로 */
-.ofan-m .ofan-slot > .ofan-cell[data-out],
-.ofan-m .ofan-slot[data-front] > .ofan-cell[data-out] { filter: grayscale(1) brightness(0.8); }
+/* ── 순위가 정해진 사람의 정보 카드(2026-11-30 요청 — PC · 모바일, lib/individual finishTone → data-finish) ──
+   탈락 · 기권 = 회색(카드 전체), 순위를 받은 사람(목표 달성 등) = 1위 금 · 2위 은 · 3위부터 구리 — 테를 그 금속으로 바꾸고 카드 전체를 그 빛으로 물들인다
+   (::after — 색만 바꾸는 color 섞기라 글자 · 숫자의 밝기는 그대로 읽힌다). 초점 · 앞에 선 카드여도 그대로다. */
+:is(.ofan-cell, .pcard-frame)[data-finish='out'],
+.ofan-slot[data-front] > .ofan-cell[data-finish='out'] { filter: grayscale(1) brightness(0.8); }
+:is(.ofan-cell, .pcard-frame)[data-finish='gold'] {
+  background-image: linear-gradient(158deg, #fff4c0 0%, #f2c443 18%, #b9801c 38%, #ffe58f 54%, #d9a128 74%, #8a5a12 100%);
+  box-shadow: 0 0 calc(var(--exp-w, 200px) * 0.08) rgba(255, 214, 102, 0.75), 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+:is(.ofan-cell, .pcard-frame)[data-finish='silver'] {
+  background-image: linear-gradient(158deg, #ffffff 0%, #d7dde5 16%, #9aa4b1 36%, #f8fafc 52%, #b9c2cd 70%, #7c8693 100%);
+  box-shadow: 0 0 calc(var(--exp-w, 200px) * 0.07) rgba(226, 232, 240, 0.7), 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+:is(.ofan-cell, .pcard-frame)[data-finish='bronze'] {
+  background-image: linear-gradient(158deg, #f0b88a 0%, #b8693a 18%, #7f4220 38%, #e8a26c 54%, #a75a2c 74%, #6a3518 100%);
+  box-shadow: 0 0 calc(var(--exp-w, 200px) * 0.06) rgba(232, 162, 108, 0.6), 0 6px 18px rgba(0, 0, 0, 0.45);
+}
+:is(.ofan-cell, .pcard-frame):is([data-finish='gold'], [data-finish='silver'], [data-finish='bronze'])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border-radius: inherit;
+  pointer-events: none;
+  mix-blend-mode: color;
+}
+:is(.ofan-cell, .pcard-frame)[data-finish='gold']::after { background: linear-gradient(158deg, #ffe58f, #d9a128 55%, #b9801c); opacity: 0.6; }
+:is(.ofan-cell, .pcard-frame)[data-finish='silver']::after { background: linear-gradient(158deg, #f8fafc, #b9c2cd 55%, #9aa4b1); opacity: 0.85; }
+:is(.ofan-cell, .pcard-frame)[data-finish='bronze']::after { background: linear-gradient(158deg, #e8a26c, #a75a2c 55%, #7f4220); opacity: 0.55; }
+
+/* 순위가 정해진 사람의 체력 막대(MobileHpBar data-still) — 움직임 없이 그린다(2026-11-30 요청: 미리보기 · 펼친 카드를 가리킬 때마다
+   다 깎임 터짐 · 다 채움 별빛 · 깎임/오름 두 겹 막대가 다시 재생됐다) */
+.m-hp[data-still],
+.m-hp[data-still] * { animation: none !important; transition: none !important; }
 
 /* ── 플레이어 카드의 동물 줄 — 얼굴 · 경험치 숫자 · 막대 · 레벨이 줄 **안에** 들어오게(2026-11-29 요청) ──
    치수는 카드 폭(--exp-w)에서 뽑는데, 카드에서는 네 줄이 카드 높이를 나눠 가져 줄이 그보다 낮다 — 얼굴(폭의 26%)이 줄 위아래에 닿거나 넘쳐
@@ -622,6 +655,8 @@ body:has(.m-layout) .acorn-sum-tip { pointer-events: auto; } /* 손가락으로 
 :is(.pcard-frame, .ofan-cell) .exp-row-bar { height: min(calc(var(--exp-w) * 0.07), 14cqh); }
 :is(.pcard-frame, .ofan-cell) .exp-row-mid { gap: min(4px, 6cqh); }
 :is(.pcard-frame, .ofan-cell) .exp-row-value { line-height: 1.15; }
+/* 레벨 칸은 줄 안여백을 받지 않고 줄 높이를 꽉 채운다(2026-11-30 요청) — 위아래 안여백만큼 음수 margin */
+:is(.pcard-frame, .ofan-cell) .exp-row-lv { align-self: stretch; margin-block: calc(var(--exp-w) * -0.022); }
 :is(.pcard-frame, .ofan-cell) .exp-row-lv-num { font-size: min(calc(var(--exp-w) * 0.128 * var(--font-scale)), 52cqh); }
 :is(.pcard-frame, .ofan-cell) .exp-row-lv-cap { font-size: min(calc(var(--exp-w) * 0.0496 * var(--font-scale)), 22cqh); }
 :is(.pcard-frame, .ofan-cell) .exp-row-lv-max { font-size: min(calc(var(--exp-w) * 0.096 * var(--font-scale)), 40cqh); }
@@ -629,10 +664,11 @@ body:has(.m-layout) .acorn-sum-tip { pointer-events: auto; } /* 손가락으로 
 /* 쿨타임 배지 — 얼굴 오른쪽 위 모서리 안쪽에(줄 안여백 안으로만 걸친다) */
 :is(.pcard-frame, .ofan-cell) .exp-row-cool { top: -1px; right: -2px; font-size: min(calc(var(--exp-w) * 0.075), 30cqh); }
 /* 디자인어 배율(×N) · 실용신양 예약(+N) 스티커 — 큰 팀 패널용 rem 크기라 카드의 낮은 줄에서는 얼굴보다 커서 얼굴과 그 오른쪽 위의
-   쿨타임 배지를 덮었다(2026-11-29 요청 — "남은 턴 수도 온전히"). 카드에서는 카드 폭에 맞춰 줄이고 얼굴의 **왼쪽 아래**로 옮긴다 */
+   쿨타임 배지를 덮었다(2026-11-29 요청 — "남은 턴 수도 온전히"). 카드에서는 카드 폭에 맞춰 줄이고 얼굴의 **왼쪽 위**에 둔다(2026-11-30 요청 —
+   하루 동안 왼쪽 아래였다. 쿨타임 배지는 오른쪽 위라 겹치지 않는다) */
 :is(.pcard-frame, .ofan-cell) :is(.mermaid-multiplier-sticker, .sheep-extra-draws-sticker) {
-  top: auto;
-  bottom: calc(var(--exp-w) * -0.01);
+  top: calc(var(--exp-w) * -0.012);
+  bottom: auto;
   min-width: 0;
   padding: 0.12em 0.42em;
   border-width: 1.5px;
@@ -691,3 +727,69 @@ body:has(.m-layout) .acorn-sum-tip { pointer-events: auto; } /* 손가락으로 
    판이 흔들리는 동안(.shake-combo — transform)은 판 전체가 쌓임 맥락이 되어 펼친 판의 z-index가 그 안에 갇힌다. 펼친 동안은 판(카드 필드)이
    덮여 있으므로 그 연출을 감춘다(연출 시계는 그대로 흐른다 — 카드는 제자리에 놓인다) */
 html:has(.ofan[data-open]) .big-slam { visibility: hidden; }
+
+/* 겹친 카드의 귀퉁이 — 앞 카드의 둥근 왼쪽 모서리 바깥으로 뒤 카드의 **안쪽 몸통**(짙은 고동색)이 비쳐, 테와 몸통이 어긋난 까만 귀퉁이처럼
+   보였다(2026-11-30 요청). 그 자리(앞 카드 왼쪽 끝 · 모서리 반지름 폭)에 뒤 카드의 테 색(--prev-pc — OpponentFan)을 깔아, 뒤 카드의 테가
+   앞 카드 밑으로 이어지는 것처럼 보이게 한다. 칸(.ofan-slot)의 ::before라 뒤 카드보다 위 · 앞 카드보다 아래에 그려진다 */
+.ofan-row[data-variant='panel'] .ofan-slot + .ofan-slot::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--w) * 0.1);
+  height: var(--ch, 100%);
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--prev-pc, #c79a5e) 45%, white) 0%,
+    var(--prev-pc, #c79a5e) 30%,
+    color-mix(in srgb, var(--prev-pc, #c79a5e) 55%, black) 100%
+  );
+  pointer-events: none;
+}
+
+/* ── 순위 카드의 홀로(2026-11-30 요청 — 기술 카드 등급의 홀로를 그대로 빌린다: 10-enhance.css .enh-gold · .enh-silver · .enh-sheen) ──
+   1위 금빛 · 2위 은빛 · 3위부터 기본 광택(빛 반사 띠) · 탈락 카드는 광택 없음. ::after(색 물들이기) 위 · 카드 글자 위에 screen으로 겹친다 */
+:is(.ofan-cell, .pcard-frame):is([data-finish='gold'], [data-finish='silver'], [data-finish='bronze'])::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  pointer-events: none;
+  background-repeat: no-repeat;
+  mix-blend-mode: screen;
+}
+:is(.ofan-cell, .pcard-frame)[data-finish='gold']::before {
+  background-image:
+    radial-gradient(120% 70% at 50% 0%, rgba(255, 215, 120, 0.4) 0%, transparent 70%),
+    linear-gradient(-45deg, transparent 38%, rgba(255, 196, 64, 0.55) 45%, rgba(255, 244, 200, 0.95) 50%, rgba(255, 196, 64, 0.55) 55%, transparent 62%);
+  background-size: 100% 100%, 300% 300%;
+  background-position: center, 100% 100%;
+  opacity: 0.85;
+  animation: enhGoldSweep 2.8s ease-in-out infinite;
+}
+:is(.ofan-cell, .pcard-frame)[data-finish='silver']::before {
+  background-image:
+    radial-gradient(120% 70% at 50% 0%, rgba(226, 236, 255, 0.34) 0%, transparent 70%),
+    linear-gradient(-45deg, transparent 38%, rgba(186, 206, 236, 0.5) 45%, rgba(255, 255, 255, 0.95) 50%, rgba(186, 206, 236, 0.5) 55%, transparent 62%);
+  background-size: 100% 100%, 300% 300%;
+  background-position: center, 100% 100%;
+  opacity: 0.8;
+  animation: enhGoldSweep 3.4s ease-in-out infinite;
+}
+:is(.ofan-cell, .pcard-frame)[data-finish='bronze']::before {
+  background-image: linear-gradient(45deg, transparent 42%, rgba(226, 232, 240, 0.35) 46%, rgba(255, 255, 255, 0.95) 50%, rgba(226, 232, 240, 0.35) 54%, transparent 58%);
+  background-size: 300% 300%;
+  background-position: 0% 100%;
+  opacity: 0.55;
+  animation: enhRainbowSweep 5s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is(.ofan-cell, .pcard-frame)[data-finish]::before { animation: none; }
+}
+
+/* 레벨 칸 — 모서리 없이(radius 0) 줄의 끝까지 붙고, 아래 음영은 줄(.exp-row)과 같은 안쪽 그림자(2026-11-30 요청) */
+/* 강화전 모든 판 — 개인전 정보 카드와 1:1 판(팀전 화면 GameLayout의 .enh-frame)의 동물 표 */
+:is(.pcard-frame, .ofan-cell, .enh-frame) .exp-row-lv { border-radius: 0; box-shadow: inset 0 -2px 0 rgba(90, 56, 22, 0.18); }
+:is(.pcard-frame, .ofan-cell, .enh-frame) .exp-row-mid + .exp-row-lv { margin-right: calc(var(--exp-w) * -0.035); }
+:is(.pcard-frame, .ofan-cell, .enh-frame) .exp-row > .exp-row-lv:first-child { margin-left: calc(var(--exp-w) * -0.035); }
