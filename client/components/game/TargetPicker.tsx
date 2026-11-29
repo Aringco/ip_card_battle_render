@@ -201,13 +201,15 @@ export function TargetPicker({
       if (w > maxW) { h = (h * maxW) / w; w = maxW; }
       const board = document.querySelector<HTMLElement>('.enh-frame')?.getBoundingClientRect().width ?? 0;
       const avail = Math.min(board > 0 ? board : maxW, maxW);
-      const ml = n > 1 ? Math.min(w * 0.6, (avail - w) / (n - 1) - w) : 0;
+      // 모바일(focus)은 고루 띄우지 않고 좁은 간격으로 **가운데에 모은다**(2026-11-29 요청 — 두세 장이 화면 양 끝으로 흩어졌다)
+      const gap = mode === 'focus' ? 10 : w * 0.6;
+      const ml = n > 1 ? Math.min(gap, (avail - w) / (n - 1) - w) : 0;
       setDims({ w, h, ml });
     };
     measure();
     window.addEventListener('resize', measure);
     return () => window.removeEventListener('resize', measure);
-  }, [animState, targets.length, peekH]);
+  }, [animState, targets.length, peekH, mode]);
   const panel = !!animState && !!dims;
 
   useEffect(() => {

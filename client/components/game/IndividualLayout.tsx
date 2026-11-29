@@ -136,8 +136,10 @@ export function IndividualLayout({
   //   내가 다른 상대를 노리면 그 상대를 잠깐(useRightOpponent의 ATTACK_SHOW_MS) 세워 깎이는 체력 · 붙는 상태를 보여 준다.
   //   세워 둔 상대가 탈락하면 "탈락"을 잠깐 보인 뒤 다음 생존 상대로 바꾼다(lib/useRightOpponent.ts).
   //   정보 카드(docs/OPPONENT_CARDS_ROADMAP.md) — 오른쪽 상대 칸을 누르면 상대 카드가 왼쪽으로 펼쳐지고(fanOpen), 가리키면 미리보기 · 누르면 고정.
-  const { rightSide, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, focusSide, activeSide, !!gameState.enhance);
+  const { rightSide, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, focusSide, activeSide, true, animState.isSettling);
   const [fanOpen, setFanOpen] = useState(false);
+  // 내 정보 카드 펼치기(2026-11-29 요청 — PC도 내 카드를 펼쳐 자세히 본다, 상대 펼치기와 같은 판 · 왼쪽에서 오른쪽으로). 둘은 함께 열리지 않는다
+  const [selfOpen, setSelfOpen] = useState(false);
   // 펼친 상대 카드를 가리키는 동안은 아래 기술 카드 띠도 그 사람의 것(레벨 · 쿨타임 · 배율 — 2026-11-29 요청, 누를 수 없다).
   // 판단(자동 턴 마치기 등)은 그대로 skillPreviewTeam(나)으로 한다 — 이 둘은 그리기 전용이다.
   const barTeam = preview ?? skillPreviewTeam;
@@ -226,7 +228,10 @@ export function IndividualLayout({
   // 칸 이름도 그쪽과 같다(play-cell-exp-a · board · exp-b · hp-a · hp-b · play-cards · enh-mid) — 판 CSS(17-enhance-pc.css)를 그대로 받는다.
   // 오른쪽(상대 칸 · 상대 체력 · 가운데 줄 오른쪽 · 위 띠의 상대 이름)은 한 사람이다 — 위 rightSide(지금 차례인 상대)가 바뀌면 함께 바뀐다.
   // 체력 구슬은 줄 노트 구슬이다(2026-11-26부터 1:1도 같다).
-  const enhPc = !!gameState.enhance;
+  // 2026-11-29 요청 — 일반 개인전(다같이 놀기)도 같은 판(정보 카드 · 펼치기 · 체력 막대)을 쓴다. 강화 규칙에만 있는 것(도토리 카드 더미 ·
+  // 출혈/지속 회복 아이콘 · 카드 숫자 감추기)은 아래에서 gameState.enhance로 따로 가른다.
+  const enhPc = true;
+  const hasAcorn = !!gameState.enhance?.acorn;
   const cls = enhPc
     ? { frame: 'play-frame-css enh-frame ind-enh has-board-frame', me: 'play-cell play-cell-exp-a', board: 'play-cell play-cell-board', opp: 'play-cell play-cell-exp-b', hp: 'play-cell play-cell-hp-a', cards: 'play-cards' }
     : { frame: 'play-frame-css has-board-frame', me: 'ind-cell ind-cell-me', board: 'ind-cell ind-cell-board', opp: 'ind-cell ind-cell-opp', hp: 'ind-cell ind-cell-hp', cards: 'ind-cards' };
@@ -272,10 +277,18 @@ export function IndividualLayout({
       <main className="flex-1 min-h-0 relative flex items-center">
         {/* 프레임은 그림이 아니라 CSS다 — 갈색 나무와 크림 베이지(`.play-frame-css`, globals.css).
             칸의 자리는 CSS grid가 정한다. */}
-        <div className={cls.frame}>
+        <div className={cls.frame} data-no-acorn={hasAcorn ? undefined : ''}>
           {/* 판 액자(SVG). 강화 판은 1:1과 같은 테 두께(판 폭 0.013), 일반 개인전 판은 판이 1.1배 넓어 그만큼 줄인다(0.012 — 안여백 0.0185 안에 든다) */}
           <BoardFrame rimRatio={enhPc ? 0.013 : 0.012} />
-          <div className={cls.me}>
+          <div
+            className={cls.me}
+            data-fan-trigger=""
+            onClick={() => {
+              setFanOpen(false);
+              setSelfOpen(o => !o);
+            }}
+            title="눌러서 내 정보 카드 펼치기"
+          >
             {enhPc ? (
               // 내 정보도 정보 카드의 틀(도토리 카드와 같은 5:7 테 — 2026-11-29 요청)
               <div className="pcard-frame pcard-frame-board" style={{ ['--pc' as string]: sideColor(gameState, focusSide) }}>
@@ -323,7 +336,7 @@ export function IndividualLayout({
           <div
             className={cls.opp}
             data-fan-trigger={enhPc || undefined}
-            onClick={enhPc ? () => setFanOpen(o => !o) : undefined}
+            onClick={enhPc ? () => { setSelfOpen(false); setFanOpen(o => !o); } : undefined}
             title={enhPc ? '눌러서 상대 정보 카드 펼치기' : undefined}
           >
             {!enhPc ? (
@@ -344,8 +357,8 @@ export function IndividualLayout({
             ) : null}
           </div>
 
-          <div className={cls.hp}>
-            {/* 강화 방은 이 자리가 도토리 카드 더미(1:1과 같다 — 2026-11-28 요청, 체력은 가운데 줄의 막대로) */}
+          {/* 도토리 카드 더미(강화 방 — 1:1과 같다, 2026-11-28 요청). 일반 개인전은 칸 없이 기술 카드 띠가 그 줄을 다 쓴다(data-no-acorn) */}
+          {hasAcorn && <div className={cls.hp}>
             {enhPc ? (
               <AcornDeck gameState={hpViewState} side={focusSide} label={mySide !== null ? '나' : sideName(gameState, focusSide)} />
             ) : (
@@ -358,10 +371,10 @@ export function IndividualLayout({
                 acorns
               />
             )}
-          </div>
+          </div>}
 
           {/* 강화 방 — 오른쪽 상대의 도토리 카드 더미(1:1의 오른쪽 자리). key — 오른쪽 사람이 바뀌면 새 더미로(직전 사람과의 장수 차이를 "+1"로 읽지 않게) */}
-          {enhPc && rightSide && (
+          {hasAcorn && rightSide && (
             <div className="play-cell play-cell-hp-b">
               <AcornDeck key={rightSide} gameState={hpViewState} side={rightSide} label={sideName(gameState, rightSide)} />
             </div>
@@ -392,7 +405,7 @@ export function IndividualLayout({
                 {/* key — 오른쪽 사람이 바뀌면 새 막대로(직전 사람과의 체력 차이를 깎임 · 오름으로 그리지 않게) */}
                 <MobileHpBar key={rightSide} team={rightSide} side="right" gameState={hpViewState} animState={animState} mine={false} color={sideColor(gameState, rightSide)} />
               </div>
-              <div className="enh-dots"><MobileDotHub gameState={hpViewState} left={focusSide} right={rightSide} /></div>
+              {gameState.enhance && <div className="enh-dots"><MobileDotHub gameState={hpViewState} left={focusSide} right={rightSide} /></div>}
             </div>
           )}
 
@@ -414,6 +427,23 @@ export function IndividualLayout({
               onClose={() => setFanOpen(false)}
             />
           )}
+          {/* 내 정보 카드 펼치기 — 판 grid의 me ~ board 칸을 덮고, 왼쪽에서 오른쪽으로 열린다(22-player-cards.css .ofan-pc-self) */}
+          <OpponentFan
+            open={selfOpen && picking === null && !paused}
+            gameState={hpViewState}
+            sides={[focusSide]}
+            activeSide={activeSide}
+            preview={null}
+            pinned={null}
+            mode="hover"
+            animState={animState}
+            mySide={mySide}
+            className="ofan-pc ofan-pc-self"
+            self
+            onPreview={() => {}}
+            onPin={() => {}}
+            onClose={() => setSelfOpen(false)}
+          />
 
           <div className="play-prompt-strip">
             <IndividualPrompt
@@ -425,6 +455,7 @@ export function IndividualLayout({
               noEligible={noEligible}
               turnDeadline={turnDeadline}
               paused={paused}
+              settling={animState.isSettling}
             />
           </div>
         </div>

@@ -37,6 +37,8 @@ export function useRightOpponent(
   activeSide: SideId,
   /** false면 노린 상대를 잠깐 세우지 않는다(PC는 강화 판에서만 오른쪽이 한 사람이다) */
   attackEnabled = true,
+  /** 연출 중(animState.isSettling) — 노린 상대는 그 연출이 다 끝날 때까지 세워 둔다(아래 ②) */
+  settling = false,
 ) {
   const opponents = opponentOrder(gameState, mySide, mySide);
   const lastOpp = useRef<SideId | null>(null);
@@ -65,22 +67,31 @@ export function useRightOpponent(
     }
   }
 
-  // ② 노린 상대 — 잠깐 오른쪽을 빌린다. 그 상대가 탈락하면 같은 시간만 보이고 돌려준다.
+  // ② 노린 상대 — 잠깐 오른쪽을 빌린다. 그 상대가 탈락하면 "n위 · 탈락"을 같은 시간만 보이고 돌려준다.
+  //    ⚠️ 돌려주는 것은 **연출이 끝난 뒤**다(2026-11-29 요청): 그 공격이 판을 정하면 마무리 연출(4.48초) + 발톱 + 순위 알림이 7초를 넘는데,
+  //    ATTACK_SHOW_MS가 먼저 지나 쓰러지는 상대가 연출 도중 다른 사람으로 바뀌어 "다음 차례가 먼저 진행"된 것처럼 보였다.
   const [attackShow, setAttackShow] = useState<SideId | null>(null);
+  const [attackDue, setAttackDue] = useState(false); // 보일 시간이 다 됐다 — 연출이 끝나면 돌려준다
   const attackTimer = useRef(0);
   useEffect(() => () => clearGameTimeout(attackTimer.current), []);
   const attackGone = attackShow !== null && isFinished(gameState, attackShow);
   useEffect(() => {
     if (!attackGone) return;
     clearGameTimeout(attackTimer.current);
-    attackTimer.current = gameTimeout(() => setAttackShow(null), FINISH_HOLD_MS);
+    attackTimer.current = gameTimeout(() => setAttackDue(true), FINISH_HOLD_MS);
   }, [attackGone]);
+  useEffect(() => {
+    if (!attackDue || settling) return;
+    setAttackShow(null);
+    setAttackDue(false);
+  }, [attackDue, settling]);
   const showAttacked = useCallback(
     (target: SideId) => {
       if (!attackEnabled || target === baseRight) return;
       setAttackShow(target);
+      setAttackDue(false);
       clearGameTimeout(attackTimer.current);
-      attackTimer.current = gameTimeout(() => setAttackShow(null), ATTACK_SHOW_MS);
+      attackTimer.current = gameTimeout(() => setAttackDue(true), ATTACK_SHOW_MS);
     },
     [attackEnabled, baseRight],
   );

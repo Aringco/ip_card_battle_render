@@ -182,22 +182,23 @@ function GuideToggleRow() {
 }
 
 /** 마우스를 올리면 뜨는 툴팁 켜기/끄기(2026-11-29 요청 — 가이드 아래). 도토리 = 도토리 카드 요약(내 · 상대 더미 · 대상 고르기),
-    기술카드 = 기술 카드 설명(내 · 상대 기술 카드 · 상대 정보 카드의 동물 줄). lib/tooltipSettings가 브라우저에 저장한다. */
+    기술카드 = 기술 카드 설명(내 · 상대 기술 카드 · 상대 정보 카드의 동물 줄). lib/tooltipSettings가 브라우저에 저장한다.
+    두 스위치는 한 줄의 왼쪽 · 오른쪽이고(같은 날 요청), **게임 화면에서만** 보인다(로비 · 대기실 · 결과 화면에는 툴팁이 없다 — SoundToggle의 inGame). */
 function TooltipToggleRow() {
   const acorn = useTooltipEnabled('acorn');
   const skill = useTooltipEnabled('skill');
   return (
-    <div className="flex items-start gap-2">
+    <div className="flex items-center gap-2">
       <span className="w-[5.25rem] shrink-0 py-1.5 rounded-md bg-jungle-700 text-white text-xs font-semibold text-center">
         툴팁
       </span>
-      <div className="flex-1 flex flex-col gap-1.5">
-        <div className="flex items-center gap-2">
-          <span className="text-2xs text-gray-500 flex-1">🌰 도토리</span>
+      <div className="flex-1 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-1.5">
+          <span className="text-2xs text-gray-500 whitespace-nowrap">🌰 도토리</span>
           <Switch checked={acorn} onChange={() => setTooltipEnabled('acorn', !acorn)} label="도토리 카드 툴팁 켜기/끄기" />
         </div>
-        <div className="flex items-center gap-2">
-          <span className="text-2xs text-gray-500 flex-1">🃏 기술카드</span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-2xs text-gray-500 whitespace-nowrap">🃏 기술카드</span>
           <Switch checked={skill} onChange={() => setTooltipEnabled('skill', !skill)} label="기술 카드 툴팁 켜기/끄기" />
         </div>
       </div>
@@ -284,6 +285,8 @@ export function SoundToggle() {
   // 평소엔 작은 원형 스피커 아이콘만 떠 있다가, 누르면 조절 패널로 펼쳐진다.
   // 패널이 펼쳐진 동안 그 바깥을 한 번이라도 클릭하면 다시 원형 아이콘으로 접힌다.
   const [expanded, setExpanded] = useState(false);
+  // 툴팁 스위치는 게임 화면에서만(2026-11-29 요청) — 펼치는 순간 정한다
+  const [inGame, setInGame] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => subscribeAudioSettings(() => setSettings(getAudioSettings())), []);
@@ -307,7 +310,11 @@ export function SoundToggle() {
         name="iconCog"
         label="설정 열기"
         size={COG_BUTTON_PX}
-        onClick={() => setExpanded(true)}
+        onClick={() => {
+          // 게임 화면인가 — 여는 순간 판(.play-bg)이 있는지로 가른다(설정은 모든 화면에 뜨는 전역 컴포넌트다)
+          setInGame(!!document.querySelector('.play-bg'));
+          setExpanded(true);
+        }}
         // `settings-fab`은 **표식일 뿐** 자리를 정하지 않는다 — 기본은 화면 오른쪽
         // 아래(로비·결과), 플레이 화면에서만 액자의 오른쪽 나무 기둥으로 옮긴다
         // (globals.css의 `.play-bg:has(...)` 규칙). 전역 컴포넌트라 여기서 좌표를
@@ -371,7 +378,7 @@ export function SoundToggle() {
       <div className="h-px bg-jungle-100 my-0.5" />
       <FontSizeRow />
       <GuideToggleRow />
-      <TooltipToggleRow />
+      {inGame && <TooltipToggleRow />}
       </div>
     </div>
   );

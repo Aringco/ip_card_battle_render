@@ -21,6 +21,7 @@ export function IndividualPrompt({
   noEligible,
   turnDeadline,
   paused,
+  settling = false,
 }: {
   gameState: ClientGameState;
   mySide: SideId | null;
@@ -30,6 +31,8 @@ export function IndividualPrompt({
   noEligible: boolean;
   turnDeadline: number;
   paused: boolean;
+  /** 연출 중(animState.isSettling) — 관전 시점의 남은 시간은 연출이 끝난 뒤에 보인다(다음 차례의 시계가 마무리 · 순위 알림 위로 먼저 돌았다) */
+  settling?: boolean;
 }) {
   const activeName = sideName(gameState, displayedActiveTeam);
   const finished = isFinished(gameState, mySide);
@@ -48,7 +51,7 @@ export function IndividualPrompt({
     text = finished
       ? `순위가 정해졌어요 — ${activeName} 님 차례를 지켜봐요.`
       : `관전 중 — ${activeName} 님 차례예요.`;
-    showTimer = true;
+    showTimer = !settling;
   } else if (displayedActiveTeam !== mySide) {
     text = `${activeName} 님 차례예요.`;
   } else if (interactive) {

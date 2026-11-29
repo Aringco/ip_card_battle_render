@@ -130,7 +130,7 @@ function AnimalTable({
       >
         {isTeamB ? levelBadge : face}
 
-        <div className="flex-1 min-w-0 flex flex-col items-center justify-center gap-1">
+        <div className="exp-row-mid flex-1 min-w-0 flex flex-col items-center justify-center gap-1">
           {/* 분자(현재 경험치)와 분모(레벨업 기준)는 같은 크기·굵기로 두고 색으로만
               구분한다 — 크기까지 다르면 분모가 부가정보처럼 작아져 잘 안 읽힌다. */}
           <p
@@ -215,7 +215,7 @@ export function ScorePanel({
   }, [scoreFlash, team]);
 
   return (
-    <div className="flex flex-col gap-2 flex-1 min-h-0">
+    <div className="score-rows flex flex-col gap-2 flex-1 min-h-0">
       {ANIMALS.map(a => (
         <AnimalTable
           key={a}

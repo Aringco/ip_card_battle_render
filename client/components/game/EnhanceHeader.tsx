@@ -1,7 +1,8 @@
 'use client';
 
 import type { ClientGameState, SideId } from 'shared';
-import { maxTurnOf } from 'shared';
+import { festivalDrawInfoAt, maxTurnOf } from 'shared';
+import { PLAY_ASSETS } from '@/lib/playAssets';
 import { AcornFestivalBadge } from './acorn/AcornBadges';
 
 /**
@@ -70,6 +71,16 @@ export function EnhanceHeader({
           </span>
         )}
         <AcornFestivalBadge gameState={gameState} />
+        {/* 일반 개인전(2026-11-29 — 이 띠를 함께 쓰게 됐다)의 도토리 축제는 카드 고르기가 아니라 랜덤 뽑기다 */}
+        {!gameState.enhance && gameState.festival && (
+          <span className="festival-running font-bold whitespace-nowrap">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={PLAY_ASSETS.iconAcorn} alt="" className="festival-running-icon" />
+            <span className="festival-header-badge">
+              도토리 축제! +{festivalDrawInfoAt(gameState.turn, gameState.settings, maxTurn).count}회
+            </span>
+          </span>
+        )}
       </div>
     </header>
   );

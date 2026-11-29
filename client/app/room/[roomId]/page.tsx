@@ -194,7 +194,11 @@ export default function GamePage() {
   const individual = gameState.mode === 'individual';
   const mySide = individual ? mySideOf(gameState, playerId) : null;
   // 순위가 정해진 사람은 판에서 빠진 관전자와 같다 — 일시정지 메뉴에서는 [나가기]만 쓴다.
-  const canActInGame = individual ? mySide !== null && !isFinished(gameState, mySide) : myTeam !== null;
+  // ⚠️ 순위 확정은 그 "n위 확정!" 알림이 뜰 때 드러난다(animState.hiddenFinish) — 서버 값으로 바로 바꾸면 마무리 연출이 터지기도 전에
+  //    "관전 모드로 바뀌었어요"가 떴다(2026-11-29).
+  const canActInGame = individual
+    ? mySide !== null && (!isFinished(gameState, mySide) || animState.hiddenFinish.includes(mySide))
+    : myTeam !== null;
   // 개인전 1:1을 팀전 화면으로 그릴 때의 내 편 — 나는 언제나 왼쪽('A'), 관전자는 null
   const duelMyTeam: SideId | null = duel && mySide !== null ? 'A' : null;
 

@@ -114,7 +114,7 @@ export function MobileIndividualLayout({
   // ── 오른쪽에 세울 상대 — 지금 차례인 상대, 내 차례에는 직전 상대. 내가 노린 상대는 잠깐 그 자리를 빌린다.
   //   세워 둔 상대가 탈락하면 "탈락"을 잠깐 보인 뒤 다음 생존 상대로 바꾼다(lib/useRightOpponent.ts — PC 강화 판과 같다).
   //   정보 카드(docs/OPPONENT_CARDS_ROADMAP.md) — 위 띠의 상대 이름을 누르면 상대 카드가 판 위에 펼쳐진다(한 번 누름 = focus · 판 오른쪽 미리보기, 한 번 더 = 고정).
-  const { opponents, rightSide, attackShow, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, leftSide, activeSide);
+  const { opponents, rightSide, attackShow, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, leftSide, activeSide, true, animState.isSettling);
   const [fanOpen, setFanOpen] = useState(false);
 
   // ── 단계 표시 · 카드 레벨 붙들기(팀전 MobileLayout과 같다)
@@ -336,6 +336,7 @@ export function MobileIndividualLayout({
             noEligible={noEligible}
             turnDeadline={turnDeadline}
             paused={paused}
+            settling={animState.isSettling}
           />
         </div>
         <div className="m-top-side m-top-right">

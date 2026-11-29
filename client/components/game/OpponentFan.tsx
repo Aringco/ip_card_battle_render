@@ -3,11 +3,35 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Animal, ClientGameState, SideId } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
-import { opponentOrder, sideColor, sideName } from '@/lib/individual';
+import { finishLabel, isFinished, opponentOrder, sideColor, sideName } from '@/lib/individual';
 import { PlayerCard } from './PlayerCard';
 import { SelfPanel } from './SelfPanel';
 import { TipHpLine } from './TipHpLine';
 import { PlayerInfoCols } from './PlayerInfoCols';
+import { AcornSummaryTip } from './acorn/AcornSummaryTip';
+
+/** 순위가 패배로 정해진 사람(탈락 · 기권) */
+function isOut(gameState: ClientGameState, side: SideId): boolean {
+  const reason = gameState.teams[side]?.finish?.reason;
+  return reason === 'out' || reason === 'forfeit';
+}
+
+/** 정보 칸의 차례 한 줄 — 지금 차례 · 다음 차례 · n번째 뒤(살아 있는 사람만 센다) · 순위가 정해졌으면 그 순위 */
+function turnText(gameState: ClientGameState, side: SideId, activeSide: SideId): string {
+  const done = finishLabel(gameState, side);
+  if (done) return done;
+  if (side === activeSide) return '지금 차례';
+  const order = gameState.turnOrder;
+  const at = order.indexOf(activeSide);
+  let n = 0;
+  for (let i = 1; i <= order.length; i++) {
+    const s = order[(at + i) % order.length];
+    if (isFinished(gameState, s)) continue;
+    n++;
+    if (s === side) return n === 1 ? '다음 차례' : `${n}번째 뒤 차례`;
+  }
+  return '';
+}
 
 /** 펼친 카드의 순서 — 지금 차례인 상대가 맨 왼쪽, 그다음 차례 순서대로(내 차례면 내 다음 사람부터 — opponentOrder) */
 export function fanOrder(gameState: ClientGameState, mySide: SideId | null, activeSide: SideId): SideId[] {
@@ -40,6 +64,7 @@ export function OpponentFan({
   animState,
   mySide = null,
   className = '',
+  self = false,
   onPreview,
   onPin,
   onClose,
@@ -55,11 +80,25 @@ export function OpponentFan({
   animState?: AnimationState;
   mySide?: SideId | null;
   className?: string;
+  /**
+   * 내 정보 카드 펼치기(PC — 2026-11-29 요청 "내 플레이어 카드도 확장"): sides의 한 사람(나)을 곧바로 초점으로 연다 — 목록 · 고정 · 미리보기가 없고,
+   * 초점을 풀면(빈 곳 · Esc · 카드를 한 번 더) 접힌다
+   */
+  self?: boolean;
   onPreview: (side: SideId | null) => void;
   onPin: (side: SideId) => void;
   onClose: () => void;
 }) {
-  const [focus, setFocus] = useState<SideId | null>(null);
+  const [focusState, setFocus] = useState<SideId | null>(null);
+  const focus = self ? (open ? (sides[0] ?? null) : null) : focusState;
+  // 모바일(focus) 목록 — 한 번 누르면 그 카드가 앞으로(초점 표시), 한 번 더 누르면 자세히(2026-11-29 요청)
+  const [tapFront, setTapFront] = useState<SideId | null>(null);
+  // PC 목록에서 가리킨 카드 — 도토리 카드 요약 툴팁의 기준 자리(2026-11-29 요청 "도토리 툴팁이 안 뜬다" — 초점으로 바꾸며 걷었던 것을 되살렸다.
+  // 설정의 툴팁 '도토리'를 따른다 — AcornSummaryTip)
+  const [hoverEl, setHoverEl] = useState<HTMLElement | null>(null);
+  const preview_ = (side: SideId | null) => {
+    if (!self) onPreview(side);
+  };
   // 초점 창의 기술 설명 — 고른 동물(동물 단추 · 카드의 동물 줄)
   const [skill, setSkill] = useState<Animal>('tiger');
   // 카드 비율 = 판의 **내 정보 카드**(그 칸을 재어 맞춘다). 카드는 내 카드 크기를 넘지 않되 판 안 높이에 들도록 같은 비율로 줄인다.
@@ -81,15 +120,20 @@ export function OpponentFan({
   useEffect(() => {
     if (open) return;
     setFocus(null);
-    onPreview(null);
+    setTapFront(null);
+    preview_(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
   // 초점 간 사람이 판에서 빠지면(탈락 — 목록에서 사라짐) 목록으로
-  if (focus !== null && !sides.includes(focus)) setFocus(null);
+  if (focusState !== null && !sides.includes(focusState)) setFocus(null);
 
   const unfocus = () => {
+    if (self) {
+      onClose();
+      return;
+    }
     setFocus(null);
-    onPreview(null);
+    preview_(null);
   };
   useEffect(() => {
     if (!open) return;
@@ -97,7 +141,7 @@ export function OpponentFan({
       if (e.key === 'Escape' && !document.querySelector('.pause-dim')) {
         e.preventDefault();
         e.stopPropagation();
-        if (focus !== null) unfocus();
+        if (focus !== null && !self) unfocus();
         else onClose();
       }
     };
@@ -106,20 +150,32 @@ export function OpponentFan({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, onClose, focus]);
 
-  const front = focus ?? (mode === 'hover' ? preview : null);
+  const front = focus ?? (mode === 'hover' ? preview : tapFront);
   const enter = (side: SideId) => (e: React.PointerEvent<HTMLElement>) => {
     if (mode !== 'hover' || e.pointerType === 'touch' || focus !== null) return;
-    onPreview(side);
+    setHoverEl(e.currentTarget);
+    preview_(side);
   };
   const pinAndClose = (side: SideId) => {
+    if (self) {
+      onClose();
+      return;
+    }
     onPin(side);
     onClose();
   };
   const press = (side: SideId) => (e: React.MouseEvent<HTMLElement>) => {
     e.stopPropagation();
     if (focus !== side) {
+      // 모바일 목록 — 첫 누름은 앞으로만(판의 오른쪽 · 기술 카드 띠는 그 사람으로), 같은 카드를 한 번 더 누르면 자세히
+      if (mode === 'focus' && focus === null && tapFront !== side) {
+        setTapFront(side);
+        preview_(side);
+        return;
+      }
       setFocus(side);
-      onPreview(side);
+      setHoverEl(null);
+      preview_(side);
       return;
     }
     // 초점 간 카드를 한 번 더 — 고정하고 닫는다(이미 고정한 사람이면 풀린다)
@@ -131,10 +187,12 @@ export function OpponentFan({
       <div
         className="ofan-cell"
         style={{ ['--pc' as string]: sideColor(gameState, side) }}
+        // 패배한(탈락 · 기권) 사람 — 모바일은 회색으로 그린다(22-player-cards.css)
+        data-out={isOut(gameState, side) || undefined}
         role="option"
         aria-selected={pinned === side}
         tabIndex={0}
-        title={focused ? '한 번 더 누르면 고정' : '누르면 자세히'}
+        title={self ? (focused ? '한 번 더 누르면 접기' : '') : focused ? '한 번 더 누르면 고정' : mode === 'focus' && tapFront !== side ? '누르면 앞으로' : '누르면 자세히'}
         onPointerEnter={enter(side)}
         onClick={press(side)}
         onKeyDown={e => {
@@ -142,7 +200,7 @@ export function OpponentFan({
           e.preventDefault();
           if (focus !== side) {
             setFocus(side);
-            onPreview(side);
+            preview_(side);
           } else pinAndClose(side);
         }}
       >
@@ -151,12 +209,13 @@ export function OpponentFan({
           mySide={mySide}
           gameState={gameState}
           animState={animState}
-          opponent
+          opponent={side !== mySide}
           card
           hpBar
           anchors={false}
-          pinned={pinned === side}
-          onPinClick={() => pinAndClose(side)}
+          // 내 카드에는 핀이 없다(고정은 오른쪽 상대 칸의 일이다)
+          pinned={self ? undefined : pinned === side}
+          onPinClick={self ? undefined : () => pinAndClose(side)}
           // 초점 창에서는 동물 줄을 누르면 오른쪽에 그 기술의 설명(툴팁 대신 — 오른쪽 상자가 같은 내용을 보인다)
           rowTips={!focused}
           onAnimalTap={focused ? animal => setSkill(animal) : undefined}
@@ -184,11 +243,19 @@ export function OpponentFan({
         className="ofan-panel"
         role="listbox"
         aria-label="상대 정보 카드"
-        onPointerLeave={mode === 'hover' && focus === null ? () => onPreview(null) : undefined}
-        onClick={focus !== null ? unfocus : undefined}
+        onPointerLeave={mode === 'hover' && focus === null ? () => { setHoverEl(null); preview_(null); } : undefined}
+        onClick={focus !== null ? unfocus : tapFront !== null ? () => { setTapFront(null); preview_(null); } : undefined}
       >
         <p className="ofan-tip">
-          {focus !== null ? '카드를 한 번 더 누르면 고정 · 빈 곳을 누르면 목록으로' : mode === 'hover' ? '가리키면 판에 그 사람의 정보 · 누르면 자세히' : '누르면 자세히'}
+          {self
+            ? '빈 곳 · 바깥을 누르면 접기'
+            : focus !== null
+              ? '카드를 한 번 더 누르면 고정 · 빈 곳을 누르면 목록으로'
+              : mode === 'hover'
+                ? '가리키면 판에 그 사람의 정보 · 누르면 자세히'
+                : tapFront !== null
+                  ? '앞에 선 카드를 한 번 더 누르면 자세히'
+                  : '누르면 앞으로 · 한 번 더 누르면 자세히'}
         </p>
         {focus === null ? (
           <div
@@ -208,20 +275,36 @@ export function OpponentFan({
               {card(focus, true)}
             </div>
             {/* 오른쪽 — 자세한 정보. 누름이 빈 곳(목록으로)으로 번지지 않게 막는다 */}
+            {/* PC는 세 칸(2026-11-29 요청 — 위아래로 쌓았더니 정보가 잘렸다): ① 색 · 닉네임 · 차례 · 체력 · 출혈/회복 ② 기술 카드 ③ 도토리 카드.
+                모바일은 ①이 위 머리줄, ②③이 아래 두 칸 그대로다(22-player-cards.css) */}
             <div className="ofan-info" onClick={e => e.stopPropagation()}>
-              <p className="ofan-info-name">
-                <span className="ofan-info-dot" style={{ background: sideColor(gameState, focus) }} aria-hidden />
-                {sideName(gameState, focus)}
-                {pinned === focus && <span className="ofan-info-pinned">고정됨</span>}
-                {/* 안내는 이름 줄 오른쪽 — 따로 한 줄을 쓰면 아래 두 칸(기술 · 도토리)의 높이를 깎는다 */}
-                <span className="ofan-info-hint">카드를 한 번 더 누르거나 핀을 누르면 고정 · 바깥을 누르면 판으로</span>
-              </p>
-              <div className="ofan-info-hp"><TipHpLine gameState={gameState} side={focus} /></div>
+              <div className="ofan-info-meta">
+                <p className="ofan-info-name">
+                  <span className="ofan-info-dot" style={{ background: sideColor(gameState, focus) }} aria-hidden />
+                  <span className="ofan-info-nick">{sideName(gameState, focus)}</span>
+                  {self && <span className="ofan-info-pinned">나</span>}
+                  {!self && pinned === focus && <span className="ofan-info-pinned">고정됨</span>}
+                </p>
+                <p className="ofan-info-turn">{turnText(gameState, focus, activeSide)}</p>
+                <div className="ofan-info-hp"><TipHpLine gameState={gameState} side={focus} /></div>
+                <p className="ofan-info-hint">
+                  {self ? '카드를 한 번 더 누르거나 바깥을 누르면 접기' : '카드를 한 번 더 누르거나 핀을 누르면 고정 · 바깥을 누르면 판으로'}
+                </p>
+              </div>
               <PlayerInfoCols gameState={gameState} side={focus} skill={skill} onSkill={setSkill} />
             </div>
           </div>
         )}
       </div>
+      {open && !self && mode === 'hover' && focus === null && preview !== null && hoverEl && (
+        <AcornSummaryTip
+          gameState={gameState}
+          side={preview}
+          anchor={hoverEl}
+          placement="corner"
+          hpLine={<TipHpLine gameState={gameState} side={preview} />}
+        />
+      )}
     </div>
   );
 }
