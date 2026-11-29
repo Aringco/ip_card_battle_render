@@ -8,6 +8,16 @@ export type SwipeDir = 'up' | 'down' | 'left' | 'right';
 const SWIPE_MIN_PX = 48;
 const SWIPE_AXIS_RATIO = 1.4;
 const SWIPE_MAX_MS = 800;
+
+/** target에서 손짓 영역(root)까지 올라가며 실제로 위아래로 넘길 내용이 있는 스크롤 상자가 있는가 */
+function inVerticalScroller(target: Element | null, root: Element | null): boolean {
+  for (let el = target; el && el !== root; el = el.parentElement) {
+    if (el.scrollHeight <= el.clientHeight + 1) continue;
+    const oy = getComputedStyle(el).overflowY;
+    if (oy === 'auto' || oy === 'scroll') return true;
+  }
+  return false;
+}
 /** 손짓 뒤 이 시간 안에 오는 click만 삼킨다(브라우저는 손을 뗀 직후 click을 보낸다) */
 const SWALLOW_MS = 400;
 
@@ -23,7 +33,7 @@ const SWALLOW_MS = 400;
  * ⚠️ 고른 기술 카드(떠 있는 카드) 위에서 시작한 끌기는 스와이프가 아니다 — 그 카드를 기울이는 손짓이다(SkillChoiceBar의 tapFocus).
  */
 export function useSwipeGestures({ onSwipe, onTap }: { onSwipe: (dir: SwipeDir) => void; onTap: (target: Element | null) => boolean }) {
-  const start = useRef<{ x: number; y: number; t: number; id: number; skip: boolean } | null>(null);
+  const start = useRef<{ x: number; y: number; t: number; id: number; skip: boolean; vScroll: boolean } | null>(null);
   // 삼킬 click의 마감 시각 — 손짓을 끝낸 직후(SWALLOW_MS)에 오는 click만 삼킨다.
   // ⚠️ 깃발(true/false)로 두면 안 된다 — 스와이프 뒤에는 click이 오지 않는 경우가 많아 깃발이 남고, 다음 누름의 click(목록의 줄 고르기 ·
   //    대상 확정)까지 삼켰다(2026-10-31 — 스와이프 바로 뒤의 누름이 먹통이었다).
@@ -33,7 +43,14 @@ export function useSwipeGestures({ onSwipe, onTap }: { onSwipe: (dir: SwipeDir) 
     swallowUntil.current = 0;
     if (!e.isPrimary) return;
     const target = e.target instanceof Element ? e.target : null;
-    start.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId, skip: !!target?.closest('.holo-cell[data-hover]') };
+    start.current = {
+      x: e.clientX,
+      y: e.clientY,
+      t: e.timeStamp,
+      id: e.pointerId,
+      skip: !!target?.closest('.holo-cell[data-hover]'),
+      vScroll: inVerticalScroller(target, e.currentTarget instanceof Element ? e.currentTarget : null),
+    };
   };
 
   const onPointerUp = (e: React.PointerEvent) => {
@@ -50,7 +67,11 @@ export function useSwipeGestures({ onSwipe, onTap }: { onSwipe: (dir: SwipeDir) 
       Math.max(Math.abs(dx), Math.abs(dy)) >= SWIPE_AXIS_RATIO * Math.min(Math.abs(dx), Math.abs(dy));
     if (isSwipe) {
       swallowUntil.current = e.timeStamp + SWALLOW_MS;
-      onSwipe(Math.abs(dy) > Math.abs(dx) ? (dy < 0 ? 'up' : 'down') : dx > 0 ? 'right' : 'left');
+      const vertical = Math.abs(dy) > Math.abs(dx);
+      // 위아래로 넘길 수 있는 상자 안에서 시작한 세로 손짓은 그 상자의 스크롤이다 — 손짓으로 읽지 않는다(2026-11-29: 상대 정보의
+      // 기술 · 도토리 칸을 올려 넘기면 기술 카드 띠가 올라와 정보 창을 덮었다). 가로 손짓(창 닫기 · 열기)은 그대로.
+      if (vertical && s.vScroll) return;
+      onSwipe(vertical ? (dy < 0 ? 'up' : 'down') : dx > 0 ? 'right' : 'left');
       return;
     }
     if (dist < SWIPE_MIN_PX && onTap(e.target instanceof Element ? e.target : null)) swallowUntil.current = e.timeStamp + SWALLOW_MS;

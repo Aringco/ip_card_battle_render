@@ -575,4 +575,14 @@ body:has(.m-layout) .acorn-sum-tip { pointer-events: auto; } /* 손가락으로 
 .ofan-m > .ofan-panel:has(> .ofan-row, > .ofan-detail) > .ofan-tip { display: block; margin: 0; text-align: right; font-size: 11px; line-height: 16px; font-weight: 400; opacity: 0.8; }
 .ofan-m .ofan-detail { gap: 12px; }
 .ofan-m .ofan-info-hint { display: none; } /* 판 맨 위 안내 줄이 같은 말을 한다 */
+/* 모바일은 폭이 좁아도 두 칸을 **나란히** 둔다(2026-11-29 요청 — 위 컨테이너 규칙으로 위아래로 쌓이면 667px 폰에서 기술 칸이 25px로
+   눌려 두 칸이 한 목록처럼 보였다). 칸마다 상자의 남은 높이를 다 쓰고 따로 스크롤한다. 머리줄(이름 · 체력 증감)도 줄여 칸에 높이를 준다 */
+.m-layout .ofan-info-cols { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: 6px; }
+.m-layout .ofan-info-cols > section { padding: 5px 6px; }
+.m-layout .ofan-info-name { margin-bottom: 2px; font-size: 13px; }
+.m-layout .ofan-info-hp { margin-bottom: 5px; font-size: 11px; line-height: 1.35; }
+.m-layout .ofan-info-tabs { gap: 3px; margin-bottom: 4px; }
+.m-layout .ofan-info-tabs button img { width: 1.45em; height: 1.45em; }
+.m-layout .ofan-info-head { margin-bottom: 4px; gap: 4px; flex-wrap: wrap; }
+.m-layout .ofan-info-head > span { white-space: nowrap; } /* 칸이 좁으면 [카드 보기]가 아래 줄로 — 제목 글자가 쪼개지지 않게 */
 @media (prefers-reduced-motion: reduce) { .ofan-info { animation: none; } }
