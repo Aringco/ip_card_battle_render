@@ -4,6 +4,7 @@ import { useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { SideId } from 'shared';
 import { FINISHER_GATHER_DUR, FINISHER_BURST_DUR } from '@/hooks/useAnimationQueue';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 // 판을 끝내는 마지막 체력 변화 직전(useAnimationQueue의 finisher) — 그 편의 체력 막대(`data-hp-bar`)가 커지고, 화면의 다른 움직임이
 // 느려지며(Web Animations playbackRate), 막대 가운데로 빛이 모였다가 터진다. 터지는 순간 큐가 체력을 움직이고 이어 GAME OVER가 뜬다.
@@ -40,13 +41,13 @@ export function FinisherLayer({ finisher }: { finisher: { id: number; side: Side
     });
     slowed.forEach(a => { a.playbackRate = SLOW_RATE; });
     const restore = () => slowed.forEach(a => { try { a.playbackRate = 1; } catch { /* 이미 끝난 연출 */ } });
-    const t = window.setTimeout(() => {
+    const t = gameTimeout(() => {
       restore();
       bar.removeAttribute('data-finisher');
       document.documentElement.removeAttribute('data-finishing');
     }, FINISHER_GATHER_DUR);
     return () => {
-      window.clearTimeout(t);
+      clearGameTimeout(t);
       restore();
       bar.removeAttribute('data-finisher');
       document.documentElement.removeAttribute('data-finishing');

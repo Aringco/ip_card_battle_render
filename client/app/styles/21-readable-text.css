@@ -20,8 +20,9 @@
 
 /* ── 체력 막대 위 작은 문구 — 예상 체력("−73 (회복 +51 · 출혈 −124)") · 보호막 숫자 · 상태 아이콘 ── */
 .m-hp-forecast-label { font-size: max(calc(var(--hp-track-h, 22px) * 0.6), calc(var(--ui-fs) * 0.82)); }
-.shield-band-value,
 .m-hp-extra { font-size: max(calc(var(--hp-track-h, 22px) * 0.55), calc(var(--ui-fs) * 0.72)); }
+/* 보호막 숫자는 그 1.2배(2026-11-29 요청) */
+.shield-band-value { font-size: calc(max(calc(var(--hp-track-h, 22px) * 0.55), calc(var(--ui-fs) * 0.72)) * 1.2); }
 
 /* ── 도토리 카드 보기 창([카드] · [목록] · [요약]) ── */
 .acorn-shelf-head { font-size: calc(var(--ui-fs) * 1.3); }

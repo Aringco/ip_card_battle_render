@@ -902,3 +902,34 @@ b[data-rarity='rainbow'] {
 .shop-sell b[data-rarity='gold'] { color: #b8860b; }
 .shop-sell b[data-rarity='diamond'] { color: #0891b2; }
 .shop-sell b[data-rarity='rainbow'] { color: #9333ea; }
+
+/* ══ 크게 보기 — 가로 폰(2026-11-29 요청): 카드는 왼쪽, 설명은 오른쪽. 막은 스크롤하지 않는다(스크롤바가 생겼다) —
+   설명이 길면 설명 상자 안에서만 넘기고 막대는 감춘다. 조건은 lib/mobileLayout.ts의 PHONE_LANDSCAPE_QUERY와 같은 문자열 ══ */
+@media (orientation: landscape) and (max-height: 500px) {
+  .book-zoom { justify-content: center; overflow: hidden; }
+  .book-zoom-body {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: minmax(0, 1fr) auto;
+    column-gap: 18px;
+    row-gap: 6px;
+    align-items: center;
+    width: min(920px, 100%);
+    height: 100dvh;
+    margin: 0;
+    padding: 12px 64px 12px 16px;
+  }
+  .book-zoom-card { grid-column: 1; grid-row: 1; justify-self: center; width: min(calc((100dvh - 64px) * 5 / 7), 40vw); }
+  .book-zoom-info { grid-column: 1; grid-row: 2; font-size: 12px; }
+  .book-zoom-hint { display: none; }
+  .book-zoom-detail {
+    grid-column: 2;
+    grid-row: 1 / 3;
+    align-self: center;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    scrollbar-width: none;
+    font-size: 13px;
+  }
+  .book-zoom-detail::-webkit-scrollbar { display: none; }
+}

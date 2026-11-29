@@ -7,6 +7,7 @@ import { canUseSkill, finishingMove, levelOf, withDisplayedExp, withDisplayedHp,
 import { isFinished, opponentOrder, sideColor, sideName, withDisplayedFinish } from '@/lib/individual';
 import { useRightOpponent } from '@/lib/useRightOpponent';
 import { OpponentFan, fanOrder } from './OpponentFan';
+import { OpponentStack } from './OpponentStack';
 import { useGameHotkeys } from '@/lib/useGameHotkeys';
 import { LeafDecoration } from '@/components/ui/LeafDecoration';
 import { EffectLayer } from '@/components/effects/EffectLayer';
@@ -137,6 +138,10 @@ export function IndividualLayout({
   //   정보 카드(docs/OPPONENT_CARDS_ROADMAP.md) — 오른쪽 상대 칸을 누르면 상대 카드가 왼쪽으로 펼쳐지고(fanOpen), 가리키면 미리보기 · 누르면 고정.
   const { rightSide, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, focusSide, activeSide, !!gameState.enhance);
   const [fanOpen, setFanOpen] = useState(false);
+  // 펼친 상대 카드를 가리키는 동안은 아래 기술 카드 띠도 그 사람의 것(레벨 · 쿨타임 · 배율 — 2026-11-29 요청, 누를 수 없다).
+  // 판단(자동 턴 마치기 등)은 그대로 skillPreviewTeam(나)으로 한다 — 이 둘은 그리기 전용이다.
+  const barTeam = preview ?? skillPreviewTeam;
+  const barState = preview ? withDisplayedExp(viewState, preview, animState.displayedExp[preview]) : skillPreviewGameState;
 
   // ─ 상대 선택 — 특허랑이, 그리고 강화 방의 Lv.6+ 디자인어(shared의 needsTarget) ─
   const [picking, setPicking] = useState<TargetSkill | null>(null);
@@ -271,7 +276,14 @@ export function IndividualLayout({
           {/* 판 액자(SVG). 강화 판은 1:1과 같은 테 두께(판 폭 0.013), 일반 개인전 판은 판이 1.1배 넓어 그만큼 줄인다(0.012 — 안여백 0.0185 안에 든다) */}
           <BoardFrame rimRatio={enhPc ? 0.013 : 0.012} />
           <div className={cls.me}>
-            <SelfPanel side={focusSide} mySide={mySide} gameState={viewState} animState={animState} card={enhPc} />
+            {enhPc ? (
+              // 내 정보도 정보 카드의 틀(도토리 카드와 같은 5:7 테 — 2026-11-29 요청)
+              <div className="pcard-frame pcard-frame-board" style={{ ['--pc' as string]: sideColor(gameState, focusSide) }}>
+                <SelfPanel side={focusSide} mySide={mySide} gameState={viewState} animState={animState} card />
+              </div>
+            ) : (
+              <SelfPanel side={focusSide} mySide={mySide} gameState={viewState} animState={animState} />
+            )}
             {/* 강화 방은 1:1과 같이 화면 왼쪽 아래(.emote-fab — 아래) */}
             {canEmote && !enhPc && <EmotePicker onSend={onEmote} />}
           </div>
@@ -318,14 +330,14 @@ export function IndividualLayout({
               <OpponentList gameState={hpViewState} animState={animState} sides={opponents} />
             ) : rightSide ? (
               // key — 오른쪽 사람이 바뀌면 새로 그린다(아래 체력 구슬과 같은 이유 — 직전 사람과의 레벨 차이를 레벨업으로 읽지 않게)
-              <SelfPanel
-                key={rightSide}
-                side={rightSide}
-                mySide={mySide}
+              // 상대 정보 카드 더미 — 상대가 셋 이상이면 나머지가 아래에 쌓이고, 상대 차례가 오면 맨 위가 더미 밑으로 들어간다(OpponentStack)
+              <OpponentStack
                 gameState={viewState}
                 animState={animState}
-                opponent
-                card
+                mySide={mySide}
+                sides={fanOrder(gameState, mySide, activeSide)}
+                top={rightSide}
+                turnKey={activeSide}
                 pinned={pinned === rightSide}
                 onPinClick={() => (pinned === rightSide ? togglePin(rightSide) : setFanOpen(true))}
               />
@@ -357,11 +369,11 @@ export function IndividualLayout({
 
           <div className={cls.cards}>
             <SkillChoiceBar
-              gameState={skillPreviewGameState}
-              team={skillPreviewTeam}
-              interactive={isMyChoiceTurn}
+              gameState={barState}
+              team={barTeam}
+              interactive={isMyChoiceTurn && preview === null}
               spectatorGuideTeam={null}
-              myTeamChoosing={myTeamChoosing}
+              myTeamChoosing={myTeamChoosing && preview === null}
               demoAllowed={null}
               hideGuide={picking !== null}
               onChoose={handleChoose}
@@ -387,13 +399,15 @@ export function IndividualLayout({
           {/* 상대 정보 카드 펼치기 — 판 grid의 board ~ opp 칸을 덮고, 오른쪽에서 왼쪽으로 열린다(22-player-cards.css .ofan-pc) */}
           {enhPc && (
             <OpponentFan
-              open={fanOpen && picking === null}
+              open={fanOpen && picking === null && !paused}
               gameState={hpViewState}
               sides={fanOrder(gameState, mySide, activeSide)}
               activeSide={activeSide}
               preview={preview}
               pinned={pinned}
               mode="hover"
+              animState={animState}
+              mySide={mySide}
               className="ofan-pc"
               onPreview={setPreview}
               onPin={togglePin}
@@ -449,6 +463,8 @@ export function IndividualLayout({
           previewState={skillPreviewGameState}
           team={mySide}
           sourceCell={pickCell}
+          animState={enhPc ? animState : undefined}
+          mySide={mySide}
           animal={picking}
           targets={targets}
           lethalTargets={mySide && picking === 'tiger' ? finishingMove(skillPreviewGameState, mySide, 'tiger').targets : []}

@@ -251,6 +251,8 @@
 :root[data-skin="enhance"] .skin-seat[data-kind='spectator']::after {
   background-image: url('/ui/skin/seat_metal_over.svg');
 }
+/* 선 플레이어 [앞] · [뒤] — 한 글자라 1.3배(2026-11-29 요청) */
+:root[data-skin="enhance"] .skin-seat-label[data-big] { font-size: 17.16cqw; }
 :root[data-skin="enhance"] .skin-seat[data-kind='spectator'] .skin-seat-label {
   left: 67%;
   color: #2b2e31;

@@ -19,7 +19,10 @@ export function LeafDecoration({
   size = 80,
   swaying = false,
   offsetY = 0,
+  className = '',
 }: {
+  /** 바깥 상자에 더할 클래스 — 정보 카드(SelfPanel card)는 잎을 카드 테 위 맨 앞으로 올린다(.pcard-leaf) */
+  className?: string;
   position: Position;
   size?: number; // px — 기본 80(화면 모서리), 팀 패널처럼 작은 자리엔 더 작게 쓴다
   swaying?: boolean; // true인 동안 호버 없이도 살랑살랑 흔들린다(행동 발동 등 효과 강조용)
@@ -27,7 +30,7 @@ export function LeafDecoration({
 }) {
   return (
     <div
-      className={`absolute ${POSITIONS[position]} z-10 pointer-events-none`}
+      className={`absolute ${POSITIONS[position]} z-10 pointer-events-none ${className}`}
       // ⚠️ 크기가 **무대를 따라간다**(--sp, globals.css의 :root 주석). 고정 px이면 폰에서
       //    판이 1/3로 줄어도 잎만 제 크기로 남아 팀 이름과 참가자 줄을 덮는다(실제로 덮었다).
       //    데스크톱(무대폭 ≥ 1286.6)에서는 --sp ≥ 1이라 size가 그대로 이긴다.

@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useState } from 'react';
 import { WOOL_BALL_DUR as ACORN_DUR } from '@/lib/drawTiming';
 import type { AcornBallItem } from '@/hooks/useAnimationQueue';
 import { AcornIcon } from '@/components/ui/AcornIcon';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 // 도토리 축제 랜덤 뽑기 — 실용신양의 예약 뽑기(WoolBallLayer, 🐑)와 완전히 같은 방식으로
 // 발동한 그 팀 프로필에서 장소로 도토리(icon_acorn 그림)가 날아가 찍는다.
@@ -37,8 +38,8 @@ function AcornBall({ item }: { item: AcornBallItem }) {
   }, [item.id]);
 
   useEffect(() => {
-    const t = setTimeout(() => setFlying(true), 30);
-    return () => clearTimeout(t);
+    const t = gameTimeout(() => setFlying(true), 30);
+    return () => clearGameTimeout(t);
   }, []);
 
   if (!pos) return null;

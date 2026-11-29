@@ -5,6 +5,7 @@ import type { Animal, CardNum, Place } from 'shared';
 import { PLACE_ANIMALS } from 'shared';
 import { SLOT_SPIN_DUR as SPIN_DUR, SLOT_REVEAL_HOLD as REVEAL_HOLD, SLOT_FLY_DUR as FLY_DUR } from '@/lib/drawTiming';
 import type { DrawSlotItem } from '@/hooks/useAnimationQueue';
+import { clearGameInterval, clearGameTimeout, gameInterval, gameTimeout } from '@/lib/gameClock';
 
 export function DrawSlotLayer({ items }: { items: DrawSlotItem[] }) {
   return (
@@ -37,13 +38,13 @@ function SlotDraw({ item }: { item: DrawSlotItem }) {
   }, [item.id]);
 
   useEffect(() => {
-    const spinTimer = setInterval(() => setSpinFrame(f => f + 1), 70);
-    const t1 = setTimeout(() => setPhase('reveal'), SPIN_DUR);
-    const t2 = setTimeout(() => setPhase('fly'), SPIN_DUR + REVEAL_HOLD);
+    const spinTimer = gameInterval(() => setSpinFrame(f => f + 1), 70);
+    const t1 = gameTimeout(() => setPhase('reveal'), SPIN_DUR);
+    const t2 = gameTimeout(() => setPhase('fly'), SPIN_DUR + REVEAL_HOLD);
     return () => {
-      clearInterval(spinTimer);
-      clearTimeout(t1);
-      clearTimeout(t2);
+      clearGameInterval(spinTimer);
+      clearGameTimeout(t1);
+      clearGameTimeout(t2);
     };
   }, []);
 

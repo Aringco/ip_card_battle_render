@@ -8,6 +8,7 @@ import { spectatorTeamVars } from '@/lib/teamColors';
 import { playerColorVars } from '@/lib/individual';
 import { hpForecastOf, hpForecastText } from '@/lib/hpForecast';
 import { AcornBadges, ShieldGauge } from './acorn/AcornBadges';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 /**
  * 눈금 간격 — 구슬이 가득 차는 값(winHp)이 작으면 1점마다, 커지면 선이 빽빽해져 읽히지 않으므로 넓힌다(모든 판 공통):
@@ -107,11 +108,11 @@ export function TeamTotalPanel({
         }),
       );
     }
-    const t = setTimeout(() => {
+    const t = gameTimeout(() => {
       setActivePulse(prev => (prev?.id === pulse.id ? null : prev));
       setShards([]);
     }, 700);
-    return () => clearTimeout(t);
+    return () => clearGameTimeout(t);
   }, [pulse]);
 
   // 눈금선 — 지금 몇 칸째인지 한눈에 보이도록 반투명한 선을 긋는다(간격은 segmentStepOf).

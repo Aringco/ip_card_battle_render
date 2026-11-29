@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { SideId } from 'shared';
 import { SPECTATOR_TEAM_PALETTE } from '@/lib/teamColors';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 type Tier = 'mine' | 'ally' | 'enemy' | 'spectator';
 
@@ -94,10 +95,10 @@ export function TurnAnnounceBanner({
     }
     const id = ++idCounter;
     setAnnouncement({ id, ...result });
-    const t = setTimeout(() => {
+    const t = gameTimeout(() => {
       setAnnouncement(prev => (prev?.id === id ? null : prev));
     }, DUR_MS);
-    return () => clearTimeout(t);
+    return () => clearGameTimeout(t);
   }, [activeTeam, activePlayerIndex, memberIds, myTeam, playerId]);
 
   if (!announcement) return null;

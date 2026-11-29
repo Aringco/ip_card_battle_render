@@ -30,6 +30,18 @@ const ofType = <T extends GameEvent['type']>(events: GameEvent[], type: T) =>
   events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type);
 
 describe('개인전 강화 — 시작', () => {
+  it('선 플레이어 [앞] = 대기실 목록 위부터 · [뒤] = 아래부터 거꾸로 · 무작위 = 섞는다(2026-11-29)', () => {
+    expect(make(4, { firstTeam: 'A' }).turnOrder).toEqual(['p1', 'p2', 'p3', 'p4']);
+    expect(make(4, { firstTeam: 'B' }).turnOrder).toEqual(['p4', 'p3', 'p2', 'p1']);
+    expect(make(4, { firstTeam: 'B' }).activeTeam).toBe('p4');
+    const shuffled = make(4, { firstTeam: 'random' }).turnOrder;
+    expect([...shuffled].sort()).toEqual(['p1', 'p2', 'p3', 'p4']);
+    expect(shuffled).not.toEqual(['p1', 'p2', 'p3', 'p4']);
+    // 일반 개인전은 그 칸이 없어 언제나 섞는다
+    const players = Array.from({ length: 4 }, (_, i) => ({ side: `p${i + 1}`, nickname: `n${i}`, color: PLAYER_COLORS[i].id }));
+    expect(initIndividualGame(players, rng0, { ...DEFAULT_SETTINGS, firstTeam: 'A' }).turnOrder).toEqual(shuffled);
+  });
+
   it('모든 편이 강화 상태(쿨타임 0 · 나눗셈 1 · 지속 효과 없음)로 시작하고, 턴 제한이 없다', () => {
     const s = make(4);
     expect(s.mode).toBe('individual');

@@ -101,7 +101,8 @@
    어두운 칸에 설명 한 줄 + "무엇 · 지금 실제 값 · (배율 풀이)" 줄들. 클릭은 가로채지 않는다(카드를 그대로 누를 수 있다). */
 .skill-tooltip {
   position: fixed;
-  z-index: 97;
+  /* ⚠️ 툴팁은 언제나 맨 위(2026-11-29 요청) — 펼치기(판 z 100) · 설정 창(125)보다 위 */
+  z-index: 130;
   width: max-content;
   max-width: min(380px, calc(100vw - 16px));
   padding: 10px 12px;

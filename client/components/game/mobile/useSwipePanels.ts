@@ -72,7 +72,8 @@ export type SwipePanel = 'cards' | 'mine' | 'opp';
 /** 열린 창마다 "그 창 안"으로 치는 곳 — 그 밖을 누르면 닫는다 */
 export const PANEL_AREA: Record<string, string> = {
   cards: '.m-cards',
-  mine: '.m-sheet[data-side="left"]',
+  // 개인전 모바일은 내 정보 창(.m-mine-panel — MyCardSheet), 1:1 모바일은 카드 상세(.m-sheet)
+  mine: '.m-sheet[data-side="left"], .m-mine-panel',
   opp: '.m-sheet[data-side="right"]',
   oppList: '.m-opp-list',
   oppDetail: '.m-sheet[data-side="right"]',

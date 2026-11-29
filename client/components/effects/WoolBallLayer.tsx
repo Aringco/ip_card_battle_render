@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { WOOL_BALL_DUR as WOOL_DUR } from '@/lib/drawTiming';
 import type { WoolBallItem } from '@/hooks/useAnimationQueue';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 export function WoolBallLayer({ items }: { items: WoolBallItem[] }) {
   return (
@@ -34,8 +35,8 @@ function WoolBall({ item }: { item: WoolBallItem }) {
   }, [item.id]);
 
   useEffect(() => {
-    const t = setTimeout(() => setFlying(true), 30);
-    return () => clearTimeout(t);
+    const t = gameTimeout(() => setFlying(true), 30);
+    return () => clearGameTimeout(t);
   }, []);
 
   if (!pos) return null;

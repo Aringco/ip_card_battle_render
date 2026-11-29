@@ -28,16 +28,16 @@ import { IndividualPrompt } from '../IndividualPrompt';
 import type { TargetSkill } from '../TargetPicker';
 import { AnimalRail } from './AnimalRail';
 import { MobileDotHub, MobileHpBar } from './MobileHpBar';
-import { MyAcornButton, OppAcornButton } from './AcornCornerButtons';
+import { MyCardSheet } from './MyCardSheet';
 import { MobilePhase, PHASE_HERO_MS } from './MobilePhase';
 import type { MobilePhaseKind } from './MobilePhase';
 import { MobileNotice } from './MobileNotice';
 import { StatusSheet } from './StatusSheet';
-import { OpponentListSheet } from './IndividualPanels';
 import { TargetPicker } from '../TargetPicker';
 import { OpponentFan, fanOrder } from '../OpponentFan';
 import { PinIcon } from '../PinIcon';
 import { PANEL_AREA, useSwipeGestures } from './useSwipePanels';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 function shakeScale(level: number): number {
   return Math.min(0.6 + (level - 1) * 0.35, 3.2);
@@ -133,8 +133,8 @@ export function MobileIndividualLayout({
   const [gateKey, setGateKey] = useState<string | null>(null);
   useEffect(() => {
     if (phase !== 'choice') return;
-    const t = setTimeout(() => setGateKey(phaseKey), PHASE_HERO_MS);
-    return () => clearTimeout(t);
+    const t = gameTimeout(() => setGateKey(phaseKey), PHASE_HERO_MS);
+    return () => clearGameTimeout(t);
   }, [phase, phaseKey]);
   const holdLevels = enhance && myTurnShown && !(phase === 'choice' && gateKey === phaseKey);
   const cardExp = useRef(animState.displayedExp[skillPreviewTeam]);
@@ -152,18 +152,18 @@ export function MobileIndividualLayout({
   // ── 카드 띠 — 내 행동 선택 단계 · 고른 뒤 잠깐 · 레벨업 연출 동안 · 스와이프로 연 동안
   const [linger, setLinger] = useState(false);
   const lingerTimer = useRef(0);
-  useEffect(() => () => window.clearTimeout(lingerTimer.current), []);
+  useEffect(() => () => clearGameTimeout(lingerTimer.current), []);
   const holdCards = useCallback(() => {
     setLinger(true);
-    window.clearTimeout(lingerTimer.current);
-    lingerTimer.current = window.setTimeout(() => setLinger(false), CARDS_LINGER_MS);
+    clearGameTimeout(lingerTimer.current);
+    lingerTimer.current = gameTimeout(() => setLinger(false), CARDS_LINGER_MS);
   }, []);
   const fxLevels = ANIMALS.map(a => levelOf(skillPreviewGameState, skillPreviewTeam, a));
   const fxKey = fxLevels.join(',');
   const fxPrev = useRef<{ team: SideId; levels: number[] } | null>(null);
   const [fxOpen, setFxOpen] = useState(false);
   const fxTimer = useRef(0);
-  useEffect(() => () => window.clearTimeout(fxTimer.current), []);
+  useEffect(() => () => clearGameTimeout(fxTimer.current), []);
   useEffect(() => {
     const before = fxPrev.current;
     fxPrev.current = { team: skillPreviewTeam, levels: fxLevels };
@@ -171,8 +171,8 @@ export function MobileIndividualLayout({
     const promoted = fxLevels.some((l, i) => l > before.levels[i] && enhanceCardTier(l) !== enhanceCardTier(before.levels[i]));
     if (!promoted && !fxLevels.some((l, i) => l > before.levels[i])) return;
     setFxOpen(true);
-    window.clearTimeout(fxTimer.current);
-    fxTimer.current = window.setTimeout(() => setFxOpen(false), (promoted ? PROMO_FX_MS : LEVELUP_FX_MS) + CARDS_RISE_MS);
+    clearGameTimeout(fxTimer.current);
+    fxTimer.current = gameTimeout(() => setFxOpen(false), (promoted ? PROMO_FX_MS : LEVELUP_FX_MS) + CARDS_RISE_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enhance, skillPreviewTeam, fxKey]);
 
@@ -256,10 +256,12 @@ export function MobileIndividualLayout({
         else if (picking && pickFocus && panel === null) openDetail(pickFocus);
         // 상대 상세에서 한 번 더 밀면 그 사람의 도토리 카드(카드 강화)
         else if (panel === 'oppDetail' && detailSide && gameState.enhance?.acorn) openAcornShelf(detailSide);
-        else if (panel === null && !picking) setPanel('oppList');
+        // 오른쪽 → 왼쪽: 상대 정보 카드 펼치기(2026-11-29 — 예전에는 상대 목록 창)
+        else if (panel === null && !picking) setFanOpen(true);
       } else {
         // 왼쪽 → 오른쪽: 상세 → (목록 또는 대상 고르기로) 한 단계 뒤로, 목록 → 닫기, 아무것도 없으면 내 상세
-        if (panel === 'mine' && gameState.enhance?.acorn) openAcornShelf(leftSide); // 내 상세에서 한 번 더 — 내 도토리 카드
+        if (fanOpen) setFanOpen(false); // 펼친 상대 카드는 반대로 밀어 접는다
+        else if (panel === 'mine' && gameState.enhance?.acorn) openAcornShelf(leftSide); // 내 정보에서 한 번 더 — 내 도토리 카드
         else if (panel === 'oppDetail') setPanel(picking ? null : 'oppList');
         else if (panel === 'oppList') setPanel(null);
         else if (panel === null && !picking) setPanel('mine');
@@ -267,10 +269,17 @@ export function MobileIndividualLayout({
     },
     onTap: target => {
       if (panel === null || target?.closest(PANEL_AREA[panel])) return false;
-      setPanel(panel === 'oppDetail' && !picking ? 'oppList' : null);
+      // 바깥을 누르면 한 번에 판으로(2026-11-29 요청 — 예전에는 상대 상세 → 목록으로 한 단계만 돌아갔다). 밀어서 닫기는 그대로 한 단계씩.
+      setPanel(null);
       return true;
     },
   });
+  // 상대 상세가 열려 있는 동안은 오른쪽(동물 열 · 체력 막대 · 지속 효과 · 기술 카드 띠)도 그 사람으로(2026-11-29 요청) — 닫으면 지금 차례인 사람(또는 고정한 사람)으로 돌아간다
+  useEffect(() => {
+    if (panel !== 'oppDetail' || !detailSide) return;
+    setPreview(detailSide);
+    return () => setPreview(null);
+  }, [panel, detailSide, setPreview]);
 
   const cardsUp = myTeamChoosing || linger || fxOpen || panel === 'cards';
   const maxTurn = maxTurnOf(gameState);
@@ -344,7 +353,7 @@ export function MobileIndividualLayout({
               onClick={() => setFanOpen(o => !o)}
             >
               <span className="m-name-text">{nameOf(rightSide)}</span>
-              <PinIcon filled={pinned === rightSide} className="m-name-pin" />
+              <PinIcon filled={pinned === rightSide} light className="m-name-pin" />
             </button>
           )}
         </div>
@@ -356,6 +365,12 @@ export function MobileIndividualLayout({
       {error && <div className="m-error">{error}</div>}
 
       <aside className="m-rail m-rail-left">
+        {/* 도토리 카드 얻기 연출의 빛이 날아 들어가는 자리(AcornLayer — [data-acorn-side] [data-acorn-id]) — 내 기술 카드 정보 쪽(왼쪽 열). 보이지 않는 점 */}
+        {gameState.enhance?.acorn && (
+          <span className="m-acorn-dock" data-acorn-side={leftSide} aria-hidden>
+            {(gameState.enhance.acorn.sides[leftSide]?.owned ?? []).map(o => <span key={o.id} className="m-acorn-target" data-acorn-id={o.id} />)}
+          </span>
+        )}
         <AnimalRail team={leftSide} side="left" color={leftColor} gameState={viewState} animState={animState} open={openIcon} onToggle={setOpenIcon} />
       </aside>
 
@@ -388,10 +403,10 @@ export function MobileIndividualLayout({
         <div className="m-board-dim" aria-hidden />
         <div className="m-cards" inert={!cardsUp}>
           <SkillChoiceBar
-            gameState={skillPreviewGameState}
-            team={skillPreviewTeam}
-            interactive={isMyChoiceTurn}
-            myTeamChoosing={myTeamChoosing}
+            gameState={preview ? withDisplayedExp(viewState, preview, animState.displayedExp[preview]) : skillPreviewGameState}
+            team={preview ?? skillPreviewTeam}
+            interactive={isMyChoiceTurn && preview === null}
+            myTeamChoosing={myTeamChoosing && preview === null}
             demoAllowed={null}
             hideGuide={picking !== null}
             tapFocus
@@ -410,6 +425,8 @@ export function MobileIndividualLayout({
         preview={preview}
         pinned={pinned}
         mode="focus"
+        animState={animState}
+        mySide={mySide}
         className="ofan-m"
         onPreview={setPreview}
         onPin={togglePin}
@@ -427,6 +444,8 @@ export function MobileIndividualLayout({
           lethalTargets={mySide && picking === 'tiger' ? finishingMove(skillPreviewGameState, mySide, 'tiger').targets : []}
           paused={paused}
           mode="focus"
+          animState={animState}
+          mySide={mySide}
           focus={pickFocus}
           onFocus={setPickFocus}
           onPick={handlePick}
@@ -438,19 +457,8 @@ export function MobileIndividualLayout({
       )}
 
       <div className="m-sheets">
-        <StatusSheet team={leftSide} side="left" name={nameOf(leftSide)} open={panel === 'mine'} gameState={viewState} animState={animState} />
-        <OpponentListSheet
-          open={panel === 'oppList'}
-          gameState={hpState}
-          animState={animState}
-          sides={opponents}
-          selected={listFocus}
-          onSelect={side => {
-            // 누르면 곧바로 그 사람의 카드 상세 — 상세에서 돌아오면(→ 밀기 · 바깥 누르기) 방금 본 줄이 고른 채로 남는다
-            setListFocus(side);
-            openDetail(side);
-          }}
-        />
+        {/* 내 정보 — 내 플레이어 카드 + 도토리 카드 요약(2026-11-29 요청 — 예전에는 카드 상세 StatusSheet) */}
+        <MyCardSheet open={panel === 'mine'} gameState={hpState} animState={animState} side={leftSide} mySide={mySide} />
         {detailSide && (
           <StatusSheet
             team={detailSide}
@@ -480,27 +488,15 @@ export function MobileIndividualLayout({
       </footer>
       {/* 내 동물 열 아래 칸 — [내 도토리 카드] (호랑이 레벨의 세로줄) [감정표현](2026-11-25 요청 — 그 전에는 감정표현이 동물 열 위).
           고르기 창은 버튼 위로 판(.m-view) 폭만큼 연다. 오른쪽 열 아래 칸은 설정 톱니 자리(CSS) */}
-      <div className="m-corner" data-single={gameState.enhance?.acorn ? undefined : ''}>
-        {gameState.enhance?.acorn && <MyAcornButton gameState={gameState} side={leftSide} className="m-corner-slot-l" />}
+      {/* 내 동물 열 아래 칸 — 감정표현 하나(호랑이 레벨 표시의 바로 아래 가운데 — 오른쪽 아래 설정 톱니와 좌우 대칭).
+          도토리 카드 단추는 걷었다(2026-11-29 — 내 정보 창 · 상대 카드 펼치기의 툴팁으로) */}
+      <div className="m-corner" data-single="">
         {mySide !== null && gameState.phase === 'playing' && (
           <span className="m-corner-slot-r">
             <EmotePicker onSend={onEmote} cellSelector=".m-view" opens="above" />
           </span>
         )}
       </div>
-      {/* 상대 동물 열 아래 칸 — [상대 도토리 카드](누르면 상대를 고르고 → 그 사람의 카드) [설정 톱니](2026-11-28 요청) */}
-      {gameState.enhance?.acorn && (
-        <div className="m-corner m-corner-r">
-          <span className="m-corner-slot-l">
-            <OppAcornButton
-              gameState={gameState}
-              opponents={opponentOrder(gameState, leftSide, leftSide)}
-              nameOf={s => sideName(gameState, s)}
-              colorOf={s => sideColor(gameState, s)}
-            />
-          </span>
-        </div>
-      )}
 
       <EffectLayer leafParticleCount={animState.leafParticleCount} floatingTexts={animState.floatingTexts} leftSide={mySide ?? undefined} />
       <SweepBanner info={animState.sweepBanner} />

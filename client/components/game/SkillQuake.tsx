@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { playRandomSound } from '@/lib/sounds';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 /**
  * 카드 강화 판 — 기술 카드를 고르는 순간의 "무게"(2026-10-30 요청).
@@ -49,11 +50,11 @@ export function useSkillQuake() {
 
   useEffect(() => {
     const list = timers.current;
-    return () => list.forEach(t => window.clearTimeout(t));
+    return () => list.forEach(t => clearGameTimeout(t));
   }, []);
 
   const later = (fn: () => void, ms: number) => {
-    timers.current.push(window.setTimeout(fn, ms));
+    timers.current.push(gameTimeout(fn, ms));
   };
 
   const trigger = useCallback((cell: HTMLElement, stage: number) => {
@@ -132,12 +133,12 @@ export function useQuakeDust() {
   const idRef = useRef(0);
   useEffect(() => {
     const list = timers.current;
-    return () => list.forEach(t => window.clearTimeout(t));
+    return () => list.forEach(t => clearGameTimeout(t));
   }, []);
   const spawn = useCallback((x: number, y: number, w: number, q: number) => {
     const dustId = ++idRef.current;
     setDusts(prev => [...prev, { id: dustId, x, y, w, q }]);
-    timers.current.push(window.setTimeout(() => setDusts(prev => prev.filter(d => d.id !== dustId)), Math.round(400 + 600 * q) + 200));
+    timers.current.push(gameTimeout(() => setDusts(prev => prev.filter(d => d.id !== dustId)), Math.round(400 + 600 * q) + 200));
   }, []);
 
   const layer =

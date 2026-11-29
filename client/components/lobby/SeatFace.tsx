@@ -13,7 +13,14 @@ export type SeatFaceKind = 'A' | 'B' | 'spectator' | 'random';
  * CSS 판은 네 종류가 **같은 가로세로 비율**(300 : 191)이라, 한 줄에 같은 폭으로 놓이면 크기가 같다.
  * 캐릭터는 판 안쪽 밝은 선 안에 갇혀 크게 키운 만큼 잘린다. 팀 1의 양 · 팀 2의 토끼는 좌우를 뒤집어 글씨를 보게 한다.
  */
-export function SeatFace({ kind, img }: { kind: SeatFaceKind; img: string }) {
+export function SeatFace({ kind, img, label, big = false }: {
+  kind: SeatFaceKind;
+  img: string;
+  /** 강화전 판의 글씨를 바꾼다 — 선 플레이어의 [앞] · [뒤](2026-11-29). 평소 그림(seat-img)에는 영향이 없다 */
+  label?: string;
+  /** 글씨 1.3배(한 글자짜리 [앞] · [뒤]) */
+  big?: boolean;
+}) {
   return (
     <>
       <img className="seat-img" src={img} alt="" draggable={false} />
@@ -36,8 +43,8 @@ export function SeatFace({ kind, img }: { kind: SeatFaceKind; img: string }) {
             {kind === 'spectator' && <img className="skin-ch l robot" src={LOBBY_ASSETS.skinRobot} alt="" draggable={false} />}
             {kind === 'random' && <img className="skin-ch l dice" src={LOBBY_ASSETS.skinDice} alt="" draggable={false} />}
           </span>
-          <span className="skin-seat-label">
-            {kind === 'A' ? '팀 1' : kind === 'B' ? '팀 2' : kind === 'spectator' ? '관전자' : '무작위'}
+          <span className="skin-seat-label" data-big={big || undefined}>
+            {label ?? (kind === 'A' ? '팀 1' : kind === 'B' ? '팀 2' : kind === 'spectator' ? '관전자' : '무작위')}
             {kind === 'spectator' && (
               <svg className="skin-seat-eye" viewBox="0 0 24 16" aria-hidden="true">
                 <path d="M1.5 8Q12-3 22.5 8Q12 19 1.5 8Z" fill="none" stroke="#2b2e31" strokeWidth="2" strokeLinejoin="round" />

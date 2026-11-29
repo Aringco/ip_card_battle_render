@@ -171,6 +171,10 @@
 @media (prefers-reduced-motion: reduce) {
   .ind-board-glow[data-on]::after { animation: none; opacity: 0.85; }
 }
+/* 가운데 스택(동물 카드)은 이 빛 테두리(z 6)보다 앞이다(2026-11-29 요청) — 스택 칸이 테두리 6px 안쪽까지 닿아, 위아래 줄에서 넘친
+   카드(특허랑이 줄)가 테두리 선 밑에 깔렸다. 스택 칸(isolation — 줄 양피지는 그 안의 ::before z −1)을 통째로 테두리 위로 올린다.
+   판 위의 다른 층(축제 번쩍임 48 · 인어 팝업 46 · 큰 카드 96)은 그대로 이보다 위다. */
+.ind-board-glow .stack-area { z-index: 7; }
 
 /* 순위가 정해진 내 패널 — 조작은 잠겨 있고 정보만 남는다 */
 .ind-finished { filter: grayscale(0.35); }

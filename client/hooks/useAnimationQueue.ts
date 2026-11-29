@@ -8,6 +8,7 @@ import { SKILL_TITLE } from '@/lib/skillInfo';
 import { pickSfx, playRandomSound, playRandomSoundSequence, playSfxSrc, playSoundClip } from '@/lib/sounds';
 import type { SfxName } from '@/lib/assetManifest';
 import { SLOT_SPIN_DUR, SLOT_TOTAL_DUR, WOOL_BALL_DUR, PLACE_DRAW_STEP, rollDrawStep } from '@/lib/drawTiming';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 type DeltaKey = `${SideId}:${Animal}`;
 const deltaKeyOf = (t: SideId, a: Animal): DeltaKey => `${t}:${a}`;
@@ -390,11 +391,12 @@ export function useAnimationQueue(
   // lastEventsForCreditRef 블록)에 이 값을 반드시 반영하고 넘어간다.
   const pendingFlipRef = useRef<{ team: SideId; playerIndex: number } | null>(null);
 
-  const timersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  // 연출 타이머는 멈출 수 있는 시계(lib/gameClock)로 건다 — 일시정지하면 연출도 그 자리에서 멈춘다(2026-11-29)
+  const timersRef = useRef<number[]>([]);
   // 다음 액션이 들어올 때 timersRef를 통째로 비우기 때문에, 그보다 오래 지속되는
   // 이모티콘 등의 "제거" 타이머는 여기 따로 담아 언마운트 시에만 정리한다.
-  const persistentTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
-  useEffect(() => () => persistentTimersRef.current.forEach(clearTimeout), []);
+  const persistentTimersRef = useRef<number[]>([]);
+  useEffect(() => () => persistentTimersRef.current.forEach(clearGameTimeout), []);
 
   const gameStateRef = useRef(gameState);
   gameStateRef.current = gameState;
@@ -563,12 +565,12 @@ export function useAnimationQueue(
   }, [gameState, lastEvents]);
 
   const sched = (fn: () => void, delayMs: number) => {
-    const t = setTimeout(fn, delayMs);
+    const t = gameTimeout(fn, delayMs);
     timersRef.current.push(t);
   };
 
   const schedPersistent = (fn: () => void, delayMs: number) => {
-    const t = setTimeout(fn, delayMs);
+    const t = gameTimeout(fn, delayMs);
     persistentTimersRef.current.push(t);
   };
 
@@ -649,7 +651,7 @@ export function useAnimationQueue(
     // (이전 액션의 미반영 턴 전환은 위쪽 lastEventsForCreditRef 블록에서 이미 렌더 도중
     //  동기 반영됐다 — 여기서 다시 건드리지 않는다.)
 
-    timersRef.current.forEach(clearTimeout);
+    timersRef.current.forEach(clearGameTimeout);
     timersRef.current = [];
 
     // ── 이전 액션이 "켜놓고 나중에 끄기"로 예약해둔 연출들을 강제로 정리한다 ──
@@ -1551,7 +1553,7 @@ export function useAnimationQueue(
     }, cursor);
 
     return () => {
-      timersRef.current.forEach(clearTimeout);
+      timersRef.current.forEach(clearGameTimeout);
       timersRef.current = [];
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps

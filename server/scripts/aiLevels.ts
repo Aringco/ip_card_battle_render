@@ -27,7 +27,7 @@ function actorOf(s: GameState): SideId | null {
 
 async function play(levels: BotLevel[]): Promise<number[]> {
   const sides = levels.map((_, i) => ({ side: `p${i + 1}`, nickname: `b${i}`, color: PLAYER_COLORS[i].id }));
-  const s = initIndividualGame(sides, Math.random, ENHANCE ? ENHANCE_SETTINGS : undefined, ENHANCE);
+  const s = initIndividualGame(sides, Math.random, ENHANCE ? { ...ENHANCE_SETTINGS, firstTeam: 'random' } : undefined, ENHANCE); // 자리마다 봇 수준이 달라 차례 순서는 섞는다
   const levelOf = (side: SideId) => levels[Number(side.slice(1)) - 1];
   for (let step = 0; s.phase === 'playing' && step < 30000; step++) {
     const side = actorOf(s);

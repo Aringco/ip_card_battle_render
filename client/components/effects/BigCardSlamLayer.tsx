@@ -6,6 +6,7 @@ import { enhanceDenomTier } from 'shared';
 import type { BigSlamItem } from '@/hooks/useAnimationQueue';
 import { hop, useQuakeDust } from '@/components/game/SkillQuake';
 import { playRandomSound } from '@/lib/sounds';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 /**
  * 카드 강화의 배수 카드(×5 · ×10 · ×100 · ×1000) 착지 연출(2026-11-02 요청).
@@ -121,7 +122,7 @@ function SlamCard({ item, onLand }: { item: BigSlamItem; onLand: (x: number, y: 
       { duration: item.dur, fill: 'forwards' },
     );
 
-    const timer = window.setTimeout(() => {
+    const timer = gameTimeout(() => {
       // 무거울수록 낮고 크게(재생 속도를 늦추면 음이 내려간다)
       playRandomSound('thud', 1.1 - 0.3 * q, 0.35 + 0.65 * q);
       onLand(tx, ty + h / 2, w * (1 + q), 0.25 + 0.75 * q);
@@ -150,7 +151,7 @@ function SlamCard({ item, onLand }: { item: BigSlamItem; onLand: (x: number, y: 
     }, item.land);
 
     return () => {
-      window.clearTimeout(timer);
+      clearGameTimeout(timer);
       anim.cancel();
     };
     // 한 번 정한 경로로 끝까지 — item은 id마다 고정이다

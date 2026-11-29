@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { ClientGameState, SideId } from 'shared';
 import { sideColor, sideName } from '@/lib/individual';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 interface Announcement {
   id: number;
@@ -62,8 +63,8 @@ export function IndividualTurnBanner({
             },
           },
     );
-    const t = setTimeout(() => setAnnouncement(prev => (prev?.id === id ? null : prev)), DUR_MS);
-    return () => clearTimeout(t);
+    const t = gameTimeout(() => setAnnouncement(prev => (prev?.id === id ? null : prev)), DUR_MS);
+    return () => clearGameTimeout(t);
     // gameState는 이름·색을 읽을 때만 쓴다 — 키(누구 차례인가)가 바뀔 때만 새로 띄운다.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTeam, mySide]);

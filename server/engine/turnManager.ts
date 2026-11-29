@@ -363,10 +363,16 @@ export function initIndividualGame(
 ): GameState {
   const resolvedSettings = clampSettings(settings, enhance ? ENHANCE_SETTINGS_LIMITS : undefined);
 
+  // 차례 순서 — 강화 방은 방 규칙의 선 플레이어(2026-11-29 요청): 'A' [앞] = 대기실 목록 맨 위부터(players 순서 그대로) ·
+  // 'B' [뒤] = 맨 아래부터 거꾸로 · 'random' = 섞는다. 일반 개인전은 그 칸이 없어 언제나 섞는다.
   const turnOrder = players.map(p => p.side);
-  for (let i = turnOrder.length - 1; i > 0; i--) { // Fisher–Yates
-    const j = Math.floor(rng() * (i + 1));
-    [turnOrder[i], turnOrder[j]] = [turnOrder[j], turnOrder[i]];
+  const order = enhance ? resolvedSettings.firstTeam : 'random';
+  if (order === 'B') turnOrder.reverse();
+  else if (order === 'random') {
+    for (let i = turnOrder.length - 1; i > 0; i--) { // Fisher–Yates
+      const j = Math.floor(rng() * (i + 1));
+      [turnOrder[i], turnOrder[j]] = [turnOrder[j], turnOrder[i]];
+    }
   }
 
   const teams: Record<SideId, TeamState> = {};

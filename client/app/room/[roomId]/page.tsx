@@ -20,6 +20,7 @@ import { MobileLayout } from '@/components/game/mobile/MobileLayout';
 import { MobileIndividualLayout } from '@/components/game/mobile/MobileIndividualLayout';
 import { useMobileLayout } from '@/lib/mobileLayout';
 import { useEnhanceSkin } from '@/lib/skin';
+import { setGamePaused } from '@/lib/gameClock';
 
 const STORAGE_TEAM = 'cardBattle_team';
 const GAME_BGM_VOLUME = 0.5; // 게임 효과음이 함께 들려야 하므로 BGM은 절반 볼륨으로
@@ -58,6 +59,14 @@ export default function GamePage() {
   const mobileScreen = useMobileLayout();
   // 카드 강화 판은 강화전 겉모양(일시정지 버튼 · 메뉴 버튼을 CSS로 — lib/skin.ts)
   useEnhanceSkin(!!gameState?.enhance);
+
+  // 일시정지 — 진행 중이던 연출(타이머 · 애니메이션)도 그 자리에서 멈췄다가 풀리면 이어진다(2026-11-29 요청, lib/gameClock).
+  // 묻는 동안(pauseWaitingUntil)도 판은 이미 멈춰 있다(서버) — 서버가 보내는 paused 하나만 따른다. 화면을 떠나면 반드시 푼다.
+  const pausedNow = !!gameState?.paused && gameState.phase === 'playing';
+  useEffect(() => {
+    setGamePaused(pausedNow);
+  }, [pausedNow]);
+  useEffect(() => () => setGamePaused(false), []);
 
   // 보통은 로비에서 이미 끝나 있지만, 새로고침·재접속으로 이 페이지에 바로
   // 들어온 경우를 대비해 여기서도 프리로드를 시작한다(이미 시작했으면 무시됨).

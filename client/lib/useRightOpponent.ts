@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClientGameState, SideId } from 'shared';
 import { isFinished, opponentOrder } from './individual';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 // 개인전 3명 이상 — 오른쪽 한 칸에 세울 상대(PC 강화 판 IndividualLayout · 모바일 MobileIndividualLayout이 함께 쓴다).
 //   ① 지금 차례인 상대, 내 차례에는 직전 상대 그대로.
@@ -53,8 +54,8 @@ export function useRightOpponent(
   const [retired, setRetired] = useState<SideId | null>(null);
   useEffect(() => {
     if (!gone) return;
-    const t = window.setTimeout(() => setRetired(gone), FINISH_HOLD_MS);
-    return () => window.clearTimeout(t);
+    const t = gameTimeout(() => setRetired(gone), FINISH_HOLD_MS);
+    return () => clearGameTimeout(t);
   }, [gone]);
   if (gone && retired === gone) {
     const next = survivorAfter(gameState, gone, mySide);
@@ -67,19 +68,19 @@ export function useRightOpponent(
   // ② 노린 상대 — 잠깐 오른쪽을 빌린다. 그 상대가 탈락하면 같은 시간만 보이고 돌려준다.
   const [attackShow, setAttackShow] = useState<SideId | null>(null);
   const attackTimer = useRef(0);
-  useEffect(() => () => window.clearTimeout(attackTimer.current), []);
+  useEffect(() => () => clearGameTimeout(attackTimer.current), []);
   const attackGone = attackShow !== null && isFinished(gameState, attackShow);
   useEffect(() => {
     if (!attackGone) return;
-    window.clearTimeout(attackTimer.current);
-    attackTimer.current = window.setTimeout(() => setAttackShow(null), FINISH_HOLD_MS);
+    clearGameTimeout(attackTimer.current);
+    attackTimer.current = gameTimeout(() => setAttackShow(null), FINISH_HOLD_MS);
   }, [attackGone]);
   const showAttacked = useCallback(
     (target: SideId) => {
       if (!attackEnabled || target === baseRight) return;
       setAttackShow(target);
-      window.clearTimeout(attackTimer.current);
-      attackTimer.current = window.setTimeout(() => setAttackShow(null), ATTACK_SHOW_MS);
+      clearGameTimeout(attackTimer.current);
+      attackTimer.current = gameTimeout(() => setAttackShow(null), ATTACK_SHOW_MS);
     },
     [attackEnabled, baseRight],
   );
@@ -90,8 +91,8 @@ export function useRightOpponent(
   const pinnedGone = pinned !== null && isFinished(gameState, pinned);
   useEffect(() => {
     if (!pinnedGone) return;
-    const t = window.setTimeout(() => setPinned(null), FINISH_HOLD_MS);
-    return () => window.clearTimeout(t);
+    const t = gameTimeout(() => setPinned(null), FINISH_HOLD_MS);
+    return () => clearGameTimeout(t);
   }, [pinnedGone]);
   const togglePin = useCallback((side: SideId) => setPinned(p => (p === side ? null : side)), []);
   const validPreview = preview !== null && opponents.includes(preview) ? preview : null;

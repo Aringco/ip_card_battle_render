@@ -26,7 +26,7 @@ const TURN_GUARD = 2000;
 function runGame(n: number, seed: number, targetScore: number): { turn: number; wins: number; outs: number } {
   const rng = makeLCG(seed);
   const players = Array.from({ length: n }, (_, i) => ({ side: `p${i + 1}`, nickname: `bot${i + 1}`, color: PLAYER_COLORS[i].id }));
-  const state: GameState = initIndividualGame(players, rng, { ...ENHANCE_SETTINGS, targetScore }, true);
+  const state: GameState = initIndividualGame(players, rng, { ...ENHANCE_SETTINGS, targetScore, firstTeam: 'random' }, true);
 
   while (state.phase === 'playing') {
     if (state.turn > TURN_GUARD) throw new Error(`${TURN_GUARD}턴을 넘겼다 (n=${n}, seed=${seed})`);

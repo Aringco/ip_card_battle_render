@@ -15,6 +15,7 @@ import {
   subscribeUiSettings,
 } from '@/lib/uiSettings';
 import { useGuideEnabled, setGuideEnabled } from '@/lib/guideSettings';
+import { setTooltipEnabled, useTooltipEnabled } from '@/lib/tooltipSettings';
 import { IconButton } from '@/components/ui/UiIcon';
 import {
   chromeIntentUrl,
@@ -180,6 +181,30 @@ function GuideToggleRow() {
   );
 }
 
+/** 마우스를 올리면 뜨는 툴팁 켜기/끄기(2026-11-29 요청 — 가이드 아래). 도토리 = 도토리 카드 요약(내 · 상대 더미 · 대상 고르기),
+    기술카드 = 기술 카드 설명(내 · 상대 기술 카드 · 상대 정보 카드의 동물 줄). lib/tooltipSettings가 브라우저에 저장한다. */
+function TooltipToggleRow() {
+  const acorn = useTooltipEnabled('acorn');
+  const skill = useTooltipEnabled('skill');
+  return (
+    <div className="flex items-start gap-2">
+      <span className="w-[5.25rem] shrink-0 py-1.5 rounded-md bg-jungle-700 text-white text-xs font-semibold text-center">
+        툴팁
+      </span>
+      <div className="flex-1 flex flex-col gap-1.5">
+        <div className="flex items-center gap-2">
+          <span className="text-2xs text-gray-500 flex-1">🌰 도토리</span>
+          <Switch checked={acorn} onChange={() => setTooltipEnabled('acorn', !acorn)} label="도토리 카드 툴팁 켜기/끄기" />
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="text-2xs text-gray-500 flex-1">🃏 기술카드</span>
+          <Switch checked={skill} onChange={() => setTooltipEnabled('skill', !skill)} label="기술 카드 툴팁 켜기/끄기" />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /**
  * 전체화면 버튼 — 첫 터치 때 저절로 들어갔다가 사용자가 빠져나온 뒤(뒤로가기 · 쓸어올리기) **다시 켜는 곳**이다.
  * 이 버튼으로 켜면 화면을 **가로로 돌려 고정**한다(안드로이드만 — lockLandscape). 첫 터치 자동 전체화면은 돌리지 않는다
@@ -307,6 +332,7 @@ export function SoundToggle() {
     //    [전체화면]은 고정한 채 아래 항목만 판 안에서 스크롤한다.
     <div
       ref={panelRef}
+      data-clock-free
       className="settings-fab-panel fixed bottom-3 right-3 z-[99] flex flex-col gap-2 bg-white/90 backdrop-blur px-[1.125rem] py-3.5 rounded-2xl shadow-lg border border-jungle-200"
     >
       <button
@@ -345,6 +371,7 @@ export function SoundToggle() {
       <div className="h-px bg-jungle-100 my-0.5" />
       <FontSizeRow />
       <GuideToggleRow />
+      <TooltipToggleRow />
       </div>
     </div>
   );

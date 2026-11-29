@@ -8,6 +8,7 @@ import { withDisplayedExp } from '@/lib/skills';
 import { SKILL_COLOR, SKILL_TITLE } from '@/lib/skillInfo';
 import { animalStatus } from './animalStatus';
 import { emphasize } from './emphasize';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 // 테두리 원 — viewBox 100 기준. 둘레가 곧 그 레벨에서 채워야 할 경험치(실용신양·상표토끼 10, 디자인어·특허랑이 20 — 강화 판도 같다)다.
 const RING_R = 45;
@@ -99,8 +100,8 @@ function RailIcon({
   }, [s.level]);
   useEffect(() => {
     if (!levelUp) return;
-    const t = setTimeout(() => setLevelUp(0), 900);
-    return () => clearTimeout(t);
+    const t = gameTimeout(() => setLevelUp(0), 900);
+    return () => clearGameTimeout(t);
   }, [levelUp]);
 
   return (

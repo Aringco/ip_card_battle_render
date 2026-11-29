@@ -8,6 +8,7 @@ import { AcornGlyph } from '@/lib/acornIcons';
 import { AcornCard, CardBack } from './AcornCard';
 import { AcornIcon } from '@/components/ui/AcornIcon';
 import { playRandomSound } from '@/lib/sounds';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 /** 고른 카드가 자리에 들어오는 연출 길이 — 서버 연출 유예(room.ts TL_ACORN_GET_MS)와 같다(승격 연출 2.6초 + 다 드러난 카드를 1초 보여 주고 닫힘 0.4초 —
  *  2026-11-07, 그 전 3.2초는 드러나자마자 닫혀 연출이 끊긴 것처럼 보였다). CSS .acorn-shelf-dim의 acornShelfOut 지연과 짝이다 */
@@ -31,7 +32,8 @@ let lastGet: { id: string; at: number } = { id: '', at: 0 };
 
 /** 카드 보기 창을 여는 신호 — 배지 · 모바일 스와이프 · PC 도토리 카드 더미의 [카드] · [목록] · [요약]이 보낸다(detail: 편 id + 처음 보기 방식) */
 export const ACORN_SHELF_EVENT = 'acorn:shelf';
-export type AcornShelfMode = 'cards' | 'list' | 'summary';
+// [목록] 보기는 2026-11-29 요청으로 걷었다 — 카드 · 요약만
+export type AcornShelfMode = 'cards' | 'summary';
 export function openAcornShelf(side: SideId, mode: AcornShelfMode = 'cards'): void {
   window.dispatchEvent(new CustomEvent<{ side: SideId; mode: AcornShelfMode }>(ACORN_SHELF_EVENT, { detail: { side, mode } }));
 }
@@ -96,8 +98,8 @@ export function AcornLayer({ state, me, events, turnDeadline, settling, paused, 
   }, [events, me]);
   useEffect(() => {
     if (!getting) return;
-    const t = window.setTimeout(() => setGetting(null), ACORN_GET_MS);
-    return () => window.clearTimeout(t);
+    const t = gameTimeout(() => setGetting(null), ACORN_GET_MS);
+    return () => clearGameTimeout(t);
   }, [getting]);
 
   // 장착 — 새 배지는 빛이 닿을 때까지 숨겨 두고(data-pending), 창이 닫힐 무렵 카드 자리에서 그 단계 빛이 뭉쳐 배지 자리로 날아간다.
@@ -109,7 +111,7 @@ export function AcornLayer({ state, me, events, turnDeadline, settling, paused, 
       b.removeAttribute('data-pending');
       if (!equip) return;
       b.setAttribute('data-equip', '');
-      window.setTimeout(() => b.removeAttribute('data-equip'), 700);
+      gameTimeout(() => b.removeAttribute('data-equip'), 700);
     });
   useEffect(() => {
     if (!getting || me === null) return;
@@ -117,7 +119,7 @@ export function AcornLayer({ state, me, events, turnDeadline, settling, paused, 
     const hide = () => document.querySelectorAll<HTMLElement>(badgeSel(id)).forEach(b => b.setAttribute('data-pending', ''));
     hide();
     const raf = requestAnimationFrame(hide); // 배지는 같은 갱신의 다음 커밋에 생길 수 있다
-    const start = window.setTimeout(() => {
+    const start = gameTimeout(() => {
       const src = document.querySelector('.acorn-rise')?.getBoundingClientRect();
       const dst = document.querySelector(badgeSel(id))?.getBoundingClientRect();
       if (!src || !dst || src.width === 0) return release(id, false);
@@ -125,11 +127,11 @@ export function AcornLayer({ state, me, events, turnDeadline, settling, paused, 
       const y = src.top + src.height / 2;
       setFly({ key, id, skin: acornSkinOf(id, tier), x, y, w: src.width, h: src.height, dx: dst.left + dst.width / 2 - x, dy: dst.top + dst.height / 2 - y, end: Math.max(0.05, dst.width / src.width) });
     }, ACORN_FLY_AT);
-    const safety = window.setTimeout(() => release(id, false), ACORN_FLY_AT + ACORN_FLY_MS + 600);
+    const safety = gameTimeout(() => release(id, false), ACORN_FLY_AT + ACORN_FLY_MS + 600);
     return () => {
       cancelAnimationFrame(raf);
-      window.clearTimeout(start);
-      window.clearTimeout(safety);
+      clearGameTimeout(start);
+      clearGameTimeout(safety);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [getting?.key, me]);
@@ -292,8 +294,7 @@ function AcornShelf({ title, owned, side, incoming, initialMode = 'cards', onClo
   initialMode?: AcornShelfMode;
   onClose?: () => void;
 }) {
-  const [mode, setMode] = useState<AcornShelfMode>(initialMode);
-  const list = mode === 'list';
+  const mode = initialMode;
   const cards = incoming ? owned.filter(o => o.id !== incoming.id) : owned;
   // 빈 자리는 만들지 않는다 — 얻은 카드만 가운데부터(CSS .acorn-shelf-row)
   const slots = cards.length + (incoming ? 1 : 0);
@@ -303,13 +304,9 @@ function AcornShelf({ title, owned, side, incoming, initialMode = 'cards', onClo
       <div className="acorn-shelf" onClick={e => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="acorn-shelf-head">
           <AcornIcon /> {title}
+          {/* [카드] · [요약] 고르기는 걷었다(2026-11-29 요청) — 요약은 툴팁 · 내 정보 창이 보인다. PC 강화 판은 이 창 대신 더미가 펼쳐진다(AcornDeck) */}
           {onClose && (
             <>
-              <span className="acorn-shelf-modes" role="group" aria-label="보기 방식">
-                <button type="button" aria-pressed={mode === 'cards'} onClick={() => setMode('cards')}>카드</button>
-                <button type="button" aria-pressed={mode === 'list'} onClick={() => setMode('list')}>목록</button>
-                <button type="button" aria-pressed={mode === 'summary'} onClick={() => setMode('summary')}>요약</button>
-              </span>
               <button type="button" className="acorn-shelf-close" onClick={onClose} aria-label="닫기">
                 ✕
               </button>
@@ -318,25 +315,6 @@ function AcornShelf({ title, owned, side, incoming, initialMode = 'cards', onClo
         </div>
         {mode === 'summary' ? (
           !empty && <AcornSummaryView side={side} />
-        ) : list ? (
-          <ul className="acorn-list">
-            {owned.map(o => {
-              const def = acornCard(o.id);
-              if (!def) return null;
-              return (
-                <li key={o.id} className="acorn-list-row" data-skin={acornSkinOf(o.id, o.tier)}>
-                  <span className="acorn-badge acorn-list-badge" data-skin={acornSkinOf(o.id, o.tier)} aria-hidden>
-                    <AcornGlyph name={def.icon} className="acorn-badge-glyph" />
-                  </span>
-                  <span className="acorn-list-text">
-                    <b>{def.name}</b>
-                    <span className="acorn-list-tier">{def.family === 'diamond' ? ACORN_FAMILY_NAME.diamond : ACORN_TIER_NAME[o.tier]}</span>
-                    <span className="acorn-list-lines">{acornCardLines(o.id).join(' · ')}</span>
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
         ) : (
           <div className="acorn-shelf-row" style={{ ['--n' as string]: slots } as React.CSSProperties}>
             {Array.from({ length: slots }, (_, i) => {
@@ -392,7 +370,7 @@ function AcornShelf({ title, owned, side, incoming, initialMode = 'cards', onClo
 }
 
 /** [요약] — 늘 적용되는 효과(합산) · 아직 남은 효과. 상한에 걸린 줄은 그 사실을 함께 적는다 */
-function AcornSummaryView({ side }: { side?: AcornSide }) {
+export function AcornSummaryView({ side }: { side?: AcornSide }) {
   const { always, left } = acornSummary(side);
   const rows = (lines: ReturnType<typeof acornSummary>['always']) =>
     lines.map(l => (

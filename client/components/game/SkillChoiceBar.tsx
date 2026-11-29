@@ -13,7 +13,9 @@ import { spectatorTeamVars } from '@/lib/teamColors';
 import { emVar, maxLineEm } from '@/lib/textFit';
 import { playRandomSound } from '@/lib/sounds';
 import { GuideFinger } from './GuideFinger';
+import { useTooltipEnabled } from '@/lib/tooltipSettings';
 import { quakeStageOf, useSkillQuake } from './SkillQuake';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 const ANIMAL_ORDER: Animal[] = ['sheep', 'rabbit', 'mermaid', 'tiger'];
 
@@ -395,11 +397,14 @@ const PROMO_HOLD_MS = Math.round(PROMO_MS * 0.16);
  * 보는 편이 바뀌면(관전자 화면의 차례 교대) 비교하지 않고 기준만 새로 잡는다 — 남의 레벨을 "올랐다"고 터뜨리지 않게.
  * 레벨은 화면상 경험치(withDisplayedExp)로 계산된 값이라, 카드가 내 칸에 도착한 뒤에 터진다.
  */
+/** 쿨타임 뒤집기 클래스를 다는 시간 — 뒷면으로(0.62초 지연 + 0.7초) · 앞면으로(0.7초)보다 조금 길게 */
+const FLIP_MS = 1500;
+
 function useLevelUpBursts(enabled: boolean, team: SideId, levels: number[]): CardBurst[] {
   const prev = useRef<{ team: SideId; levels: number[] } | null>(null);
   const [bursts, setBursts] = useState<CardBurst[]>(() => levels.map(() => ({ n: 0, promo: null, hold: null })));
   const holdTimers = useRef<number[]>([]);
-  useEffect(() => () => holdTimers.current.forEach(t => window.clearTimeout(t)), []);
+  useEffect(() => () => holdTimers.current.forEach(t => clearGameTimeout(t)), []);
   const key = levels.join(',');
   // ⚠️ 레이아웃 이펙트다 — 옛 등급 붙들기(hold)가 **첫 페인트 전에** 들어가야 새 그림이 한 프레임도 먼저 비치지 않는다.
   useLayoutEffect(() => {
@@ -416,7 +421,7 @@ function useLevelUpBursts(enabled: boolean, team: SideId, levels: number[]): Car
         const n = x.n + 1;
         // 빛이 다 덮은 뒤 새 등급으로 — 그사이 또 오르면(n이 바뀜) 그쪽이 다시 정한다
         holdTimers.current.push(
-          window.setTimeout(() => setBursts(c => c.map((y, j) => (j === i && y.n === n ? { ...y, hold: null } : y))), PROMO_HOLD_MS),
+          gameTimeout(() => setBursts(c => c.map((y, j) => (j === i && y.n === n ? { ...y, hold: null } : y))), PROMO_HOLD_MS),
         );
         return { n, promo: to, hold: x.hold ?? from };
       }),
@@ -511,10 +516,12 @@ export function SkillChoiceBar({
   const bursts = useLevelUpBursts(enhance, team, previews.map(p => p.level));
   // 고르는 순간의 무게 — 배율이 높을수록 무겁게 내리꽂히고 판이 흔들린다(SkillQuake.tsx)
   const quake = useSkillQuake();
-  // 쿨타임에 들어갔던 카드 — 끝나면 앞면으로 다시 뒤집는다(2026-11-08 요청). 보는 편이 바뀌면(관전 교대) 새로 센다.
-  // 렌더 중에 고치는 ref지만 같은 입력에는 같은 결과라(멱등) 다시 그려도 어긋나지 않는다.
-  const cooled = useRef<{ team: SideId; set: Set<Animal> }>({ team, set: new Set() });
-  if (cooled.current.team !== team) cooled.current = { team, set: new Set() };
+  // 쿨타임 뒤집기(2026-11-08) — **같은 사람을 보고 있는 동안 쿨타임 상태가 바뀔 때만** 돈다(내가 쓴 카드 · 쿨타임이 끝난 카드).
+  // 보는 사람이 바뀌면(상대 정보 카드 미리보기 · 관전 교대) 바뀐 그 상태로 곧바로 그린다 — 예전에는 바뀔 때마다 쿨타임 카드가 모두
+  // 다시 뒤집혔다(2026-11-29 요청). 렌더 중에 고치는 ref지만 같은 입력에는 같은 결과라(멱등) 다시 그려도 어긋나지 않는다.
+  // 뒤집기 클래스는 FLIP_MS 동안만 단다(뒷면으로: 0.62초 지연 + 0.7초) — 지난 뒤에는 클래스 없이 같은 모양(뒷면은 .skill-cool-back[data-static]).
+  const flips = useRef<{ team: SideId; cooling: Partial<Record<Animal, boolean>>; at: Partial<Record<Animal, { kind: 'back' | 'front'; t: number }>> }>({ team, cooling: {}, at: {} });
+  if (flips.current.team !== team) flips.current = { team, cooling: {}, at: {} };
 
   // 예전엔 이 팀의 첫 행동이 해금된 그 순간에만(평생 1회) 손가락 가이드를 보여줬는데,
   // 그 순간을 놓치면 다시 볼 방법이 없었다. 이제는 행동을 고를 수 있는 턴마다 매번
@@ -565,9 +572,14 @@ export function SkillChoiceBar({
       {ANIMAL_ORDER.map((animal, i) => {
         const preview = previews[i];
         const cooling = cooldownOf(gameState, team, animal);
-        if (cooling > 0) cooled.current.set.add(animal);
+        const f = flips.current;
+        const was = f.cooling[animal];
+        if (was !== undefined && was !== cooling > 0) f.at[animal] = { kind: cooling > 0 ? 'back' : 'front', t: performance.now() };
+        f.cooling[animal] = cooling > 0;
+        const tr = f.at[animal];
+        const flip = tr && performance.now() - tr.t < FLIP_MS ? tr.kind : null;
         // 쿨타임이 끝난 카드 — 앞면으로 되뒤집기(뒷면은 그 절반 동안만 보인다)
-        const uncooled = cooling === 0 && cooled.current.set.has(animal);
+        const uncooled = cooling === 0 && flip === 'front';
         const eligible = preview.level > 0 && cooling === 0;
         const clickable = interactive && eligible && open(animal);
         const desc = enhance ? describeEnhanceSkill(animal, preview.level) : describeSkill(animal, preview.level);
@@ -624,7 +636,7 @@ export function SkillChoiceBar({
             tapFocus={tapFocus}
             focused={focus === animal}
             onHover={tipFor(animal)}
-            className={`relative h-full ${cooling > 0 ? 'holo-flip-back' : uncooled ? 'holo-flip-front' : ''} ${demoAllowed === null && finishingMove(gameState, team, animal).finishes ? 'skill-card-lethal' : ''}`}
+            className={`relative h-full ${flip === 'back' && cooling > 0 ? 'holo-flip-back' : uncooled ? 'holo-flip-front' : ''} ${demoAllowed === null && finishingMove(gameState, team, animal).finishes ? 'skill-card-lethal' : ''}`}
           >
             <button
               onFocus={!tapFocus ? e => { if (e.currentTarget.matches(':focus-visible')) setTip({ animal, el: e.currentTarget.closest('.holo-cell') as HTMLElement }); } : undefined}
@@ -688,7 +700,7 @@ export function SkillChoiceBar({
               {(cooling > 0 || uncooled) && (() => {
                 const shown = cooling > 0 ? cooldownShownOf(gameState, team, animal) : 0;
                 return (
-                  <div className="skill-cool-back" data-leaving={uncooled || undefined} aria-hidden>
+                  <div className="skill-cool-back" data-leaving={uncooled || undefined} data-static={(cooling > 0 && flip !== 'back') || undefined} aria-hidden>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={PLAY_ASSETS.iconHourglass} alt="" className="skill-cool-icon" />
                     <b className="skill-cool-turns tabular-nums">{uncooled ? '준비' : shown > 0 ? `${shown}턴` : '사용'}</b>
@@ -812,14 +824,48 @@ export function SkillChoiceBar({
  * 모바일 카드 상세 창(StatusSheet)과 같은 설명 한 줄(describe…Short) + 지금 고르면 실제로 드는 수치(lib/skillDetail.ts — 괄호 안이 배율 풀이).
  * body로 portal한다 — 카드 띠와 액자는 overflow를 잘라 카드 밖으로 나가는 칸이 보이지 않는다. 클릭은 가로채지 않는다.
  */
-function SkillTooltip({ anchor, gameState, team, animal }: { anchor: HTMLElement; gameState: ClientGameState; team: SideId; animal: Animal }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
+/**
+ * 기술 하나의 자세한 설명 — 이름 · 레벨 · 설명 · 지금 고르면 드는 실제 수치와 산출식(lib/skillDetail.ts — previewSkill 그대로).
+ * 기술 카드 툴팁(SkillTooltip) · 정보 카드 동물 줄의 툴팁(ScorePanel) · 모바일 정보 카드 툴팁(OpponentFan · MyCardSheet)이 함께 쓴다(2026-11-29).
+ */
+export function SkillDetailBody({ gameState, team, animal }: { gameState: ClientGameState; team: SideId; animal: Animal }) {
   const preview = previewSkill(gameState, team, animal);
   const level = preview.level;
   const enhance = !!gameState.enhance;
   const lines = skillDetailLines(gameState, team, animal);
   const desc = level <= 0 ? '아직 레벨이 없어 쓸 수 없어요.' : enhance ? describeEnhanceSkillShort(animal, level) : describeSkillShort(animal, level);
+  return (
+    <>
+      <p className="skill-tooltip-head">
+        <b style={{ color: SKILL_COLOR[animal] }}>{SKILL_TITLE[animal]}</b>
+        {level > 0 && <span className="skill-tooltip-lv">Lv.{enhance ? enhanceLevelLabel(level) : level}</span>}
+        {(preview.over ?? 1) > 1 && <span className="skill-tooltip-lv">Max 배수 ×{preview.over}</span>}
+      </p>
+      <p className="skill-tooltip-desc">{desc}</p>
+      {lines.length > 0 && (
+        <ul className="skill-tooltip-lines">
+          {lines.map((l, i) => (
+            <li key={i}>
+              <span className="skill-tooltip-label">{l.label}</span>
+              <span className="skill-tooltip-value tabular-nums">{l.value}</span>
+              {l.note && <span className="skill-tooltip-note tabular-nums">{/^d/.test(l.note) ? `= ${l.note}` : `(${l.note})`}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** 기술 설명 툴팁 — 설정의 툴팁 '기술카드'를 끄면 그리지 않는다(2026-11-29 요청 — lib/tooltipSettings) */
+export function SkillTooltip(props: { anchor: HTMLElement; gameState: ClientGameState; team: SideId; animal: Animal }) {
+  return useTooltipEnabled('skill') ? <SkillTooltipBox {...props} /> : null;
+}
+
+/** 기술 설명 툴팁 — anchor(카드 · 동물 줄) 위에, 자리가 없으면 아래. ⚠️ body로 portal · z 130(툴팁은 언제나 맨 위 — 14-phone-results-tooltips.css) */
+function SkillTooltipBox({ anchor, gameState, team, animal }: { anchor: HTMLElement; gameState: ClientGameState; team: SideId; animal: Animal }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number } | null>(null);
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -828,7 +874,6 @@ function SkillTooltip({ anchor, gameState, team, animal }: { anchor: HTMLElement
       const a = anchor.getBoundingClientRect();
       const t = el.getBoundingClientRect();
       const margin = 8;
-      // 카드 띠는 화면 아래에 있다 — 위에 띄우고, 자리가 없으면 아래
       let top = a.top - t.height - 10;
       if (top < margin) top = Math.min(window.innerHeight - t.height - margin, a.bottom + 10);
       const left = Math.min(window.innerWidth - t.width - margin, Math.max(margin, a.left + a.width / 2 - t.width / 2));
@@ -847,23 +892,7 @@ function SkillTooltip({ anchor, gameState, team, animal }: { anchor: HTMLElement
       className="skill-tooltip"
       style={pos ? { left: pos.left, top: pos.top } : { left: -9999, top: 0, visibility: 'hidden' }}
     >
-      <p className="skill-tooltip-head">
-        <b style={{ color: SKILL_COLOR[animal] }}>{SKILL_TITLE[animal]}</b>
-        {level > 0 && <span className="skill-tooltip-lv">Lv.{enhance ? enhanceLevelLabel(level) : level}</span>}
-        {(preview.over ?? 1) > 1 && <span className="skill-tooltip-lv">Max 배수 ×{preview.over}</span>}
-      </p>
-      <p className="skill-tooltip-desc">{desc}</p>
-      {lines.length > 0 && (
-        <ul className="skill-tooltip-lines">
-          {lines.map((l, i) => (
-            <li key={i}>
-              <span className="skill-tooltip-label">{l.label}</span>
-              <span className="skill-tooltip-value tabular-nums">{l.value}</span>
-              {l.note && <span className="skill-tooltip-note tabular-nums">{/^\d/.test(l.note) ? `= ${l.note}` : `(${l.note})`}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
+      <SkillDetailBody gameState={gameState} team={team} animal={animal} />
     </div>,
     document.body,
   );

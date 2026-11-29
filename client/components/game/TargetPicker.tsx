@@ -3,7 +3,12 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { ClientGameState, SideId } from 'shared';
 import { targetPreview } from '@/lib/skills';
-import { PlayerCard } from './PlayerCard';
+import type { AnimationState } from '@/hooks/useAnimationQueue';
+import { sideColor } from '@/lib/individual';
+import { PlayerCard, TargetPreviewTag } from './PlayerCard';
+import { SelfPanel } from './SelfPanel';
+import { AcornSummaryTip } from './acorn/AcornSummaryTip';
+import { TipHpLine } from './TipHpLine';
 
 /** 상대를 고르는 기술 — 특허랑이(언제나)와 디자인어(개인전 강화 방 Lv.6+ — shared의 needsTarget) */
 export type TargetSkill = 'tiger' | 'mermaid';
@@ -26,18 +31,31 @@ function useSecondsLeft(deadline: number, paused: boolean): number {
   return left;
 }
 
-/** 고른 기술 카드를 1.3배로 키워 화면 아래 가운데로 옮겨 놓는 배율 · 아래 여백(px) */
+/** 고른 기술 카드 — 1.3배로 키워 화면 아래 가운데에 **위쪽 20%만** 보이게 걸쳐 둔다(2026-11-29 요청) */
 const LIFT_SCALE = 1.3;
-const LIFT_BOTTOM = 18;
+const LIFT_PEEK = 0.2;
+/** 정보 카드 비율(판의 내 정보 카드를 재지 못할 때 — 모바일) — 내 정보 카드와 같은 약 5:7 */
+const CARD_RATIO = 0.698;
 
 /**
- * 고른 기술 카드 들어 올리기(docs/OPPONENT_CARDS_ROADMAP.md R7) — 그 카드(.holo-cell)를 **복제해** 이 막 위에 같은 자리 · 같은 크기로 놓고,
- * 화면 아래 가운데로 1.3배 키우며 옮긴다. 원래 카드는 그동안 숨기고, 막이 닫히면 되살린다(대상을 고르면 원래 카드가 그 자리에서 바닥에 찍힌다 —
- * SkillChoiceBar의 미룬 slam). 카드의 크기 · 글자는 물려받는 CSS 변수(--sv · --card-r …)로 정해지므로 원래 카드의 변수를 복제에 옮겨 적는다.
- * 돌려주는 값 = 들어 올린 카드가 차지하는 아래쪽 높이(그 위로 정보 카드를 놓는다).
+ * 고른 기술 카드 들어 올리기(docs/OPPONENT_CARDS_ROADMAP.md R7) — 그 카드(.holo-cell)를 **복제해** 이 막 위에 같은 자리 · 같은 크기로 놓고
+ * 1.3배로 키워 화면 아래 가운데로 옮긴다 — 위쪽 20%만 보이고 나머지는 화면 아래로 숨는다(정보 카드 목록이 화면에 다 들게, 2026-11-29 요청).
+ * 누르면 화면 가운데로 올라와 전체가 보이고(centered), 배경을 누르면 다시 내려간다(부모가 centered를 정한다).
+ * 원래 카드는 그동안 숨기고 막이 닫히면 되살린다(대상을 고르면 원래 카드가 그 자리에서 바닥에 찍힌다 — SkillChoiceBar의 미룬 slam).
+ * 카드의 크기 · 글자는 물려받는 CSS 변수(--sv · --card-r …)로 정해지므로 원래 카드의 변수를 복제에 옮겨 적는다.
+ * 돌려주는 값 = 화면 아래에서 보이는 높이(그 위로 정보 카드를 놓는다).
  */
-function useSkillLift(layer: React.RefObject<HTMLDivElement | null>, cell: HTMLElement | null | undefined): number {
-  const [liftH, setLiftH] = useState(0);
+function useSkillLift(
+  layer: React.RefObject<HTMLDivElement | null>,
+  cell: HTMLElement | null | undefined,
+  centered: boolean,
+  onPress: () => void,
+): number {
+  const [peekH, setPeekH] = useState(0);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+  const geo = useRef<{ peek: string; center: string } | null>(null);
+  const press = useRef(onPress);
+  press.current = onPress;
   useLayoutEffect(() => {
     const host = layer.current;
     if (!host || !cell || !cell.isConnected) return;
@@ -58,34 +76,57 @@ function useSkillLift(layer: React.RefObject<HTMLDivElement | null>, cell: HTMLE
     clone.setAttribute('aria-hidden', 'true');
     clone.setAttribute('inert', '');
     wrap.appendChild(clone);
+    wrap.setAttribute('role', 'button');
+    wrap.setAttribute('aria-label', '고른 기술 카드 크게 보기');
+    wrap.addEventListener('click', e => {
+      e.stopPropagation();
+      press.current();
+    });
     host.appendChild(wrap);
+    wrapRef.current = wrap;
     cell.style.visibility = 'hidden';
-    // 1.3배 — 다만 화면 높이의 42%를 넘지 않게(가로 폰은 높이가 390px 남짓이라 1.3배면 정보 카드가 들어갈 자리가 없다)
-    const scale = Math.min(LIFT_SCALE, (window.innerHeight * 0.42) / r.height);
-    const dx = window.innerWidth / 2 - (r.left + r.width / 2);
-    const dy = window.innerHeight - LIFT_BOTTOM - (r.height * scale) / 2 - (r.top + r.height / 2);
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const cx = vw / 2 - (r.left + r.width / 2);
+    // 아래에 걸친 자리 — 1.3배 카드의 위쪽 20%만 화면 안
+    const hS = r.height * LIFT_SCALE;
+    const peekCenterY = vh - hS * LIFT_PEEK + hS / 2;
+    // 가운데 — 화면 높이의 86%를 넘지 않게
+    const centerScale = Math.min(LIFT_SCALE, (vh * 0.86) / r.height);
+    geo.current = {
+      peek: `translate(${cx}px, ${peekCenterY - (r.top + r.height / 2)}px) scale(${LIFT_SCALE})`,
+      center: `translate(${cx}px, ${vh / 2 - (r.top + r.height / 2)}px) scale(${centerScale})`,
+    };
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    wrap.animate(
-      [{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${scale})` }],
-      { duration: still ? 0 : 420, easing: 'cubic-bezier(0.2, 0.8, 0.25, 1)', fill: 'forwards' },
-    );
-    setLiftH(r.height * scale + LIFT_BOTTOM * 2);
+    wrap.style.transition = still ? 'none' : 'transform 0.42s cubic-bezier(0.2, 0.8, 0.25, 1)';
+    // 한 프레임 뒤에 옮겨야 제자리에서 미끄러져 간다
+    const raf = requestAnimationFrame(() => { wrap.style.transform = geo.current!.peek; });
+    setPeekH(hS * LIFT_PEEK);
     return () => {
+      cancelAnimationFrame(raf);
       wrap.remove();
+      wrapRef.current = null;
       cell.style.visibility = '';
     };
   }, [layer, cell]);
-  return liftH;
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap || !geo.current) return;
+    wrap.style.transform = centered ? geo.current.center : geo.current.peek;
+    wrap.toggleAttribute('data-centered', centered);
+  }, [centered]);
+  return peekH;
 }
 
 /**
- * 개인전 — 상대를 고르는 기술(특허랑이 · 강화 방 Lv.6+ 디자인어)의 대상 고르기(요구 G2 → 2026-11-28 정보 카드 — docs/OPPONENT_CARDS_ROADMAP.md R6~R10).
+ * 개인전 — 상대를 고르는 기술(특허랑이 · 강화 방 Lv.6+ 디자인어)의 대상 고르기(docs/OPPONENT_CARDS_ROADMAP.md R6~R10 · 2026-11-29 다시 짬).
  *
- * - 화면이 어두워지고(검정 0.6) 고른 기술 카드가 1.3배로 커지며 화면 아래 가운데로 옮겨 가고(useSkillLift), 상대 정보 카드(PlayerCard)가 나열된다.
- * - PC(mode 'hover'): 가리킨 카드가 좌우로 떨고 · 동물 얼굴이 우는 얼굴 · 위에 남은 체력 → 맞은 뒤 체력(증감) · 출혈/지속 회복. 누르면 확정.
- *   숫자 키 1~7로도 고른다. ESC · 바깥 클릭 · [취소]로 닫는다(다른 기술로 바꿀 수 있게).
- * - 모바일(mode 'focus'): 한 번 누르면 focus(떨림 · 우는 얼굴 · 미리보기), focus된 카드를 한 번 더 누르면 확정. focus는 부모가 쥔다
- *   (고른 채 오른쪽 → 왼쪽으로 밀면 그 상대의 카드 상세 — MobileIndividualLayout).
+ * - 화면이 어두워지고(검정 0.6) 상대 정보 카드가 **한 줄로, 도토리 카드 여러 장처럼 반쯤 겹쳐** 놓인다(네 장 폭 안 — 펼치기와 같은 식).
+ *   카드는 판의 정보 카드와 같다(animState를 주면 SelfPanel — PC는 내 정보 카드 크기, 모바일은 화면 높이에 맞춘 같은 비율).
+ * - 고른 기술 카드는 1.3배로 화면 아래 가운데에 위쪽 20%만 보이게 걸린다. 누르면 가운데로 올라와 전체가 보이고, 배경을 누르면 다시 내려간다.
+ *   층 — 내 기술 카드가 정보 카드보다 앞(가려도 된다), 다만 **초점이 간(노리는) 정보 카드가 맨 앞**.
+ * - PC(mode 'hover'): 가리키면 초점(떨림 · 우는 얼굴 · 위에 맞은 뒤 체력 · 곁에 도토리 요약), 누르면 그 상대에게 쓴다. 숫자 키 1~7 · Esc.
+ * - 모바일(mode 'focus'): 한 번 누르면 초점, 초점 간 카드를 한 번 더 누르면 쓴다(focus는 부모가 쥔다 — 고른 채 밀면 카드 상세).
  * - 대상은 **순위가 정해지지 않은 다른 사람**이다(서버도 같은 규칙으로 거른다). 1:1 판에서는 이 화면을 띄우지 않는다.
  * - ⚠️ **턴 타이머는 멈추지 않는다.** 남은 시간을 함께 보인다. 차례가 끝나면 부모가 닫는다.
  * - ⚠️ 일시정지 창이 떠 있으면 키를 받지 않는다 — 멈춤 창은 화면만 덮고 키보드는 덮지 못한다.
@@ -105,6 +146,8 @@ export function TargetPicker({
   onFocus,
   onPick,
   onCancel,
+  animState,
+  mySide = null,
 }: {
   /** 화면상 값(체력 · 지속 효과 — withDisplayedHp) — 카드가 그린다 */
   gameState: ClientGameState;
@@ -126,12 +169,46 @@ export function TargetPicker({
   onFocus?: (side: SideId | null) => void;
   onPick: (target: SideId) => void;
   onCancel: () => void;
+  /** 주면 상대를 판의 정보 카드와 같은 카드(SelfPanel)로 늘어놓는다 */
+  animState?: AnimationState;
+  mySide?: SideId | null;
 }) {
   const secondsLeft = useSecondsLeft(turnDeadline ?? 0, paused || turnDeadline === undefined);
   const layer = useRef<HTMLDivElement>(null);
-  const liftH = useSkillLift(layer, sourceCell);
+  const [centered, setCentered] = useState(false);
+  const peekH = useSkillLift(layer, sourceCell, centered, () => setCentered(true));
   const [hover, setHover] = useState<SideId | null>(null);
   const aimed = mode === 'focus' ? (focusProp ?? null) : hover;
+  // 노리는 카드 곁의 도토리 카드 요약 툴팁(AcornSummaryTip) — 그 카드의 자리
+  const [tipAnchor, setTipAnchor] = useState<HTMLElement | null>(null);
+
+  // 정보 카드 크기 — PC는 판의 내 정보 카드를 재어 같게, 없으면(모바일) 줄 높이에 맞춘 같은 비율
+  const rowRef = useRef<HTMLDivElement>(null);
+  const [dims, setDims] = useState<{ w: number; h: number; ml: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!animState) return;
+    const measure = () => {
+      const row = rowRef.current;
+      if (!row) return;
+      const mine = document.querySelector<HTMLElement>('.enh-frame > .play-cell-exp-a .pcard-frame')?.getBoundingClientRect();
+      const availH = row.clientHeight - 8;
+      let h = mine && mine.width > 0 ? Math.min(mine.height, availH) : availH;
+      let w = mine && mine.width > 0 ? (mine.width * h) / mine.height : h * CARD_RATIO;
+      // 한 줄 — **게임 판의 폭**만큼 펼친다(2026-11-29 요청 — 그 전에는 네 장 폭 안에서 반쯤 겹쳤다). 판 폭에 다 들어가면 그 폭을 고루 나눠
+      // 띄우고(사이는 카드 폭의 60%까지 — 두세 장이 판 양 끝으로 흩어지지 않게), 넘치면 그만큼 겹친다. PC가 아니면(판이 없으면) 화면 폭의 94%
+      const n = targets.length;
+      const maxW = window.innerWidth * 0.94;
+      if (w > maxW) { h = (h * maxW) / w; w = maxW; }
+      const board = document.querySelector<HTMLElement>('.enh-frame')?.getBoundingClientRect().width ?? 0;
+      const avail = Math.min(board > 0 ? board : maxW, maxW);
+      const ml = n > 1 ? Math.min(w * 0.6, (avail - w) / (n - 1) - w) : 0;
+      setDims({ w, h, ml });
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [animState, targets.length, peekH]);
+  const panel = !!animState && !!dims;
 
   useEffect(() => {
     if (mode !== 'hover') return;
@@ -141,7 +218,8 @@ export function TargetPicker({
       if (paused || document.querySelector('.pause-dim')) return;
       if (e.key === 'Escape') {
         e.preventDefault();
-        onCancel();
+        if (centered) setCentered(false);
+        else onCancel();
         return;
       }
       const i = Number(e.key) - 1;
@@ -151,7 +229,13 @@ export function TargetPicker({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [mode, paused, targets, onPick, onCancel]);
+  }, [mode, paused, targets, onPick, onCancel, centered]);
+
+  // 배경 — 기술 카드가 가운데에 올라와 있으면 내려 보내고, 아니면 닫는다
+  const onBackdrop = () => {
+    if (centered) setCentered(false);
+    else onCancel();
+  };
 
   const calc = previewState ?? gameState;
   return (
@@ -159,26 +243,68 @@ export function TargetPicker({
       ref={layer}
       className="tpick"
       data-mode={mode}
+      data-centered={centered || undefined}
       role="dialog"
       aria-label={TEXT[animal].aria}
-      style={{ ['--lift-h' as string]: `${liftH}px`, ['--n' as string]: targets.length }}
+      style={{ ['--peek-h' as string]: `${peekH}px`, ['--n' as string]: targets.length }}
       onClick={e => {
-        if (e.target === e.currentTarget) onCancel();
+        if (e.target === e.currentTarget) onBackdrop();
       }}
     >
-      <div className="tpick-head" onClick={e => { if (e.target === e.currentTarget) onCancel(); }}>
+      <div className="tpick-head" onClick={e => { if (e.target === e.currentTarget) onBackdrop(); }}>
         <p className="tpick-title">{TEXT[animal].title}</p>
         <p className="tpick-sub">
           {TEXT[animal].sub}
           {turnDeadline !== undefined && (
             <> · 남은 시간 <strong className="tabular-nums">{secondsLeft}</strong>초</>
           )}
-          {mode === 'focus' && <> · {aimed ? '한 번 더 누르면 확정' : '상대 카드를 누르세요'}</>}
+          {mode === 'focus' ? <> · {aimed ? '한 번 더 누르면 확정' : '상대 카드를 누르세요'}</> : <> · 가리킨 상대를 누르면 확정</>}
         </p>
       </div>
-      <div className="tpick-row" onClick={e => { if (e.target === e.currentTarget) onCancel(); }}>
+      <div
+        ref={rowRef}
+        className="tpick-row"
+        data-variant={animState ? 'panel' : 'card'}
+        style={panel && dims ? { ['--w' as string]: `${dims.w}px`, ['--ch' as string]: `${dims.h}px`, ['--ml' as string]: `${dims.ml}px` } : undefined}
+        onClick={e => { if (e.target === e.currentTarget) onBackdrop(); }}
+      >
         {targets.map((side, i) => {
           const on = aimed === side;
+          if (animState) {
+            if (!dims) return null;
+            const pick = (e: React.SyntheticEvent<HTMLElement>) => {
+              if (mode === 'focus' && focusProp !== side) {
+                onFocus?.(side);
+                setTipAnchor(e.currentTarget);
+                return;
+              }
+              onPick(side);
+            };
+            return (
+              <div key={side} className="tpick-slot" data-aimed={on || undefined}>
+                {on && team && <TargetPreviewTag gameState={gameState} side={side} preview={targetPreview(calc, team, animal, side)} />}
+                <div
+                  className="pcard-frame tpick-cell"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={`${i + 1}번 상대`}
+                  aria-keyshortcuts={mode === 'hover' ? String(i + 1) : undefined}
+                  data-crying={on || undefined}
+                  data-lethal={lethalTargets.includes(side) || undefined}
+                  style={{ ['--pc' as string]: sideColor(gameState, side) }}
+                  onPointerEnter={mode === 'hover' ? e => { if (e.pointerType !== 'touch') { setHover(side); setTipAnchor(e.currentTarget); } } : undefined}
+                  onPointerLeave={mode === 'hover' ? () => setHover(h => (h === side ? null : h)) : undefined}
+                  onFocus={mode === 'hover' ? e => { setHover(side); setTipAnchor(e.currentTarget); } : undefined}
+                  onClick={pick}
+                  onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPick(side); } }}
+                >
+                  {mode === 'hover' && <span className="tpick-index tabular-nums">{i + 1}</span>}
+                  {lethalTargets.includes(side) && <span className="tpick-lethal">마무리</span>}
+                  <SelfPanel side={side} mySide={mySide} gameState={gameState} animState={animState} opponent card hpBar anchors={false} cry={on} />
+                </div>
+              </div>
+            );
+          }
           return (
             <div key={side} className="tpick-slot" data-aimed={on || undefined}>
               <PlayerCard
@@ -190,12 +316,13 @@ export function TargetPicker({
                 lethal={lethalTargets.includes(side)}
                 preview={on && team ? targetPreview(calc, team, animal, side) : null}
                 aria-keyshortcuts={mode === 'hover' ? String(i + 1) : undefined}
-                onPointerEnter={mode === 'hover' ? e => { if (e.pointerType !== 'touch') setHover(side); } : undefined}
+                onPointerEnter={mode === 'hover' ? e => { if (e.pointerType !== 'touch') { setHover(side); setTipAnchor(e.currentTarget); } } : undefined}
                 onPointerLeave={mode === 'hover' ? () => setHover(h => (h === side ? null : h)) : undefined}
-                onFocus={mode === 'hover' ? () => setHover(side) : undefined}
-                onClick={() => {
+                onFocus={mode === 'hover' ? e => { setHover(side); setTipAnchor(e.currentTarget); } : undefined}
+                onClick={e => {
                   if (mode === 'focus' && focusProp !== side) {
                     onFocus?.(side);
+                    setTipAnchor(e.currentTarget);
                     return;
                   }
                   onPick(side);
@@ -205,6 +332,17 @@ export function TargetPicker({
           );
         })}
       </div>
+      {/* 카드 위는 맞은 뒤 체력 줄 자리라 도토리 요약은 옆에. 모바일(focus)은 띄우지 않는다 — 정보 카드만(2026-11-29 요청).
+          PC는 설정의 툴팁 '도토리'를 끄면 띄우지 않는다 */}
+      {aimed && mode === 'hover' && (
+        <AcornSummaryTip
+          gameState={gameState}
+          side={aimed}
+          anchor={tipAnchor}
+          placement="side"
+          hpLine={team ? <TipHpLine gameState={gameState} side={aimed} preview={targetPreview(calc, team, animal, aimed)} /> : undefined}
+        />
+      )}
       <button type="button" className="tpick-cancel" onClick={onCancel}>
         취소{mode === 'hover' ? ' (Esc)' : '(다른 기술 고르기)'}
       </button>

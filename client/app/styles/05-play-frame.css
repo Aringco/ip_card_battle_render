@@ -1167,8 +1167,23 @@
      9%였지만 폰 가로에서는 줄이 33px로 줄어 위아래 20px이 **줄 안쪽의 60%를 먹었다** —
      남은 13px에 카드가 들어가려니 10px짜리 얼룩이 됐다(실제로 그렇게 나왔다).
      슬라이스(28)는 그대로다 — 늘어나는 양만 바뀔 뿐 조각이 눌리지는 않는다. */
-  border-width: min(10px, calc(10 * var(--sp)));
-  border-image: url('/play/pg_bar_md.webp') 28 fill stretch;
+  --row-bw: min(10px, calc(10 * var(--sp)));
+  border-width: var(--row-bw);
   border-radius: 0;
   background: none;
 }
+/* ⚠️ 줄의 양피지 · 테두리선은 줄 자신이 아니라 **뒤 층**(::before, z-index −1)에 그린다(2026-11-29 요청 — 장소 판 안의 순서:
+   양피지 배경 맨 아래 › 테두리선 › 캐릭터 카드 맨 위). 줄 자신에 border-image를 걸었더니 위아래로 넘친 카드가 **다음 줄**의
+   양피지 · 테두리선 밑에 깔려 잘려 보였다(뒤의 줄이 나중에 그려진다). 뒤 층은 .stack-area(isolation)를 넘어가지 않는다 —
+   이 판 밖의 순서는 그대로다. 카드 상자(.stack-cards-wrap)는 z 1로 다른 줄의 워터마크 · 합계보다 위. */
+.parchment-row::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--row-bw) * -1);
+  z-index: -1;
+  border: var(--row-bw) solid transparent;
+  border-image: url('/play/pg_bar_md.webp') 28 fill stretch;
+  pointer-events: none;
+}
+.stack-area { position: relative; isolation: isolate; }
+.stack-cards-wrap { z-index: 1; }

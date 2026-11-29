@@ -17,8 +17,20 @@
   font-size: var(--pcard-fs, 14px);
   line-height: 1.25;
   color: #3a1f0c;
-  background: linear-gradient(180deg, #fbf1dc 0%, #ecd3ad 100%);
-  border: 3px solid var(--pc, #a8692f);
+  /* 도토리 카드와 같은 틀 — 금속 그라데이션 테(그 사람 색) 안에 크림 몸통(2026-11-29 요청) */
+  border: 0.42em solid transparent;
+  border-radius: 9% / 6.4%;
+  background:
+    linear-gradient(180deg, #fbf1dc 0%, #ecd3ad 100%) padding-box,
+    linear-gradient(
+      158deg,
+      color-mix(in srgb, var(--pc, #a8692f) 35%, white) 0%,
+      var(--pc, #a8692f) 18%,
+      color-mix(in srgb, var(--pc, #a8692f) 55%, black) 38%,
+      color-mix(in srgb, var(--pc, #a8692f) 45%, white) 54%,
+      var(--pc, #a8692f) 74%,
+      color-mix(in srgb, var(--pc, #a8692f) 45%, black) 100%
+    ) border-box;
   box-shadow: inset 0 0 0 2px rgba(255, 248, 232, 0.85), 0 8px 18px rgba(0, 0, 0, 0.45);
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
@@ -53,8 +65,8 @@
   font-weight: 900;
 }
 /* R5 — 고정 핀: 빈 핀 = 해제 · 채운 핀 = 고정 */
-.pin-icon { flex: none; width: 1.2em; height: 1.2em; color: #7a4a1c; }
-.pin-icon[data-filled] { color: #c0392b; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, 0.3)); }
+.pin-icon { flex: none; width: 1.25em; height: 1.25em; object-fit: contain; opacity: 0.75; }
+.pin-icon[data-filled] { opacity: 1; }
 .pcard-pin { margin-left: auto; }
 .pcard-hp { display: flex; align-items: center; gap: 0.45em; font-weight: 800; }
 .pcard-hpbar { flex: 1; height: 0.5em; border-radius: 999px; background: rgba(90, 58, 26, 0.2); overflow: hidden; }
@@ -111,7 +123,9 @@
 /* ── R2 — 상대 카드 펼치기 ── */
 .ofan { pointer-events: none; }
 /* PC — 판 grid의 board ~ opp 칸(첫 줄)을 덮고, 오른쪽 상대 칸에서 왼쪽으로 열린다 */
-.ofan-pc { grid-column: board-start / opp-end; grid-row: opp-start / opp-end; position: relative; z-index: 40; min-width: 0; min-height: 0; }
+.ofan-pc { grid-column: board-start / opp-end; grid-row: opp-start / opp-end; position: relative; z-index: 90; min-width: 0; min-height: 0; }
+/* 펼친 동안은 판(.enh-frame) 자체를 판 밖의 것(위 띠 · 감정표현 · 연출 글자)보다 위로 — 펼친 카드 목록이 언제나 맨 위(2026-11-29 요청) */
+.enh-frame:has(> .ofan[data-open]) { z-index: 100; } /* 감정표현 풍선(EMOTE_Z 99)보다도 위 */
 /* 모바일 — 위 띠 아래 판 위 */
 .ofan-m { position: absolute; inset: calc(var(--m-top-h, 52px) + 4px) 6px 40px 6px; z-index: 60; }
 .ofan-scrim { position: fixed; inset: 0; pointer-events: auto; background: rgba(0, 0, 0, 0.25); }
@@ -165,7 +179,8 @@ html:has(.ofan[data-open]) .place-guide-hand { visibility: hidden; }
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 2.5vh 16px var(--lift-h, 0px);
+  /* 아래는 기술 카드가 위쪽 20%만 걸치는 자리(--peek-h) — 그 위로 정보 카드 줄 */
+  padding: 2.5vh 16px calc(var(--peek-h, 0px) + 10px);
   background: rgba(0, 0, 0, 0.6);
   animation: acornFadeIn 0.2s ease-out both;
 }
@@ -201,8 +216,10 @@ html:has(.ofan[data-open]) .place-guide-hand { visibility: hidden; }
   background: rgba(255, 255, 255, 0.12);
   border: 2px solid rgba(255, 255, 255, 0.3);
 }
-/* 들어 올린 기술 카드(복제) — 막 위, 누르지 못한다 */
-.tpick-lift { position: fixed; z-index: 1; pointer-events: none; transform-origin: center; }
+/* 들어 올린 기술 카드(복제) — 아래에 위쪽 20%만 걸쳐 있고, 누르면 가운데로 올라와 전체가 보인다(TargetPicker useSkillLift).
+   층: 정보 카드(z 1)보다 앞(z 3), 다만 초점이 간 정보 카드(z 6)는 그보다 앞 — 정보 카드 줄(.tpick-row)은 쌓임 맥락을 만들지 않는다 */
+.tpick-lift { position: fixed; z-index: 3; cursor: pointer; transform-origin: center; filter: drop-shadow(0 -6px 18px rgba(0, 0, 0, 0.55)); }
+.tpick-lift[data-centered] { z-index: 7; }
 .tpick-lift > * { width: 100%; height: 100%; }
 /* 모바일(focus) — 화면이 낮아 카드를 좁게 · 글자를 작게 */
 .tpick[data-mode='focus'] { padding-top: 1vh; }
@@ -211,3 +228,338 @@ html:has(.ofan[data-open]) .place-guide-hand { visibility: hidden; }
 .tpick[data-mode='focus'] .tpick-row { --w: min(220px, calc((94vw - (var(--n, 3) - 1) * 10px) / var(--n, 3))); gap: 10px; padding-top: 2.4em; }
 .tpick[data-mode='focus'] .tpick-slot > .pcard { --pcard-fs: calc(var(--w) * 0.056); }
 .tpick[data-mode='focus'] .tpick-cancel { top: 6px; right: 8px; font-size: 12px; padding: 0.35em 0.9em; }
+
+/* ── PC 펼치기의 카드 = 오른쪽 상대 칸과 같은 모양 · 크기(2026-11-29 요청 — SelfPanel, 이름 줄과 동물 표 사이에 체력 막대) ── */
+/* 상하좌우 여백 2%(2026-11-29 요청 — 최대 인원이면 카드가 판 테두리에 붙었다) */
+.ofan-panel:has(> .ofan-row[data-variant='panel'], > .ofan-detail[data-variant='panel']) { padding: 2%; }
+/* 안내 문구는 칸 높이를 깎으므로 감추고 카드의 title로 대신한다 */
+.ofan-panel:has(> .ofan-row[data-variant='panel'], > .ofan-detail[data-variant='panel']) .ofan-tip { display: none; }
+.ofan-row[data-variant='panel'] { --w: calc(var(--pf-w, 1600px) * 0.15); align-items: center; }
+.ofan-row[data-variant='panel'] .ofan-slot { flex: 0 0 auto; }
+.ofan-row[data-variant='panel'] .ofan-slot[data-front] { transform: none; }
+/* 정보 카드 = 도토리 카드(.acorn-card)와 같은 틀(2026-11-29 요청 — "도토리 카드의 형태 안에 상대 정보"): 5:7 · 모서리 9%/6.4% ·
+   금속 그라데이션 테(그 사람 색) · 안여백 3.4% 안에 정보창(SelfPanel)이 카드 몸통으로 들어간다. 정보창의 치수(--exp-w)는 몸통 폭(100cqw)을 따른다. */
+.ofan-cell,
+.pcard-frame {
+  --exp-w: 100cqw;
+  container-type: inline-size;
+  position: relative;
+  box-sizing: border-box;
+  padding: 3.4%;
+  border-radius: 9% / 6.4%;
+  isolation: isolate;
+  /* 자르지 않는다 — 잎(.pcard-leaf)이 테 위로 걸쳐 맨 앞에 보이게(정보창은 제 모서리를 스스로 둥글린다) */
+  overflow: visible;
+  cursor: pointer;
+  background-image: linear-gradient(
+    158deg,
+    color-mix(in srgb, var(--pc, #c79a5e) 35%, white) 0%,
+    var(--pc, #c79a5e) 18%,
+    color-mix(in srgb, var(--pc, #c79a5e) 55%, black) 38%,
+    color-mix(in srgb, var(--pc, #c79a5e) 45%, white) 54%,
+    var(--pc, #c79a5e) 74%,
+    color-mix(in srgb, var(--pc, #c79a5e) 45%, black) 100%
+  );
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+  transition: box-shadow 0.15s ease, filter 0.15s ease, translate 0.18s ease;
+}
+/* 펼친 카드 = 판의 내 정보 카드와 같은 크기 · 비율(OpponentFan이 재어 --w · --ch로 준다) */
+.ofan-cell { width: var(--w); height: var(--ch, 100%); }
+.ofan-cell > .play-panel-body,
+.pcard-frame > .play-panel-body { border-radius: 6.5cqw; outline: none; }
+/* 판의 내 칸 · 상대 칸 — 칸을 꽉 채운다(칸 크기 · 배치는 그대로) */
+.pcard-frame-board { width: 100%; height: 100%; cursor: default; }
+
+/* ── 상대 칸의 정보 카드 더미(OpponentStack) — 상대가 셋 이상이면 나머지 상대의 카드 가장자리가 맨 위 카드 아래로 층층이 보인다
+   (도토리 카드 더미 .acorn-deck-sheet와 같은 그림 — 층마다 --step만큼, 그 사람 색) ── */
+/* 더미는 맨 위 카드의 **오른쪽**으로 층층이(2026-11-29 요청 — 아래쪽이던 것을 옮겼다) */
+/* 맨 위 카드는 **내 정보 카드와 같은 폭**(칸 폭 그대로 — 2026-11-29 요청), 층은 그 오른쪽 바깥(칸 안여백)으로 얇게 비친다 */
+.pstack { --step: 1.8px; position: relative; width: 100%; height: 100%; }
+.pstack-card { position: absolute; inset: 0; cursor: pointer; }
+.pstack-top { z-index: 2; }
+.pstack-sheet {
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--i) * var(--step));
+  right: calc(var(--i) * var(--step) * -1);
+  border-radius: 9% / 6.4%;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--pc) 70%, black), color-mix(in srgb, var(--pc) 45%, black));
+  /* 층의 오른변이 가장자리 — 짙은 선 + 밝은 선으로 카드 한 장의 두께 */
+  box-shadow: inset -1.5px 0 0 rgba(0, 0, 0, 0.55), inset -2.5px 0 0 rgba(255, 255, 255, 0.22), 1px 0 2px rgba(0, 0, 0, 0.4);
+}
+/* 상대 차례 — 옛 맨 위 카드는 아래로 내려가 더미 밑으로 들어가고(중간에 층들보다 뒤로), 새 카드는 바로 아래 층에서 올라온다 */
+.pstack-leaving { z-index: 3; pointer-events: none; animation: pstackSink 0.8s ease-in both; }
+@keyframes pstackSink {
+  0% { transform: none; z-index: 3; }
+  40% { transform: translateX(14%) scale(0.96) rotate(1.5deg); z-index: 3; }
+  42% { z-index: 0; }
+  100% { transform: translateX(calc(var(--layers, 0) * var(--step) + 3%)) scale(0.92); opacity: 0; z-index: 0; }
+}
+.pstack-top[data-rise] { animation: pstackRise 0.5s cubic-bezier(0.2, 0.8, 0.3, 1.1) 0.25s both; }
+@keyframes pstackRise {
+  from { transform: translateX(calc(var(--step) * 1.5)) scale(0.97); filter: brightness(0.75); }
+  to { transform: none; filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pstack-leaving { display: none; }
+  .pstack-top[data-rise] { animation: none; }
+}
+/* 겹친 카드는 도토리 카드 보기 창처럼 뒤 카드가 앞 카드를 덮고, 왼쪽 가장자리에 그림자로 경계를 세운다 */
+.ofan-slot + .ofan-slot > .ofan-cell { box-shadow: -6px 0 10px rgba(0, 0, 0, 0.65), 0 6px 18px rgba(0, 0, 0, 0.45); }
+.ofan-slot[data-front] > .ofan-cell { translate: 0 -3%; box-shadow: 0 0 0 3px #fde68a, 0 0 24px rgba(253, 230, 138, 0.5); filter: brightness(1.05); }
+.ofan-cell[aria-selected='true'] { box-shadow: 0 0 0 3px #f59e0b, 0 6px 18px rgba(0, 0, 0, 0.45); }
+.ofan-cell:focus-visible { outline: 3px solid #fde68a; outline-offset: -3px; }
+/* 체력 막대 — 이름 줄 아래(SelfPanel hpBar) */
+.self-hp { font-size: calc(var(--exp-w, 240px) * 0.062); padding: 0 2px; color: #3a1f0c; } /* 글자색은 직접 — 대상 고르기 막(.tpick)의 크림색을 물려받아 안 보였다 */
+
+/* ── 모바일 위 띠의 상대 이름 = 펼치기 단추(핀 — 흰 그림) ── */
+.m-name-btn { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.m-name-btn .m-name-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.m-name-btn .m-name-pin { width: 1.15em; height: 1.15em; }
+
+/* ── 도토리 카드 요약 툴팁(AcornSummaryTip — 기술 카드 설명 툴팁과 같은 어두운 상자, body로 portal) ── */
+.acorn-sum-tip {
+  position: fixed;
+  /* ⚠️ 툴팁은 언제나 맨 위(2026-11-29 요청 — 판 · 펼치기 · 대상 고르기 · 설정 창보다 위). 레이아웃을 바꿔도 이 층은 낮추지 말 것 */
+  z-index: 130;
+  width: min(22em, calc(100vw - 16px));
+  max-height: min(60vh, 26em);
+  overflow: hidden;
+  padding: 0.7em 0.85em;
+  border-radius: 0.7em;
+  background: rgba(26, 14, 5, 0.96);
+  border: 1px solid rgba(255, 214, 150, 0.35);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55);
+  color: #fdf4e3;
+  font-size: calc(var(--ui-fs, 16px) * 0.82);
+  pointer-events: none;
+}
+.acorn-sum-tip-head { margin: 0 0 0.45em; font-weight: 900; }
+.acorn-sum-tip-head b { color: #fde68a; }
+.acorn-sum-tip-none { margin: 0; opacity: 0.7; }
+.acorn-sum-tip .acorn-summary { width: auto; max-height: none; overflow: hidden; gap: 0.5em; }
+
+/* 체력 줄의 출혈 · 지속 회복 — 왼쪽 고정 칸(걸려 있지 않아도 자리를 비워 둔다 — 막대 길이가 바뀌지 않게, 2026-11-29 요청) */
+.pcard-dotslot { flex: none; display: inline-flex; align-items: center; width: 3.6em; overflow: hidden; }
+/* 둘 다 걸려도 잘리지 않게 줄인다(2.2em 둘 → 0.72배 — 칸 3.6em 안) */
+.pcard-dotslot .pcard-dots { gap: 0.1em; font-size: 0.72em; }
+/* 도토리 카드 더미 — 빈 더미도 눌러 보기 창을 연다 */
+button.acorn-deck-empty { background: none; cursor: pointer; font: inherit; color: inherit; }
+
+/* 판의 내 정보 카드 · 상대 정보 카드 칸 — 안여백 5%(2026-11-29 요청 — 2%에서 늘렸다). 개인전 강화 판만(1:1 판의 같은 칸은 그대로) */
+.ind-enh > .play-cell-exp-a,
+.ind-enh > .play-cell-exp-b { padding: 5%; }
+
+/* ── 대상 고르기(PC 강화 판) — 판의 정보 카드와 같은 카드(SelfPanel, 내 정보 카드와 같은 크기 --w · --ch). 많으면 펼치기처럼 겹친다 ── */
+/* 한 줄 — 겹치는 폭(--ml)은 TargetPicker가 정한다(네 장 폭 안 — 여러 장이면 반쯤 가린다) */
+.tpick-row[data-variant='panel'] { width: 100%; align-items: center; gap: 0; padding-top: 2.6em; }
+.tpick-row[data-variant='panel'] .tpick-slot { position: relative; z-index: 1; flex: 0 0 var(--w); height: var(--ch); }
+.tpick-row[data-variant='panel'] .tpick-slot + .tpick-slot { margin-left: var(--ml, 16px); }
+.tpick-row[data-variant='panel'] .tpick-slot[data-aimed] { z-index: 6; }
+.tpick-cell { width: 100%; height: 100%; box-shadow: -6px 0 10px rgba(0, 0, 0, 0.55), 0 8px 18px rgba(0, 0, 0, 0.45); }
+.tpick-cell:focus-visible { outline: 3px solid #fde68a; outline-offset: 3px; }
+.tpick-cell[data-crying] { animation: pcardWiggle 0.32s ease-in-out infinite; box-shadow: 0 0 0 3px #fde68a, 0 0 26px rgba(253, 230, 138, 0.55); }
+.tpick-cell[data-lethal] { box-shadow: 0 0 0 3px #ef4444, 0 0 22px rgba(239, 68, 68, 0.6); }
+.tpick-index {
+  position: absolute;
+  z-index: 5;
+  top: -0.6em;
+  left: -0.6em;
+  display: grid;
+  place-items: center;
+  width: 1.9em;
+  height: 1.9em;
+  border-radius: 50%;
+  background: #3a1f0c;
+  color: #fde68a;
+  font-weight: 900;
+  box-shadow: 0 0 0 2px #fde68a;
+}
+.tpick-lethal { position: absolute; z-index: 5; top: -0.7em; right: 0.4em; font-size: 0.85em; font-weight: 900; color: #fff; background: #dc2626; padding: 0.1em 0.6em; border-radius: 999px; }
+@media (prefers-reduced-motion: reduce) { .tpick-cell[data-crying] { animation: none; } }
+
+/* 정보 카드의 몸통은 어디서나 판의 정보창과 같은 고동색(2026-11-29 요청 — 대상 고르기는 판(.enh-frame) 밖이라 기본 밝은 양피지로 그려졌다).
+   17-enhance-pc.css의 .enh-frame .play-panel-body · .exp-row 규칙과 같은 값 — 한쪽을 고치면 함께 고칠 것 */
+.pcard-frame .play-panel-body,
+.ofan-cell .play-panel-body {
+  background-image:
+    linear-gradient(var(--panel-tint, transparent), var(--panel-tint, transparent)),
+    radial-gradient(130% 55% at 50% 0%, rgba(255, 214, 150, 0.2), transparent 70%),
+    linear-gradient(180deg, #5a3518 0%, #40250f 58%, #2c180a 100%);
+  background-size: 100% 100%;
+}
+.pcard-frame .play-panel-body hr,
+.ofan-cell .play-panel-body hr { border-color: rgba(253, 230, 138, 0.25); }
+.pcard-frame .exp-row,
+.ofan-cell .exp-row { background: rgba(246, 232, 210, 0.94); border-color: #a8692f; box-shadow: inset 0 -2px 0 rgba(90, 56, 22, 0.18); }
+.pcard-frame .exp-row-lv,
+.ofan-cell .exp-row-lv { background: #ecd3ad; }
+.pcard-frame .exp-row .text-jungle-900, .ofan-cell .exp-row .text-jungle-900 { color: #3a1f0c; }
+.pcard-frame .exp-row .text-jungle-700, .ofan-cell .exp-row .text-jungle-700 { color: #6b3f18; }
+.pcard-frame .exp-row .text-jungle-500, .ofan-cell .exp-row .text-jungle-500 { color: #a26a38; }
+.pcard-frame .exp-row .text-jungle-400, .ofan-cell .exp-row .text-jungle-400 { color: #b9875a; }
+/* 체력 줄 글자 — 고동색 몸통 위의 크림색 */
+.pcard-frame .self-hp, .ofan-cell .self-hp { color: #fdf4e3; }
+
+/* ── 툴팁의 체력 증감 줄(TipHpLine — 2026-11-29: PC hover · 모바일 focus 모두) ── */
+.acorn-sum-tip-hp { margin-bottom: 0.5em; padding-bottom: 0.45em; border-bottom: 1px solid rgba(255, 214, 150, 0.25); font-weight: 800; }
+.acorn-sum-tip-hp b, .m-mine-hp b { color: #fde68a; font-weight: 900; }
+.acorn-sum-tip-hp em, .m-mine-hp em { font-style: normal; color: #86efac; }
+.acorn-sum-tip-hp em[data-down], .m-mine-hp em[data-down] { color: #f87171; }
+.acorn-sum-tip-sub { opacity: 0.8; font-weight: 600; }
+/* 체력 증감은 언제나 두 줄 — 윗줄 증감량까지 · 아랫줄 출혈 · 회복(2026-11-29 요청, TipHpLine) */
+.tip-hp { display: flex; flex-direction: column; gap: 0.15em; }
+.tip-hp-top, .tip-hp-dots { display: block; }
+.tip-hp-dots { opacity: 0.85; font-weight: 600; font-size: 0.92em; }
+
+/* ── 모바일 내 정보(MyCardSheet — 왼쪽 → 오른쪽으로 밀면): 왼쪽 내 플레이어 카드 · 오른쪽 도토리 카드 요약. 판 위를 왼쪽에서 펼친다 ── */
+.m-mine { position: absolute; inset: 0; pointer-events: none; }
+.m-mine-panel {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px 10px;
+  border-radius: 14px;
+  background: linear-gradient(180deg, #2a1708, #1a0e05);
+  box-shadow: 0 0 0 2px #c79a5e, 0 14px 32px rgba(0, 0, 0, 0.55);
+  clip-path: inset(0 100% 0 0 round 14px);
+  transition: clip-path 0.4s cubic-bezier(0.2, 0.8, 0.25, 1);
+}
+.m-mine[data-open] .m-mine-panel { clip-path: inset(0 0 0 0 round 14px); }
+.m-mine-hint { flex: none; color: #fde68a; font-size: 11px; opacity: 0.8; }
+.m-mine-body { flex: 1; min-height: 0; display: flex; gap: 12px; align-items: stretch; }
+.m-mine-card { flex: none; height: 100%; aspect-ratio: 0.698; }
+.m-mine-acorn {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 214, 150, 0.3);
+  background: rgba(26, 14, 5, 0.6);
+  color: #fdf4e3;
+  font-size: 12px;
+}
+.m-mine-acorn::-webkit-scrollbar { display: none; }
+.m-mine-acorn-head { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-weight: 900; }
+.m-mine-acorn-head b { color: #fde68a; }
+.m-mine-acorn-open { margin-left: auto; padding: 3px 10px; border-radius: 999px; border: 1px solid #5c3313; background: #8a4f1c; color: #fdf4e3; font-size: 11px; font-weight: 800; }
+.m-mine-hp { margin-bottom: 8px; font-weight: 800; }
+.m-mine-acorn .acorn-summary { width: auto; max-height: none; overflow: visible; }
+.m-mine-none { margin: 0; opacity: 0.7; }
+@media (prefers-reduced-motion: reduce) { .m-mine-panel { transition: none; } }
+
+/* 도토리 카드 얻기 연출의 빛이 날아 들어가는 자리 — 왼쪽(내) 동물 열 가운데의 보이지 않는 점. 빛이 닿으면 열이 한 번 빛난다 */
+.m-acorn-dock { position: absolute; left: 50%; top: 50%; width: 1px; height: 1px; pointer-events: none; }
+.m-acorn-dock .m-acorn-target { position: absolute; inset: 0; }
+.m-rail-left:has(.m-acorn-dock [data-equip]) { animation: mRailEquip 0.7s ease-out; }
+@keyframes mRailEquip {
+  0% { filter: brightness(1.9) drop-shadow(0 0 10px #fde68a); }
+  100% { filter: none; }
+}
+
+/* ── 감정표현 단추 — 도토리 색 바탕, 오른쪽 위에서 빛이 비치는 음영 · 입체(2026-11-29 요청). 크기는 설정 톱니와 같다
+   (PC .emote-fab 44px = 톱니 44px, 모바일 31.68px = 톱니 44px × zoom 0.72) ── */
+.emote-button {
+  border-color: #4a2a10;
+  background: radial-gradient(circle at 72% 24%, #ffe3b0 0%, #e0a25a 22%, #a8642a 55%, #6e3d16 100%);
+  box-shadow:
+    inset -2px 2px 3px rgba(255, 240, 210, 0.55),
+    inset 2px -3px 5px rgba(40, 20, 5, 0.55),
+    0 3px 6px rgba(40, 20, 5, 0.45);
+}
+.m-corner .emote-button { width: 31.68px; height: 31.68px; }
+
+/* 모바일 정보 카드 툴팁 · 내 정보의 기술 설명(동물 줄을 누르면 — SkillDetailBody, 기술 카드 툴팁과 같은 글자 꾸밈 .skill-tooltip-*) */
+.acorn-sum-tip-skill { margin-bottom: 0.6em; padding-bottom: 0.5em; border-bottom: 1px solid rgba(255, 214, 150, 0.25); }
+.acorn-sum-tip-skill .skill-tooltip-lines { margin-top: 0.3em; }
+/* 모바일에서 툴팁이 길어지면(기술 설명 + 요약) 안에서 넘긴다 — 막대는 감춘다 */
+.acorn-sum-tip { overflow-y: auto; scrollbar-width: none; }
+body:has(.m-layout) .acorn-sum-tip { pointer-events: auto; } /* 손가락으로 넘길 수 있게 — PC는 그대로 지나간다(가리키던 카드가 풀리지 않게) */
+.acorn-sum-tip::-webkit-scrollbar { display: none; }
+/* 내 정보 카드 — 카드 크기의 상자 안에 틀(안여백 %가 상자 폭을 따른다) */
+.m-mine-frame { width: 100%; height: 100%; }
+
+/* 정보 카드가 맞아 흔들릴 때(특허랑이 발톱 · 되튐) — **틀과 몸통이 한 덩어리로** 흔들린다(2026-11-29 요청). 흔들림 클래스는
+   SelfPanel이 몸통(.play-panel-body)에 다는데, 틀(.pcard-frame · .ofan-cell) 안에서는 같은 움직임을 틀로 옮기고 몸통은 가만히 둔다 —
+   몸통만 흔들면 테두리는 서 있고 안쪽만 움직였다. 상표토끼의 압박(빛 맥동)은 움직임이 아니라 그대로 몸통에 둔다. */
+.pcard-frame:has(> .play-panel-body.panel-hit-shake),
+.ofan-cell:has(> .play-panel-body.panel-hit-shake) { animation: panelHitShake 0.6s ease-in-out; }
+.pcard-frame:has(> .play-panel-body.panel-recoil-a),
+.ofan-cell:has(> .play-panel-body.panel-recoil-a) { animation: panelRecoilA 0.5s ease-in-out; }
+.pcard-frame > .play-panel-body.panel-hit-shake,
+.ofan-cell > .play-panel-body.panel-hit-shake,
+.pcard-frame > .play-panel-body.panel-recoil-a,
+.ofan-cell > .play-panel-body.panel-recoil-a { animation: none; }
+@media (prefers-reduced-motion: reduce) {
+  .pcard-frame:has(> .play-panel-body.panel-hit-shake),
+  .ofan-cell:has(> .play-panel-body.panel-hit-shake),
+  .pcard-frame:has(> .play-panel-body.panel-recoil-a),
+  .ofan-cell:has(> .play-panel-body.panel-recoil-a) { animation: none; }
+}
+
+/* ── 상대 정보 카드의 초점 창(2026-11-29 요청 — OpponentFan): 펼친 판 안에서 카드가 왼쪽, 자세한 정보가 오른쪽(모바일 내 정보 창 .m-mine과 같은 배치).
+   오른쪽 상자는 넘치면 스스로 스크롤한다(툴팁이었을 때 길면 아래가 잘렸다). 좁으면(모바일) 기술 · 도토리가 위아래로 ── */
+.ofan-detail { flex: 1; min-height: 0; display: flex; gap: 2%; align-items: center; }
+.ofan-detail > .ofan-detail-card { flex: 0 0 var(--w); }
+.ofan-detail[data-variant='panel'] > .ofan-detail-card { flex: 0 0 auto; }
+.ofan-detail .ofan-slot[data-front] { transform: none; }
+.ofan-detail .ofan-slot[data-front] > .ofan-cell { translate: none; }
+.ofan-info {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(253, 230, 138, 0.4) transparent;
+  padding: 0.8em 1em;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 214, 150, 0.3);
+  background: rgba(26, 14, 5, 0.6);
+  color: #fdf4e3;
+  font-size: calc(var(--ui-fs, 16px) * 0.82);
+  line-height: 1.45;
+  cursor: default;
+  animation: ofanInfoIn 0.28s ease-out both;
+}
+@keyframes ofanInfoIn { from { opacity: 0; translate: -12px 0; } to { opacity: 1; translate: 0 0; } }
+.ofan-info-name { display: flex; align-items: center; gap: 0.45em; margin: 0 0 0.35em; font-weight: 900; font-size: 1.15em; }
+.ofan-info-dot { width: 0.8em; height: 0.8em; border-radius: 999px; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7); }
+.ofan-info-pinned { margin-left: 0.3em; padding: 0.05em 0.6em; border-radius: 999px; background: #f59e0b; color: #2a1708; font-size: 0.75em; font-weight: 900; }
+.ofan-info-hp { margin-bottom: 0.3em; font-weight: 800; }
+.ofan-info-hp b { color: #fde68a; font-weight: 900; }
+.ofan-info-hp em { font-style: normal; color: #86efac; }
+.ofan-info-hp em[data-down] { color: #f87171; }
+.ofan-info-hint { margin: 0 0 0.6em; font-size: 0.82em; opacity: 0.65; }
+.ofan-info-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1em; align-items: start; }
+.ofan-info-cols > section { min-width: 0; padding: 0.6em 0.7em; border-radius: 10px; background: rgba(0, 0, 0, 0.22); }
+.ofan-info-head { margin: 0 0 0.45em; font-weight: 900; }
+.ofan-info-head b { color: #fde68a; }
+.ofan-info-none { margin: 0; opacity: 0.7; }
+.ofan-info-acorn .acorn-summary { width: auto; max-height: none; overflow: visible; }
+.ofan-info-tabs { display: flex; gap: 0.35em; margin-bottom: 0.5em; }
+.ofan-info-tabs button {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  padding: 0.2em 0;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 214, 150, 0.3);
+  background: rgba(0, 0, 0, 0.25);
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+.ofan-info-tabs button img { width: 2em; height: 2em; object-fit: contain; filter: grayscale(0.6) brightness(0.85); transition: filter 0.15s ease; }
+.ofan-info-tabs button:hover img,
+.ofan-info-tabs button[aria-selected='true'] img { filter: none; }
+.ofan-info-tabs button[aria-selected='true'] { background: #8a4f1c; border-color: #fde68a; }
+/* 좁은 판(모바일) — 기술 설명 위, 도토리 요약 아래로 한 줄씩 */
+@container (max-width: 640px) {
+  .ofan-info-cols { grid-template-columns: minmax(0, 1fr); }
+  .ofan-info { font-size: 12px; padding: 8px 10px; }
+}
+@media (prefers-reduced-motion: reduce) { .ofan-info { animation: none; } }

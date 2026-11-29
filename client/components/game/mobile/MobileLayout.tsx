@@ -32,6 +32,7 @@ import { MobileNotice } from './MobileNotice';
 import { StatusSheet } from './StatusSheet';
 import { useSwipePanels } from './useSwipePanels';
 import type { SwipePanel } from './useSwipePanels';
+import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 // 화면 흔들림 레벨 → 진폭(GameLayout.shakeScale과 같은 식)
 function shakeScale(level: number): number {
@@ -149,8 +150,8 @@ export function MobileLayout({
   const [gateKey, setGateKey] = useState<string | null>(null);
   useEffect(() => {
     if (phase !== 'choice') return;
-    const t = setTimeout(() => setGateKey(phaseKey), PHASE_HERO_MS);
-    return () => clearTimeout(t);
+    const t = gameTimeout(() => setGateKey(phaseKey), PHASE_HERO_MS);
+    return () => clearGameTimeout(t);
   }, [phase, phaseKey]);
   const holdLevels = enhance && myTurnShown && !(phase === 'choice' && gateKey === phaseKey);
   const cardExp = useRef(animState.displayedExp[skillPreviewTeam]);
@@ -168,11 +169,11 @@ export function MobileLayout({
   // ── 카드 띠 — 내 행동 선택 단계에만 올라온다. 고른 뒤에는 내려찍기 연출이 끝날 만큼 잠깐 더 둔다.
   const [linger, setLinger] = useState(false);
   const lingerTimer = useRef(0);
-  useEffect(() => () => window.clearTimeout(lingerTimer.current), []);
+  useEffect(() => () => clearGameTimeout(lingerTimer.current), []);
   const holdCards = useCallback(() => {
     setLinger(true);
-    window.clearTimeout(lingerTimer.current);
-    lingerTimer.current = window.setTimeout(() => setLinger(false), CARDS_LINGER_MS);
+    clearGameTimeout(lingerTimer.current);
+    lingerTimer.current = gameTimeout(() => setLinger(false), CARDS_LINGER_MS);
   }, []);
   const handleChoose = useCallback(
     (animal: Animal) => {
@@ -196,7 +197,7 @@ export function MobileLayout({
   const fxPrev = useRef<{ team: SideId; levels: number[] } | null>(null);
   const [fxOpen, setFxOpen] = useState(false);
   const fxTimer = useRef(0);
-  useEffect(() => () => window.clearTimeout(fxTimer.current), []);
+  useEffect(() => () => clearGameTimeout(fxTimer.current), []);
   useEffect(() => {
     const before = fxPrev.current;
     fxPrev.current = { team: skillPreviewTeam, levels: fxLevels };
@@ -204,8 +205,8 @@ export function MobileLayout({
     const promoted = fxLevels.some((l, i) => l > before.levels[i] && enhanceCardTier(l) !== enhanceCardTier(before.levels[i]));
     if (!promoted && !fxLevels.some((l, i) => l > before.levels[i])) return;
     setFxOpen(true);
-    window.clearTimeout(fxTimer.current);
-    fxTimer.current = window.setTimeout(() => setFxOpen(false), (promoted ? PROMO_FX_MS : LEVELUP_FX_MS) + CARDS_RISE_MS);
+    clearGameTimeout(fxTimer.current);
+    fxTimer.current = gameTimeout(() => setFxOpen(false), (promoted ? PROMO_FX_MS : LEVELUP_FX_MS) + CARDS_RISE_MS);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enhance, skillPreviewTeam, fxKey]);
 

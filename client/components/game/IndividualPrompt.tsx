@@ -64,10 +64,17 @@ export function IndividualPrompt({
 
   if (text === null) return null;
 
-  // 첫 라운드에는 차례 순서가 무작위로 정해졌다는 것과 첫 차례가 누구인지를 알린다.
+  // 첫 라운드에는 차례 순서가 어떻게 정해졌는지와 첫 차례가 누구인지를 알린다. 강화 방은 선 플레이어 [앞] · [뒤] · 무작위(2026-11-29 —
+  // 서버 initIndividualGame), 일반 개인전은 언제나 무작위.
+  const orderText =
+    gameState.enhance && gameState.settings.firstTeam === 'A'
+      ? '차례 순서는 대기실 목록 위부터예요'
+      : gameState.enhance && gameState.settings.firstTeam === 'B'
+        ? '차례 순서는 대기실 목록 아래부터예요'
+        : '차례 순서는 무작위예요';
   const firstNote =
     gameState.turn === 1 && gameState.turnOrder.length > 0
-      ? `차례 순서는 무작위예요 — 첫 차례는 ${sideName(gameState, gameState.startingTeam)} 님!`
+      ? `${orderText} — 첫 차례는 ${sideName(gameState, gameState.startingTeam)} 님!`
       : null;
 
   return (

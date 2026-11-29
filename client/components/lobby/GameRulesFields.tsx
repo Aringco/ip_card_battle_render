@@ -18,6 +18,14 @@ const FIRST_TEAM_OPTIONS: { value: GameSettings['firstTeam']; label: string; img
   { value: 'B', label: '팀 2', img: LOBBY_ASSETS.btnTeamB },
   { value: 'random', label: '무작위', img: LOBBY_ASSETS.btnRandom },
 ];
+// 강화전(개인전 방 — 혼자 놀기 강화도 봇과 함께 개인전 대기실을 연다)의 선 플레이어 — 팀이 아니라 **대기실 목록의 순서**다(2026-11-29 요청):
+// [앞] = 목록 맨 위 사람부터 차례로 · [뒤] = 맨 아래 사람부터 거꾸로 · 무작위 = 시작할 때 섞는다(서버 initIndividualGame).
+// 값은 팀전과 같은 firstTeam('A' · 'B' · 'random')을 그대로 쓴다.
+const ENHANCE_FIRST_LABEL: Record<GameSettings['firstTeam'], { face?: string; title: string }> = {
+  A: { face: '앞', title: '앞 — 대기실 목록 맨 위부터 차례로' },
+  B: { face: '뒤', title: '뒤 — 대기실 목록 맨 아래부터 거꾸로' },
+  random: { title: '무작위 — 시작할 때 섞는다' },
+};
 
 // 라벨이 둘인 이유 — 같은 항목을 두 곳에서 다른 폭으로 그린다.
 //   label: 로비 폼(GameRulesFields)의 2열 격자용 축약 이름. 스테이지 박스가 좁아
@@ -36,6 +44,8 @@ interface RuleField {
 // 카드 강화 판의 축제는 "누른 장소의 장수 ×(1 + n)"이라(shared enhanceFestivalMultiplier, 2026-11-02) 두 칸의 이름을 바꿔 보인다
 // 카드 강화 판의 도토리 축제 = 도토리 카드 고르기(2026-11-06 — shared/acorn.ts): 시작 턴부터 주기마다 열린다. 축제 횟수 칸은 이 판에서 쓰지 않아 감춘다.
 const ENHANCE_FIELD_TEXT: Partial<Record<NumKey, Pick<RuleField, 'label' | 'title' | 'suffix' | 'hint'>>> = {
+  // 강화전은 "목표 점수" 대신 "체력"(2026-11-29 요청 — 값은 그대로 승리선 = 저장값 × 2)
+  targetScore: { label: '체력', title: '체력 — 이 체력에 닿으면 이긴다(섬멸전은 최대 체력)', suffix: '' },
   festivalTurn: { label: '축제 시작', title: '도토리 축제 시작 턴 — 이 턴부터 도토리 카드를 고른다', suffix: '턴' },
   festivalDrawIncreaseInterval: { label: '축제 주기', title: '도토리 축제 주기 — 이 턴마다 도토리 카드를 한 장 더 고른다', suffix: '턴', hint: undefined },
 };
@@ -145,7 +155,7 @@ export function GameRulesFields({
   onChange: (next: GameSettings) => void;
   /** 일시정지 횟수·시간을 감춘다 — 혼자 놀기는 기다리게 할 상대가 없어 제한이 없다. */
   hidePause?: boolean;
-  /** 개인전이면 "선 플레이어(먼저 시작하는 팀)"가 없다 — 차례 순서는 시작할 때 섞어서 정한다. */
+  /** 일반 개인전이면 "선 플레이어(먼저 시작하는 팀)"가 없다 — 차례 순서는 시작할 때 섞어서 정한다(강화 판은 [앞] · [뒤] · 무작위). */
   mode?: GameMode;
   /** 입력 범위 — 카드 강화 판은 목표 점수가 100점 단위다(ENHANCE_SETTINGS_LIMITS). 서버도 같은 범위로 다시 자른다. */
   limits?: SettingsLimits;
@@ -245,9 +255,9 @@ export function GameRulesFields({
         // 밖으로 나가 "펼치기를 눌러도 아무 일도 없는" 화면이 됐다(globals.css .lobby-rules 주석).
         <div ref={bodyRef} className="lobby-rules-body px-3 pb-2.5 border-t border-gray-100 pt-2 flex flex-col gap-1.5">
           {/* 선 플레이어 — 숫자 입력이 아니라 3지선다라 격자 위에 한 줄로 둔다 */}
-          {mode === 'team' && (
+          {(mode === 'team' || showSkillGrowth) && (
           <div className="flex flex-col gap-0.5">
-            <label className="text-xs text-gray-500">선 플레이어 (먼저 시작하는 팀)</label>
+            <label className="text-xs text-gray-500">{showSkillGrowth ? '선 플레이어' : '선 플레이어 (먼저 시작하는 팀)'}</label>
             {/* 가운데 정렬 — 폰에서는 그림 버튼 폭을 9rem으로 묶어 남는 자리가 생긴다(데스크톱은 버튼이 줄을 다 채워 차이가 없다) */}
             <div className="flex gap-1.5 items-center justify-center">
               {FIRST_TEAM_OPTIONS.map(({ value, label, img }) => (
@@ -256,11 +266,11 @@ export function GameRulesFields({
                   type="button"
                   onClick={() => onChange({ ...settings, firstTeam: value })}
                   aria-pressed={settings.firstTeam === value}
-                  aria-label={label}
-                  title={label}
+                  aria-label={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].title : label}
+                  title={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].title : label}
                   className="pick-image-button"
                 >
-                  <SeatFace kind={value} img={img} />
+                  <SeatFace kind={value} img={img} label={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].face : undefined} big={showSkillGrowth && value !== 'random'} />
                 </button>
               ))}
             </div>
@@ -410,7 +420,7 @@ export function GameRulesInputs({
   onChange: (next: GameSettings) => void;
   /** 혼자 놀기 대기실 — 일시정지가 무제한이라 두 항목을 감춘다(로비 폼의 hidePause와 같다) */
   hidePause?: boolean;
-  /** 개인전이면 선 플레이어 줄이 없다(차례 순서는 시작할 때 섞어서 정한다). */
+  /** 일반 개인전이면 선 플레이어 줄이 없다(차례 순서는 시작할 때 섞어서 정한다 — 강화 판은 [앞] · [뒤] · 무작위). */
   mode?: GameMode;
   /** 입력 범위 — 개인전 강화 방은 ENHANCE_SETTINGS_LIMITS(목표 점수 100점 단위). 서버도 같은 범위로 다시 자른다. */
   limits?: SettingsLimits;
@@ -446,9 +456,9 @@ export function GameRulesInputs({
   };
   return (
     <div className="flex flex-col gap-3">
-      {mode === 'team' && (
+      {(mode === 'team' || showSkillGrowth) && (
       <div className="flex flex-col gap-1">
-        <label className="text-lg text-board-muted">선 플레이어(먼저 시작하는 팀)</label>
+        <label className="text-lg text-board-muted">{showSkillGrowth ? '선 플레이어' : '선 플레이어(먼저 시작하는 팀)'}</label>
         {/* 폭은 globals.css의 .first-team-row가 정한다 — 버튼을 24%로 묶고 양끝에 붙인다.
             (한때 max-w-md로 줄을 통째로 좁혔는데, 버튼이 116px까지 작아져 되돌렸다) */}
         <div className="first-team-row">
@@ -460,11 +470,11 @@ export function GameRulesInputs({
               type="button"
               onClick={() => onChange({ ...settings, firstTeam: value })}
               aria-pressed={settings.firstTeam === value}
-              aria-label={label}
-              title={label}
+              aria-label={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].title : label}
+              title={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].title : label}
               className="pick-image-button"
             >
-              <SeatFace kind={value} img={img} />
+              <SeatFace kind={value} img={img} label={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].face : undefined} big={showSkillGrowth && value !== 'random'} />
             </button>
           ))}
         </div>
@@ -552,13 +562,16 @@ export function RuleSummary({
         </div>
       )}
       <div className="flex flex-wrap gap-x-6 gap-y-1.5 justify-center">
-        {individual ? (
-          // 개인전은 선·후공이 없다 — 차례 순서는 시작할 때 한 번 섞어서 정한다.
+        {individual && enhance ? (
+          // 강화 방 — 선 플레이어 [앞] · [뒤] · 무작위(대기실 목록 순서 — 2026-11-29)
+          <span>{settings.firstTeam === 'A' ? '🚩 선 플레이어 앞 (목록 위부터)' : settings.firstTeam === 'B' ? '🚩 선 플레이어 뒤 (목록 아래부터)' : '🎲 차례 순서는 시작할 때 무작위'}</span>
+        ) : individual ? (
+          // 일반 개인전은 선·후공이 없다 — 차례 순서는 시작할 때 한 번 섞어서 정한다.
           <span>🎲 차례 순서는 시작할 때 무작위</span>
         ) : (
           <span>🚩 선공 {firstTeamLabel}</span>
         )}
-        <span>🎯 목표 {settings.targetScore * 2}점</span>
+        {enhance ? <span>❤️ 체력 {settings.targetScore * 2}</span> : <span>🎯 목표 {settings.targetScore * 2}점</span>}
         <span>🌰 축제 {settings.festivalTurn}턴부터 (뽑기 {settings.festivalDrawCount}회)</span>
       </div>
       <div className="flex flex-wrap gap-x-6 gap-y-1.5 justify-center">

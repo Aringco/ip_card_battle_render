@@ -1,6 +1,6 @@
 import type { WebSocket } from 'ws';
 import type { Animal, GameMode, Place, PlayerColorId, Seat, SideId, Team } from 'shared';
-import type { ServerMessage } from 'shared';
+import type { LobbyPlayer as LobbyRow, ServerMessage } from 'shared';
 import {
   processPlayerAction,
   processSkillChoice,
@@ -1959,22 +1959,38 @@ export class Room {
     });
   }
 
-  private buildLobbyPlayers() {
-    return [...this.players.values()].map(p => ({
-      memberId: p.memberId,
-      nickname: p.nickname,
-      team: p.team,
-      ready: p.ready,
-      connected: p.connected,
-      ...(p.color !== undefined ? { color: p.color } : {}),
-    })).concat([...this.bots.values()].map(b => ({
-      memberId: b.memberId,
-      nickname: b.nickname,
-      team: PLAYER_SEAT as Seat,
-      ready: true,
-      connected: true,
-      color: b.color,
-      bot: b.level,
-    })));
+  private buildLobbyPlayers(): LobbyRow[] {
+    const rows = new Map<string, LobbyRow>();
+    for (const [id, p] of this.players) {
+      rows.set(id, {
+        memberId: p.memberId,
+        nickname: p.nickname,
+        team: p.team,
+        ready: p.ready,
+        connected: p.connected,
+        ...(p.color !== undefined ? { color: p.color } : {}),
+      });
+    }
+    for (const b of this.bots.values()) {
+      rows.set(b.botId, {
+        memberId: b.memberId,
+        nickname: b.nickname,
+        team: PLAYER_SEAT as Seat,
+        ready: true,
+        connected: true,
+        color: b.color,
+        bot: b.level,
+      });
+    }
+    // 목록은 **자리 순서**(teamPlayerIds — 앉은 순서) 그대로 싣는다(2026-11-29) — 강화전의 선 플레이어 [앞]/[뒤]가 "대기실 목록 맨 위부터 /
+    // 맨 아래부터"이고 개인전 시작(startIndividualGame)이 그 순서로 p1…pN을 붙인다. 연결 목록 순서는 관전석 ↔ 플레이어석 이동을 모른다.
+    const ordered: LobbyRow[] = [];
+    for (const ids of Object.values(this.teamPlayerIds)) {
+      for (const id of ids) {
+        const row = rows.get(id);
+        if (row) { ordered.push(row); rows.delete(id); }
+      }
+    }
+    return ordered.concat([...rows.values()]);
   }
 }

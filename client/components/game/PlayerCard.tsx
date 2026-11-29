@@ -6,6 +6,53 @@ import { finishLabel, sideColor, sideName } from '@/lib/individual';
 import { PinIcon } from './PinIcon';
 import { TargetInfo } from './TargetInfo';
 
+/** 출혈 · 지속 회복(남은 턴) — 걸려 있는 것만. 정보 카드 · 펼친 상대 칸(SelfPanel hpBar)이 함께 쓴다 */
+export function HpDots({ gameState, side }: { gameState: ClientGameState; side: SideId }) {
+  const enh = gameState.enhance;
+  const bleed = enh?.bleed?.[side]?.turns ?? 0;
+  const regen = enh?.regen?.[side]?.turns ?? 0;
+  if (bleed <= 0 && regen <= 0) return null;
+  return (
+    <span className="pcard-dots">
+      {bleed > 0 && (
+        <span className="hp-status hp-status-bleed" title={`출혈 ${bleed}턴`}>
+          <span className="hp-status-icon" aria-hidden />
+          <b className="tabular-nums">{bleed}</b>
+        </span>
+      )}
+      {regen > 0 && (
+        <span className="hp-status hp-status-regen" title={`지속 회복 ${regen}턴`}>
+          <span className="hp-status-icon" aria-hidden />
+          <b className="tabular-nums">{regen}</b>
+        </span>
+      )}
+    </span>
+  );
+}
+
+/**
+ * 대상 고르기의 미리보기 줄(R10) — 남은 체력 → 맞은 뒤 체력(증감) · 보호막이 받아 낼 양 · 출혈/지속 회복(디자인어면 배율). 카드 **밖**(형제)에 그린다 —
+ * 노려지는 카드는 떨므로 안에 두면 글자까지 흔들린다. 자리는 부모 칸(position: relative)을 기준으로 카드 위.
+ */
+export function TargetPreviewTag({ gameState, side, preview }: { gameState: ClientGameState; side: SideId; preview: TargetPreview }) {
+  return (
+    <span className="pcard-preview" aria-live="polite">
+      {preview.multBefore !== undefined ? (
+        <span className="tabular-nums">
+          배율 ×{preview.multBefore} → <b>×{preview.multAfter}</b>
+        </span>
+      ) : (
+        <span className="tabular-nums">
+          ♥ {preview.hp} → <b>{preview.hpAfter}</b>
+          <em className="pcard-delta"> ({(preview.hpAfter ?? preview.hp) - preview.hp >= 0 ? '±0' : `−${preview.hp - (preview.hpAfter ?? preview.hp)}`})</em>
+          {preview.shieldHit ? <span className="pcard-shield-hit"> · 보호막 −{preview.shieldHit}</span> : null}
+        </span>
+      )}
+      <HpDots gameState={gameState} side={side} />
+    </span>
+  );
+}
+
 /**
  * 플레이어 정보 카드(docs/OPPONENT_CARDS_ROADMAP.md) — 한 사람의 정보를 카드 한 장으로: 이름 상자(R9) · 고정 핀(R5) · 체력과 출혈/지속 회복 ·
  * 동물 넷(기술 카드의 레벨 · 경험치 게이지 · 배율 · 쿨타임과 걸린 상태 — TargetInfo).
@@ -46,46 +93,13 @@ export function PlayerCard({
   const hp = Math.max(0, gameState.teams[side]?.hp ?? 0);
   const winHp = gameState.settings.targetScore * 2;
   const finished = finishLabel(gameState, side);
-  const enh = gameState.enhance;
-  const bleed = enh?.bleed?.[side]?.turns ?? 0;
-  const regen = enh?.regen?.[side]?.turns ?? 0;
-  const dots = (bleed > 0 || regen > 0) && (
-    <span className="pcard-dots">
-      {bleed > 0 && (
-        <span className="hp-status hp-status-bleed" title={`출혈 ${bleed}턴`}>
-          <span className="hp-status-icon" aria-hidden />
-          <b className="tabular-nums">{bleed}</b>
-        </span>
-      )}
-      {regen > 0 && (
-        <span className="hp-status hp-status-regen" title={`지속 회복 ${regen}턴`}>
-          <span className="hp-status-icon" aria-hidden />
-          <b className="tabular-nums">{regen}</b>
-        </span>
-      )}
-    </span>
-  );
+  const dots = <HpDots gameState={gameState} side={side} />;
 
   // 미리보기는 카드 **밖**(형제)에 그린다 — 노려지는 카드는 떨므로(R8) 안에 두면 글자까지 흔들려 읽히지 않는다.
   // 자리는 부모 칸(position: relative — .ofan-slot · .tpick-slot)을 기준으로 카드 위에 선다.
   return (
     <>
-      {preview && (
-        <span className="pcard-preview" aria-live="polite">
-          {preview.multBefore !== undefined ? (
-            <span className="tabular-nums">
-              배율 ×{preview.multBefore} → <b>×{preview.multAfter}</b>
-            </span>
-          ) : (
-            <span className="tabular-nums">
-              ♥ {preview.hp} → <b>{preview.hpAfter}</b>
-              <em className="pcard-delta"> ({(preview.hpAfter ?? preview.hp) - preview.hp >= 0 ? '±0' : `−${preview.hp - (preview.hpAfter ?? preview.hp)}`})</em>
-              {preview.shieldHit ? <span className="pcard-shield-hit"> · 보호막 −{preview.shieldHit}</span> : null}
-            </span>
-          )}
-          {dots}
-        </span>
-      )}
+      {preview && <TargetPreviewTag gameState={gameState} side={side} preview={preview} />}
     <button
       type="button"
       {...rest}
@@ -109,11 +123,12 @@ export function PlayerCard({
         {pinned !== undefined && <PinIcon filled={pinned} className="pcard-pin" />}
       </span>
       <span className="pcard-hp">
+        {/* 출혈 · 지속 회복은 왼쪽 고정 칸(막대 길이가 바뀌지 않게) */}
+        <span className="pcard-dotslot">{!preview && dots}</span>
         <span className="tabular-nums">♥ {hp}</span>
         <span className="pcard-hpbar" aria-hidden>
           <span style={{ width: `${Math.max(0, Math.min(100, (hp / winHp) * 100))}%` }} />
         </span>
-        {!preview && dots}
       </span>
       {(finished || lethal) && (
         <span className="pcard-tags">
