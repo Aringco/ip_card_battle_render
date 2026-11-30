@@ -1290,9 +1290,11 @@ export function useAnimationQueue(
         // 상대가 디자인어 Lv.Max의 회피로 피했다 — 상대에게 거는 것은 하나도 들지 않았다
         if (skillEv.evaded) effectParts.push('상대가 피했다!');
         if (skillEv.healCutAdded) effectParts.push(skillEv.healCutAdded.pct >= 100 ? '상대 회복 금지' : `상대 회복 -${skillEv.healCutAdded.pct}%`);
+        if (skillEv.shieldCutAdded) effectParts.push(`상대 보호막 획득 -${skillEv.shieldCutAdded.pct}%`);
         if (skillEv.purged) effectParts.push('상대의 이로운 효과 제거');
         if (skillEv.divisorUsed) effectParts.push(`(÷${skillEv.divisorUsed} 적용)`);
         if (skillEv.healCutUsed) effectParts.push(`(회복 -${skillEv.healCutUsed}% 적용)`);
+        if (skillEv.shieldCutUsed) effectParts.push(`(보호막 -${skillEv.shieldCutUsed}% 적용)`);
         const overText = skillEv.overMultiplier ? `Max ×${skillEv.overMultiplier}! ` : '';
         addCaption(`${skillEv.pair ? '페어 효과! ' : ''}${overText}${effectParts.join(', ')}`, 'effect', at, { team });
 

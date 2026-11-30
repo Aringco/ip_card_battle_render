@@ -43,6 +43,9 @@ import {
   losesAtZero,
   winsByReach,
   capHeal,
+  hpCapOf,
+  enhanceShieldAfterCut,
+  enhanceShieldCutOf,
 } from 'shared';
 import type { Animal, ClientGameState, EnhanceStatus, SideId } from 'shared';
 
@@ -356,8 +359,14 @@ export function previewSkill(gameState: ClientGameState, team: SideId, animal: A
       regenTurns: animal === 'rabbit' ? dotRoom(enhanceRabbitRegenTurns(level) + ac.regenTurns, myRegen?.turns, ENHANCE_REGEN_MAX_TURNS + ac.regenCap) : 0,
       bleedTurns: animal === 'tiger' && bleedBase > 0 ? dotRoom(enhanceTigerBleedTurns(level) + ac.bleedTurns, foeBleed?.turns, ENHANCE_BLEED_MAX_TURNS) : 0,
       regenTick: animal === 'rabbit' ? acornRegenAmount(enhanceDotTick(value), ac) : 0,
+      // 서버와 같은 기준 — 실제로 오를 체력(myHpDelta — 회복 감소 · 섬멸전 상한 뒤)이 아니라 회복량(value). 체력이 가득 차도 보호막은 생긴다.
+      // 섬멸전은 보호막도 목표 체력까지만 찬다(서버 addShield)
       shieldAdd: animal === 'rabbit'
-        ? Math.round((myHpDelta * (enhanceRabbitShieldPct(level) + ac.healShield)) / 100)
+        ? Math.min(
+            // 상대 특허랑이의 도토리 카드가 건 보호막 획득 감소 — 서버 addShield와 같은 함수 · 같은 반올림 순서
+            enhanceShieldAfterCut(Math.round((value * (enhanceRabbitShieldPct(level) + ac.healShield)) / 100), enhanceShieldCutOf(gameState, team)),
+            Math.max(0, hpCapOf(gameState) - (gameState.enhance.shield?.[team] ?? 0)),
+          )
         : 0,
       // 출혈은 체력에 든 피해의 50%(서버 — 보호막 등을 지난 값). 상대가 하나면 그 상대의 보호막까지 빼고, 여럿이면 대상이 정해지기 전이라 공격력 그대로(최대)
       bleedTick: animal === 'tiger' && bleedBase > 0 ? acornBleedAmount(enhanceDotTick(bleedBase), ac.bleed, ac.bleedFlat) : 0,

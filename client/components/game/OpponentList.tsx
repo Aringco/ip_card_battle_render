@@ -133,6 +133,10 @@ function StatusMarks({ gameState, side }: { gameState: ClientGameState; side: Si
   if (healCut && healCut.turns > 0) {
     marks.push({ key: 'healcut', text: healCut.pct >= 100 ? '✚✕' : `✚-${healCut.pct}%`, title: healCut.pct >= 100 ? '회복 금지 — 다음 차례에 체력이 오르지 않는다' : `회복 효율 감소 — 다음 차례의 회복 −${healCut.pct}%` });
   }
+  const shieldCut = enh.shieldCut?.[side];
+  if (shieldCut && shieldCut.turns > 0) {
+    marks.push({ key: 'shieldcut', text: `🛡-${shieldCut.pct}%`, title: `보호막 획득 감소 — 다음 차례에 얻는 보호막 −${shieldCut.pct}%` });
+  }
   const evade = enh.evade?.[side] ?? 0;
   if (evade > 0) marks.push({ key: 'evade', text: `💨${evade}%`, title: `기술 회피 — 그 사람의 다음 차례까지 노리는 기술을 ${evade}% 확률로 피한다` });
   const shield = enh.shield?.[side] ?? 0;

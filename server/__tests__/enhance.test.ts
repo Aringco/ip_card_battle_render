@@ -279,9 +279,9 @@ describe('강화 판 기술', () => {
     expect(ev).toMatchObject({ regenAdded: { turns: regen, amount: tick } });
   });
 
-  // 보호막 = 즉시 회복의 등급별 %(브론즈 20 · 실버 30 · 골드 40 · Max 60 — 2026-11-17), 상한 없음
+  // 보호막 = 회복량의 50%(상표토끼의 부가 능력 — 2026-11-30, 그 전에는 등급별 20 · 30 · 40 · 60%), 상한 없음
   it.each([
-    [1, 5], [3, 8], [4, 14], [7, 17], [8, 23], [10, 24], [11, 44],
+    [1, 13], [3, 21], [4, 24], [7, 28], [8, 29], [10, 30], [11, 37],
   ])('상표토끼 Lv.%i → 보호막 +%i', (level, shield) => {
     const s = newGame({ targetScore: 200 });
     setLevel(s, 'A', 'rabbit', level);
@@ -296,8 +296,19 @@ describe('강화 판 기술', () => {
     setLevel(s, 'A', 'rabbit', 11);
     s.enhance!.shield = { A: 30, B: 0 };
     toChoice(s);
-    expect(processSkillChoice(s, 'rabbit').events[0]).toMatchObject({ shieldAdded: 44 });
-    expect(s.enhance!.shield!.A).toBe(74);
+    expect(processSkillChoice(s, 'rabbit').events[0]).toMatchObject({ shieldAdded: 37 });
+    expect(s.enhance!.shield!.A).toBe(67);
+  });
+
+  it('상표토끼 보호막은 회복이 들지 않아도 생긴다 — 섬멸전에서 체력이 가득 차 있어도 회복량의 50%(2026-11-30)', () => {
+    const s = newGame({ targetScore: 200, winMode: 'annihilate' });
+    setLevel(s, 'A', 'rabbit', 11);
+    expect(s.teams.A.hp).toBe(400);
+    toChoice(s);
+    const ev = processSkillChoice(s, 'rabbit').events.find(e => e.type === 'skillApplied');
+    expect(ev).toMatchObject({ myHpDelta: 0, shieldAdded: 37 });
+    expect(s.teams.A.hp).toBe(400);
+    expect(s.enhance!.shield!.A).toBe(37);
   });
 
   it.each([

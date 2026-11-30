@@ -5,6 +5,7 @@ import type { Animal, ClientGameState, SideId } from 'shared';
 import {
   acornStats,
   enhanceRabbitShieldPct,
+  enhanceShieldCutOf,
   ENHANCE_BLEED_MAX_TURNS,
   ENHANCE_DIVISOR_MAX_TURNS,
   ENHANCE_MERMAID_STACK,
@@ -97,7 +98,7 @@ export function skillDetailLines(gameState: ClientGameState, team: SideId, anima
     lines.push({
       label: '보호막',
       value: `+${p.shieldAdd ?? 0}`,
-      note: `즉시 회복의 ${enhanceRabbitShieldPct(level)}%${acornStats(gameState, team).healShield ? ` + 도토리 ${acornStats(gameState, team).healShield}%` : ''}`,
+      note: `회복량(회복 감소 전)의 ${enhanceRabbitShieldPct(level)}%${acornStats(gameState, team).healShield ? ` + 도토리 ${acornStats(gameState, team).healShield}%` : ''}${enhanceShieldCutOf(gameState, team) ? ` × 보호막 획득 −${enhanceShieldCutOf(gameState, team)}%` : ''}`,
     });
     const had = enh.regen?.[team];
     const turnsNow = had?.turns ?? 0;

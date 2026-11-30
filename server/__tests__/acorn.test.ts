@@ -163,6 +163,54 @@ describe('축제 열기 · 고르기', () => {
   });
 });
 
+describe('보호막 획득 감소(특허랑이 도토리 카드 — 2026-11-30)', () => {
+  it('맞은 상대의 다음 1턴 동안 얻는 보호막이 줄고(상표토끼 13 → 10), 그 편의 차례가 끝나면 풀린다', () => {
+    const s = newGame({ festivalTurn: 999 });
+    give(s, 'A', 't2g', 2); // 보호막 획득 −25%
+    s.pendingChoice = 'A';
+    const hit = processSkillChoice(s, 'tiger').events[0];
+    expect(hit).toMatchObject({ type: 'skillApplied', shieldCutAdded: { pct: 25, turns: 1 } });
+    // B 차례 — 상표토끼 Lv.1 회복 25의 50% = 13 → −25% = 10
+    s.activeTeam = 'B';
+    s.pendingChoice = 'B';
+    const heal = processSkillChoice(s, 'rabbit').events.find(e => e.type === 'skillApplied');
+    expect(heal).toMatchObject({ shieldAdded: 10, shieldCutUsed: 25 });
+    // B의 차례가 끝나면 풀린다
+    s.activeTeam = 'B';
+    s.pendingChoice = 'B';
+    processPass(s);
+    expect(s.enhance!.shieldCut!.B).toMatchObject({ turns: 0, pct: 0 });
+  });
+
+  it('세 장을 모두 가져도 80%까지만(ACORN_CAPS.shieldCut)', () => {
+    const s = newGame({ festivalTurn: 999 });
+    give(s, 'A', 't2g', 2);
+    give(s, 'A', 't3g', 3);
+    give(s, 'A', 't4g', 4);
+    s.pendingChoice = 'A';
+    expect(processSkillChoice(s, 'tiger').events[0]).toMatchObject({ shieldCutAdded: { pct: ACORN_CAPS.shieldCut } });
+    expect(ACORN_CAPS.shieldCut).toBe(80);
+  });
+
+  it('회피하면 걸리지 않는다', () => {
+    const s = newGame({ festivalTurn: 999 });
+    give(s, 'A', 't4g', 4);
+    s.enhance!.evade = { A: 0, B: 100 };
+    s.pendingChoice = 'A';
+    const hit = processSkillChoice(s, 'tiger').events[0];
+    expect(hit).toMatchObject({ evaded: true });
+    expect(hit).not.toHaveProperty('shieldCutAdded');
+    expect(s.enhance!.shieldCut!.B.turns).toBe(0);
+  });
+
+  it('부정 효과 제거(도토리 카드)로 풀린다', () => {
+    const s = newGame({ festivalTurn: 999 });
+    s.enhance!.shieldCut!.B = { turns: 1, pct: 45 };
+    pickNow(s, 'B', 'r3b', 3); // 부정 효과 1개 제거 + 회복
+    expect(s.enhance!.shieldCut!.B).toMatchObject({ turns: 0, pct: 0 });
+  });
+});
+
 describe('효과', () => {
   it('공격 피해 % — 특허랑이 Lv.1(44) + 140%(35 × ACORN_POWER 4) = 106', () => {
     const s = newGame({ festivalTurn: 999 });

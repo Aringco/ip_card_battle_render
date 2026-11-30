@@ -153,6 +153,12 @@ export function advanceTurn(state: GameState, rng: RNG = Math.random): GameEvent
     healCut.turns -= 1;
     if (healCut.turns === 0) healCut.pct = 0;
   }
+  // 보호막 획득 감소(상대 특허랑이의 도토리 카드 — "다음 1턴")도 같은 자리에서 준다. 위의 지속 회복에서 생긴 보호막에는 이미 걸린 뒤다.
+  const shieldCut = enh?.shieldCut?.[currentTeam];
+  if (shieldCut && shieldCut.turns > 0) {
+    shieldCut.turns -= 1;
+    if (shieldCut.turns === 0) shieldCut.pct = 0;
+  }
 
   // 한 라운드가 다 돈 시점 — turnOrder에서 다음 편의 위치가 지금 편의 위치보다 앞이면
   // 끝까지 돌아 처음으로 되돌아온 것이다. 팀전([선, 후])에서는 후공 팀이 마친 순간과 정확히 같고
@@ -453,6 +459,7 @@ function attachEnhance(state: GameState): void {
     bleed: each(() => ({ turns: 0, amount: 0 })),
     regen: each(() => ({ turns: 0, amount: 0 })),
     healCut: each(() => ({ turns: 0, pct: 0 })),
+    shieldCut: each(() => ({ turns: 0, pct: 0 })),
     evade: each(() => 0),
     usedThisTurn: [],
   };

@@ -62,8 +62,9 @@ export function MobileHpBar({
   const enh = gameState.enhance;
   const divisor = enh?.divisors?.[team] ?? 1;
   const healCut = (enh?.healCut?.[team]?.turns ?? 0) > 0 ? enh!.healCut[team].pct : 0;
+  const shieldCut = (enh?.shieldCut?.[team]?.turns ?? 0) > 0 ? enh!.shieldCut![team].pct : 0;
   const evade = enh?.evade?.[team] ?? 0;
-  const hasExtra = divisor > 1 || healCut > 0 || evade > 0;
+  const hasExtra = divisor > 1 || healCut > 0 || shieldCut > 0 || evade > 0;
   const bleeding = (enh?.bleed?.[team]?.turns ?? 0) > 0;
   const healing = (enh?.regen?.[team]?.turns ?? 0) > 0;
   // 가운데(막대의 안쪽 끝)에서 바깥으로 — 왼쪽 막대는 오른쪽 → 왼쪽, 오른쪽 막대는 왼쪽 → 오른쪽
@@ -177,6 +178,12 @@ export function MobileHpBar({
             <span className="hp-status hp-status-healcut" title={`회복 효율 −${healCut}%`}>
               <span className="hp-status-icon" aria-hidden />
               <b className="tabular-nums">{healCut >= 100 ? '✕' : `-${healCut}%`}</b>
+            </span>
+          )}
+          {shieldCut > 0 && (
+            <span className="hp-status hp-status-shieldcut" title={`보호막 획득 −${shieldCut}%`}>
+              <span className="hp-status-icon" aria-hidden />
+              <b className="tabular-nums">-{shieldCut}%</b>
             </span>
           )}
           {evade > 0 && (

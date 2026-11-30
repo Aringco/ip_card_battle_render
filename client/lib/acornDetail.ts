@@ -41,6 +41,7 @@ const STAT_NOTE: Record<AcornStatKey, string> = {
   healCut: '공격받은 상대는 다음 1턴 동안 회복(상표토끼 · 지속 회복)이 줄어든다.' + cap(ACORN_CAPS.healCut),
   healCutBleed: '대상에게 출혈이 걸려 있을 때만 더해진다.' + cap(ACORN_CAPS.healCut),
   pierce: '상대가 가진 피해 감소 효과를 그만큼 덜어 내고 공격한다.',
+  shieldCut: '공격받은 상대는 다음 1턴 동안 얻는 보호막(상표토끼 · 도토리 카드 · 지속 회복의 보호막)이 줄어든다. 이미 가진 보호막은 그대로다.' + cap(ACORN_CAPS.shieldCut),
   shieldPierce: '그 몫의 공격은 상대 보호막을 지나 곧바로 체력에 든다 — 출혈도 체력에 든 피해로 걸리므로 함께 세진다.',
   evade: '상대의 특허랑이 · 디자인어처럼 나를 노리는 기술마다 따로 굴려 피한다.' + cap(ACORN_CAPS.evade),
   procPct: '실용신양 · 상표토끼 · 특허랑이를 쓸 때 확률을 굴린다(한 차례에 한 번까지).' + cap(ACORN_CAPS.proc),

@@ -149,7 +149,7 @@ export function describeEnhanceSkillShort(animal: Animal, level: number): string
     }
     case 'rabbit': {
       const cleanse = enhanceRabbitCleanse(level);
-      return `체력이 ${v}만큼 오르고 그 ${enhanceRabbitShieldPct(level)}%만큼 보호막이 생깁니다, 지속 회복 +${enhanceRabbitRegenTurns(level)}턴(턴당 즉시 회복의 50%, 최대 ${ENHANCE_REGEN_MAX_TURNS}턴)${cleanse > 0 ? `, 나에게 걸린 부정한 효과 하나 ${cutText(cleanse, '정화')}` : ''}.${cdText}`;
+      return `체력이 ${v}만큼 오르고, 부가 능력으로 회복량의 ${enhanceRabbitShieldPct(level)}%만큼 보호막이 생깁니다(체력이 가득 차도), 지속 회복 +${enhanceRabbitRegenTurns(level)}턴(턴당 즉시 회복의 50%, 최대 ${ENHANCE_REGEN_MAX_TURNS}턴)${cleanse > 0 ? `, 나에게 걸린 부정한 효과 하나 ${cutText(cleanse, '정화')}` : ''}.${cdText}`;
     }
     case 'mermaid': {
       const divide = enhanceMermaidDivide(level);

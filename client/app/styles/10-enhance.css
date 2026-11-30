@@ -755,6 +755,40 @@
   font-size: 0.72em;
   white-space: nowrap;
 }
+/* 보호막 획득 감소(상대 특허랑이의 도토리 카드, 2026-11-30) — 회복 효율 감소와 같은 짜임: 흰 테 방패(아이콘) 위에 하늘색 방패(::before),
+   붉은 사선(::after), 깎는 비율은 아래쪽에 작게 */
+.hp-status-shieldcut { filter: drop-shadow(0 0 4px rgba(239, 68, 68, 0.85)); }
+.hp-status-shieldcut .hp-status-icon {
+  background: #fff;
+  clip-path: polygon(50% 0, 96% 16%, 90% 62%, 50% 100%, 10% 62%, 4% 16%);
+}
+.hp-status-shieldcut .hp-status-icon::before {
+  content: '';
+  position: absolute;
+  inset: 12%;
+  background: linear-gradient(180deg, #7dd3fc, #0284c7);
+  clip-path: polygon(50% 0, 96% 16%, 90% 62%, 50% 100%, 10% 62%, 4% 16%);
+}
+.hp-status-shieldcut::after {
+  content: '';
+  position: absolute;
+  left: 46%;
+  top: -8%;
+  width: 0.22em;
+  height: 116%;
+  background: #ef4444;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  box-shadow: 0 0 0 1px #fff;
+}
+.hp-status-shieldcut b {
+  position: absolute;
+  right: -0.6em;
+  bottom: -0.45em;
+  z-index: 2;
+  font-size: 0.72em;
+  white-space: nowrap;
+}
 /* 기술 회피(내 디자인어 Lv.Max) — 청록 원에 바람결 두 줄, 확률은 아래쪽에 작게 */
 .hp-status-evade .hp-status-icon {
   inset: 8%;
