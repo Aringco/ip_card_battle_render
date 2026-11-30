@@ -90,8 +90,9 @@ const SHIELD_SHARDS = [
  * PC: 체력 구슬 위(dir 'v') / 모바일: 체력 막대 위(왼쪽 막대 'h-left' — 가운데가 안쪽 끝 · 오른쪽 막대 'h-right').
  * 값은 화면상 지속 효과 묶음(displayedStatus — 공격 연출 순간에 깎인다)과 화면상 체력에서 읽는다.
  */
-export function ShieldGauge({ gameState, side, dir }: { gameState: ClientGameState; side: SideId; dir: 'v' | 'h-left' | 'h-right' }) {
-  const shield = gameState.enhance?.shield?.[side] ?? 0;
+export function ShieldGauge({ gameState, side, dir, forceZero = false }: { gameState: ClientGameState; side: SideId; dir: 'v' | 'h-left' | 'h-right'; forceZero?: boolean }) {
+  // forceZero — 체력이 0이 되어 쓰러지는 순간 보호막도 함께 깨진다(MobileHpBar)
+  const shield = forceZero ? 0 : (gameState.enhance?.shield?.[side] ?? 0);
   const winHp = gameState.settings.targetScore * 2;
   // 보호막이 0이 되는 순간 깨지는 연출 — 렌더 도중 보정(이펙트 · 타이머는 StrictMode가 지운다), 끝은 onAnimationEnd
   const [prev, setPrev] = useState(shield);

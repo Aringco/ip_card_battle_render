@@ -193,6 +193,11 @@ export interface AnimationState {
   rabbitPressure: RabbitPressure | null;
   tigerSlash: { onTeam: SideId } | null;
   tigerRecoil: { attackerTeam: SideId } | null;
+  /**
+   * 지금 공격당하는 사람(개인전 3명+ — 특허랑이가 노린 상대, 2026-11-30 요청). 공격이 시작될 때부터 맞은 뒤 체력이 깎이는 것까지(ATTACK_FOCUS_LINGER_MS) —
+   * 판의 오른쪽 칸이 잠깐 그 사람으로 바뀐다(useRightOpponent의 forced). 서버 연출 유예(settleTiming)도 그만큼 기다린다
+   */
+  attackFocus: SideId | null;
   tigerImpact: boolean;
   mermaidPopup: { team: SideId } | null;
   scoreFlash: ReadonlyMap<string, number>; // "team:animal" → flash id (for CSS re-trigger)
@@ -269,6 +274,8 @@ const SHEEP_LOADED_DUR = 1100;
 const EMOTICON_DUR = 2000;
 const TIGER_RECOIL_DUR = 500;
 const TIGER_HIT_DUR = 900;
+// 개인전 3명+에서 특허랑이에 맞은 사람을 오른쪽에 세운 채 체력이 깎이는 것을 보여 주는 여운 — 서버 settleTiming의 TL_ATTACK_FOCUS_MS와 같은 값
+const ATTACK_FOCUS_LINGER_MS = 700;
 const MERMAID_POPUP_DUR = 2000;
 const RABBIT_FLIGHT_DUR = 1100; // 최대 출발 지연(400ms) + 비행 애니메이션(650ms)보다 여유 있게
 const RABBIT_PRESSURE_DUR = 700;
@@ -314,6 +321,7 @@ export function useAnimationQueue(
   const [rabbitPressure, setRabbitPressure] = useState<RabbitPressure | null>(null);
   const [tigerSlash, setTigerSlash] = useState<{ onTeam: SideId } | null>(null);
   const [tigerRecoil, setTigerRecoil] = useState<{ attackerTeam: SideId } | null>(null);
+  const [attackFocus, setAttackFocus] = useState<{ side: SideId; id: number } | null>(null);
   const [tigerImpact, setTigerImpact] = useState(false);
   const [mermaidPopup, setMermaidPopup] = useState<{ team: SideId } | null>(null);
   const [scoreFlash, setScoreFlash] = useState<ReadonlyMap<string, number>>(EMPTY_SCORE_MAP);
@@ -677,6 +685,7 @@ export function useAnimationQueue(
     setTigerSlash(null);
     setTigerRecoil(null);
     setTigerImpact(false);
+    setAttackFocus(null);
     setMermaidPopup(null);
     setScoreFlash(EMPTY_SCORE_MAP);
     setHpPulse(EMPTY_HP_PULSE_MAP);
@@ -1250,6 +1259,8 @@ export function useAnimationQueue(
         // 판을 끝내는 기술이면 마무리 연출이 그 소리(특허랑이 발톱)를 터지는 순간에 맞춰 이미 틀었다
         const finishing = playFinisherBefore(skillEv);
         const at = cursor;
+        // 개인전 3명+ — 맞는 사람을 잠깐 오른쪽에 세운다(attackFocus). 1:1(편 둘)은 언제나 화면에 둘 다 있다
+        const multiSide = Object.keys(skillEv.hpAfter).length > 2;
 
         // 큰 캡션은 이제 캐치프레이즈("실용신양의 힘!" 류) 대신, 스킬 선택 패널
         // (SkillChoiceBar)의 노란 글씨와 같은 내용을 그대로 보여준다 — "무슨 효과인지"를
@@ -1379,6 +1390,12 @@ export function useAnimationQueue(
             addFloat(`×${multiplierAfter}`, team, 'bonus');
           } else if (animal === 'tiger') {
             // 특허랑이 — 공격자 반동 + 피격자 슬래시/비네트, 양쪽 체력 구슬이 동시에 움직인다.
+            // 개인전 3명+ — 맞는 사람을 판의 오른쪽에 세운다(공격 시작부터 체력이 깎인 뒤 여운까지 — attackFocus)
+            if (multiSide) {
+              const fid = ++floatIdCounter;
+              setAttackFocus({ side: opp, id: fid });
+              sched(() => setAttackFocus(prev => (prev?.id === fid ? null : prev)), TIGER_RECOIL_DUR + TIGER_HIT_DUR + 80 + ATTACK_FOCUS_LINGER_MS);
+            }
             setTigerRecoil({ attackerTeam: team });
             sched(() => setTigerRecoil(null), TIGER_RECOIL_DUR);
             sched(() => {
@@ -1406,7 +1423,7 @@ export function useAnimationQueue(
         }, at);
 
         cursor = animal === 'tiger'
-          ? at + TIGER_RECOIL_DUR + TIGER_HIT_DUR + 80
+          ? at + TIGER_RECOIL_DUR + TIGER_HIT_DUR + 80 + (multiSide ? ATTACK_FOCUS_LINGER_MS : 0)
           : at + EFFECT_DUR;
       }
     }
@@ -1545,6 +1562,7 @@ export function useAnimationQueue(
       setTigerSlash(null);
       setTigerRecoil(null);
       setTigerImpact(false);
+      setAttackFocus(null);
       setRabbitPressure(null);
       setHpPulse(EMPTY_HP_PULSE_MAP);
       setStatusPatch(null);
@@ -1635,6 +1653,7 @@ export function useAnimationQueue(
     rabbitPressure,
     tigerSlash,
     tigerRecoil,
+    attackFocus: attackFocus?.side ?? null,
     tigerImpact,
     mermaidPopup,
     scoreFlash,

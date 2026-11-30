@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { ClientGameState, SideId } from 'shared';
-import { startHpOf } from 'shared';
+import { losesAtZero, startHpOf } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
 import { hpForecastOf, hpForecastText } from '@/lib/hpForecast';
 import { isFinished } from '@/lib/individual';
@@ -162,7 +162,8 @@ export function MobileHpBar({
         </span>
       )}
       {/* 보호막 — 막대에 겹치는 은빛 띠(안쪽 끝에서 바깥으로) */}
-      {enh?.acorn && <ShieldGauge gameState={gameState} side={team} dir={side === 'left' ? 'h-left' : 'h-right'} />}
+      {/* 체력이 0이 되어 터지는 순간 보호막도 0으로 깨진다(2026-11-30 요청 — 출혈은 보호막을 거치지 않아 남아 있었다. 번영전은 0에서도 계속하므로 그대로) */}
+      {enh?.acorn && <ShieldGauge gameState={gameState} side={team} dir={side === 'left' ? 'h-left' : 'h-right'} forceZero={hp <= 0 && losesAtZero(gameState)} />}
       {/* 도토리 카드 배지는 막대 위에 그리지 않는다(2026-11-28 요청) — 모바일은 아래 줄 양 끝의 도토리 버튼, PC는 도토리 카드 더미가 보인다.
           얻기 연출의 빛도 그 버튼 · 더미로 날아간다(여기 다시 그리면 빛이 막대로 날아간다) */}
       {hasExtra && (

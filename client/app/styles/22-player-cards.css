@@ -173,7 +173,8 @@
 }
 .ofan-m .ofan-row { --w: min(210px, 34vw); }
 .ofan-slot { position: relative; flex: 0 0 var(--w); min-height: 0; transition: transform 0.18s ease; }
-.ofan-slot + .ofan-slot { margin-left: min(var(--g), calc((100cqw - 24px - var(--w)) / max(1, var(--n) - 1) - var(--w))); }
+/* --gap-x — 카드 사이(양수 = 띄움 · 음수 = 그만큼 겹침). 아래 겹친 귀퉁이 채우기(::before)가 겹친 폭을 여기서 읽는다 */
+.ofan-slot + .ofan-slot { --gap-x: min(var(--g), calc((100cqw - 24px - var(--w)) / max(1, var(--n) - 1) - var(--w))); margin-left: var(--gap-x); }
 /* R3 — 가리킨(모바일: 누른) 카드가 맨 앞으로 */
 .ofan-slot[data-front] { z-index: 5; transform: translateY(-3%); }
 .ofan-slot > .pcard { max-height: 100%; overflow: hidden; --pcard-fs: calc(var(--w) * 0.068); }
@@ -736,7 +737,8 @@ html:has(.ofan[data-open]) .big-slam { visibility: hidden; }
   position: absolute;
   top: 0;
   left: 0;
-  width: calc(var(--w) * 0.1);
+  /* 폭 = 실제로 겹친 폭(모서리 반지름까지) — 카드가 떨어져 있으면 0이다(2026-11-30: 떨어진 카드 왼쪽에 이 띠가 네모로 삐져나왔다) */
+  width: clamp(0px, calc(var(--gap-x, 0px) * -1), calc(var(--w) * 0.1));
   height: var(--ch, 100%);
   background-image: linear-gradient(
     180deg,
@@ -791,5 +793,21 @@ html:has(.ofan[data-open]) .big-slam { visibility: hidden; }
 /* 레벨 칸 — 모서리 없이(radius 0) 줄의 끝까지 붙고, 아래 음영은 줄(.exp-row)과 같은 안쪽 그림자(2026-11-30 요청) */
 /* 강화전 모든 판 — 개인전 정보 카드와 1:1 판(팀전 화면 GameLayout의 .enh-frame)의 동물 표 */
 :is(.pcard-frame, .ofan-cell, .enh-frame) .exp-row-lv { border-radius: 0; box-shadow: inset 0 -2px 0 rgba(90, 56, 22, 0.18); }
-:is(.pcard-frame, .ofan-cell, .enh-frame) .exp-row-mid + .exp-row-lv { margin-right: calc(var(--exp-w) * -0.035); }
-:is(.pcard-frame, .ofan-cell, .enh-frame) .exp-row > .exp-row-lv:first-child { margin-left: calc(var(--exp-w) * -0.035); }
+/* 줄 끝 쪽 여백(줄 배경)은 그대로 둔다(2026-11-30 요청 — 레벨 칸을 줄 끝에 붙였더니 오른쪽 여백이 사라졌다) */
+
+/* 쿨타임 뒷면(.skill-cool-back — 17-enhance-pc.css)의 모서리 = 테의 안쪽 곡선(2026-11-30 요청 — 뒷면의 테두리와 안쪽이 귀퉁이에서 어긋나 까맸다).
+   뒷면은 버튼의 안쪽 상자(테 안)를 채우는데 border-radius: inherit은 바깥 반지름(9% / 6.63%)을 **자기 크기**로 다시 풀어 테의 안쪽 곡선과 달랐다.
+   안쪽 곡선의 반지름 = 카드 폭 × 9% − 테 두께(세로도 같다 — 6.63% × 1.358 ≈ 9%). 버튼에서 px로 굳혀(등록한 길이 — 카드 칸 .holo-cell의 cqw로
+   계산된다. 버튼 자신도 컨테이너라 뒷면에서 cqw를 쓰면 버튼 안쪽 폭으로 풀린다) 뒷면에 넘긴다 */
+@property --card-inner-r {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 0px;
+}
+.play-cards-grid .skill-choice-panel { --card-inner-r: calc(9cqw - max(3px, 3.4cqw)); }
+.play-cards-grid .skill-cool-back { border-radius: var(--card-inner-r); }
+
+/* 체력이 다 깎여 터질 때 · 다 채웠을 때 · 마무리 연출 동안은 그 체력 막대가 맨 앞(2026-11-30 요청 — 옆의 출혈 · 지속 회복 아이콘(.m-dot-pair —
+   켜질 때 transform 애니메이션으로 제 층을 만든다)이 터지는 빛 위에 그려졌다). PC 가운데 줄(.enh-hp) · 모바일 아래 띠(.m-hp) 모두 */
+.m-hp:is(:has(> .m-hp-burst), :has(> .m-hp-stars), [data-finisher]) { z-index: 30; }
+.enh-hp:has(.m-hp-burst, .m-hp-stars, [data-finisher]) { position: relative; z-index: 30; }

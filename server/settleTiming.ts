@@ -44,6 +44,8 @@ const TL_COLLECT_GROUP_GAP_MS = 150;
 const TL_COLLECT_ORDER: Animal[] = ['sheep', 'rabbit', 'tiger', 'mermaid'];
 const TL_EFFECT_MS = 1200;
 const TL_TIGER_MS = 500 + 900 + 80;
+// 개인전 3명+ — 특허랑이에 맞은 사람을 판의 오른쪽에 세운 채 체력이 깎이는 것을 보여 주는 여운(화면 useAnimationQueue의 ATTACK_FOCUS_LINGER_MS, 2026-11-30)
+const TL_ATTACK_FOCUS_MS = 700;
 const TL_RANK_MS = 1700;
 const TL_FESTIVAL_MS = 900;
 const TL_ACORN_START_MS = 2600; // 첫 도토리 고르기 앞의 "도토리 축제 시작!" 안내(useAnimationQueue의 FESTIVAL_START_INFO_DUR)
@@ -95,7 +97,10 @@ function settleTimelineMs(events: GameEvent[], enhance: boolean): number {
   // 싹쓸이는 정산 바로 뒤, 짝 효과보다 먼저 재생된다
   if (events.some(e => e.type === 'sweep')) cursor += TL_SWEEP_MS;
   for (const ev of events) {
-    if (ev.type === 'skillApplied' && ev.level > 0) cursor += ev.animal === 'tiger' ? TL_TIGER_MS : TL_EFFECT_MS;
+    if (ev.type === 'skillApplied' && ev.level > 0) {
+      cursor += ev.animal === 'tiger' ? TL_TIGER_MS : TL_EFFECT_MS;
+      if (ev.animal === 'tiger' && Object.keys(ev.hpAfter).length > 2) cursor += TL_ATTACK_FOCUS_MS;
+    }
     else if (ev.type === 'ranked') cursor += TL_RANK_MS;
   }
   cursor += events.filter(e => e.type === 'enhanceTick').length * TL_TICK_MS;
