@@ -85,6 +85,10 @@ v1 구현(`components/lobby/*`, 임시 에셋 `public/tmp/*`, `lib/lobbyAssets.t
 
 ## 2. 상태 머신
 
+> **2026-11-30 — 맨 앞에 `'title'`(카드 세 장 메뉴)이 생겼다**(`docs/OPENING_ROADMAP.md` 2안): `title ─게임 시작→ kind ─일반전/강화전→ home …`,
+> `kind`의 뒤로가기는 `title`. 덱을 눌러 세 장을 펼치고, [나가기]는 세 장을 덱으로 되돌린다(단계는 `title` 그대로). 초대 링크는 `title` · `kind`를 건너뛰고,
+> 측정 · 자동화는 `?opening=skip`으로 `kind`부터 시작한다(`measureLobby.mjs`). 아래 그림은 2026-09 처음 설계 그대로다(그 뒤 `kind` · `create` 고르기 단계가 늘었다 — CLAUDE.md 로비 절).
+
 ```
                 ┌──────────────────────────────────────────────┐
                 │                                              ▼

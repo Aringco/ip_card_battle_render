@@ -9,6 +9,7 @@ import { EnhanceForm } from './EnhanceForm';
 import { CreateRoomForm } from './CreateRoomForm';
 import { IndividualRoomForm } from './IndividualRoomForm';
 import { JoinRoomForm } from './JoinRoomForm';
+import { TitleMenu } from './TitleMenu';
 
 /**
  * 로비 단계. 혼자 놀기도 다같이 놀기처럼 두 갈래다 — 'solo'는 **고르는 단계**(일반 모드 · 강화 모드 두 패널),
@@ -17,7 +18,7 @@ import { JoinRoomForm } from './JoinRoomForm';
  * 그 전에는 'create'가 곧 폼이었고 방 종류는 폼 제목 줄의 토글로 골랐다).
  */
 export type Stage =
-  | 'kind' | 'home' | 'solo' | 'soloNormal' | 'soloEnhance'
+  | 'title' | 'kind' | 'home' | 'solo' | 'soloNormal' | 'soloEnhance'
   | 'multi' | 'create' | 'createTeam' | 'createIndividual' | 'join';
 
 /**
@@ -27,8 +28,9 @@ export type Stage =
  */
 export type LobbyKind = 'normal' | 'enhance';
 
-/** 뒤로가기 한 단계 — 폼은 고르는 단계(multi · create)로, 고르는 단계는 home으로, home은 첫 갈림길로. */
-export const BACK_OF: Record<Exclude<Stage, 'kind'>, Stage> = {
+/** 뒤로가기 한 단계 — 폼은 고르는 단계(multi · create)로, 고르는 단계는 home으로, home은 첫 갈림길로, 첫 갈림길은 카드 세 장 메뉴('title')로. */
+export const BACK_OF: Record<Exclude<Stage, 'title'>, Stage> = {
+  kind: 'title',
   home: 'kind',
   solo: 'home',
   soloNormal: 'home',
@@ -40,7 +42,7 @@ export const BACK_OF: Record<Exclude<Stage, 'kind'>, Stage> = {
   join: 'multi',
 };
 /** 고른 쪽에 따라 건너뛴 단계를 되짚지 않는다 — 강화전의 개인전 폼은 방 만들기 고르기(팀전 · 개인전)를 거치지 않았다. */
-export function backOf(stage: Exclude<Stage, 'kind'>, kind: LobbyKind): Stage {
+export function backOf(stage: Exclude<Stage, 'title'>, kind: LobbyKind): Stage {
   return kind === 'enhance' && stage === 'createIndividual' ? 'multi' : BACK_OF[stage];
 }
 
@@ -87,7 +89,8 @@ export interface LobbyStageProps {
   onCreateTeamRoom: () => void;
   onCreateIndividualRoom: () => void;
   onJoinRoom: () => void;
-
+  /** 카드 흐름의 [도토리 카드] — 갤러리 북(/cards)으로 */
+  onOpenCards: () => void;
 }
 
 /**
@@ -151,6 +154,7 @@ export function LobbyStage(props: LobbyStageProps) {
     // 뒤로 나온 경우 — 방금 닫힌 폼의 패널로 돌아간다
     // 혼자 놀기 폼은 고르기 단계 없이 home에서 열리므로 혼자 놀기 패널로, 강화전의 개인전 폼은 방 만들기 패널로 돌아간다
     const panelTarget =
+      from === 'title' ? kindNormalRef :
       from === 'home' ? (enhance ? kindEnhanceRef : kindNormalRef) :
       from === 'soloNormal' || from === 'soloEnhance' || from === 'solo' ? soloPanelRef :
       from === 'createTeam' ? createTeamPanelRef :
@@ -171,6 +175,9 @@ export function LobbyStage(props: LobbyStageProps) {
 
   return (
     <div className="lobby-stage" data-stage={stage} data-kind={kind} data-from={stageFrom.current.from ?? undefined}>
+      {/* ── 카드 세 장 메뉴(2026-11-30 — 로비의 첫 단계, docs/OPENING_ROADMAP.md): 덱을 눌러 펼치고 [게임 시작]이 첫 갈림길로 ── */}
+      <TitleMenu stage={stage} kind={kind} onGo={onGo} onKind={props.onKind} onOpenCards={props.onOpenCards} />
+
       {/* ── 첫 갈림길: 일반전 / 강화전 — 스테이지 위에 겹쳐 있다가 고르면 옅어지며 아래 두 열(혼자 · 다같이)이 드러난다 ── */}
       <div className="kind-picker" inert={stage !== 'kind'}>
         <section className="stage-col">
@@ -200,7 +207,7 @@ export function LobbyStage(props: LobbyStageProps) {
       </div>
 
       {/* ── 좌측 열: 싱글플레이 ─────────────────────────────────────────── */}
-      <section className="stage-col stage-col-solo" inert={inMulti || stage === 'kind'}>
+      <section className="stage-col stage-col-solo" inert={inMulti || stage === 'kind' || stage === 'title'}>
         <ModePanel
           panelRef={soloPanelRef}
           className="stage-panel stage-panel-solo"
@@ -269,7 +276,7 @@ export function LobbyStage(props: LobbyStageProps) {
       </section>
 
       {/* ── 우측 열: 멀티플레이 ─────────────────────────────────────────── */}
-      <section className="stage-col stage-col-multi" inert={inSolo || stage === 'kind'}>
+      <section className="stage-col stage-col-multi" inert={inSolo || stage === 'kind' || stage === 'title'}>
         <ModePanel
           panelRef={multiPanelRef}
           className="stage-panel stage-panel-multi"

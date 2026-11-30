@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const URL_BASE = process.env.LOBBY_URL ?? 'http://localhost:3200/';
+// ?opening=skip — 오프닝(덱 · 카드 세 장 메뉴, 2026-11-30)을 건너뛰고 첫 갈림길('kind')에서 시작한다
 const CHROME = process.env.CHROME_PATH ?? 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
 const OUT = path.resolve('lobby-shots');
 const SETTLE = 900; // 확장 300ms + 폼 페이드 200ms 가 끝나고도 남는 여유
@@ -158,10 +159,12 @@ const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new'
 const results = [];
 const errors = [];
 
-/** 로비 첫 갈림길 — 일반전(첫 패널) / 강화전(둘째 패널) */
+/** 로비 첫 갈림길 — 일반전 / 강화전 카드(2026-11-30 — 카드 흐름 TitleMenu. 고른 카드가 왼쪽으로 옮겨 가는 연출이 끝날 때까지 기다린다) */
 async function pickKind(page, kind) {
-  await page.click(`.kind-picker > .stage-col:nth-child(${kind === 'enhance' ? 2 : 1}) > .stage-panel`);
-  await sleep(SETTLE);
+  // 뒤로가기로 돌아온 직후에는 카드가 덱으로 들어갔다 다시 나오는 중이라 누름을 받지 않는다 — 다 펼쳐질 때까지 기다린다
+  await page.waitForSelector('.title-menu[data-scene="kind"][data-phase="open"]', { timeout: 15000 });
+  await page.click(`.flow-group[data-group="kind"] .title-slot-${kind === 'enhance' ? 'enhance' : 'normal'} .title-face-body`);
+  await sleep(SETTLE + 1200);
 }
 
 for (const vp of VIEWPORTS) {
@@ -170,7 +173,7 @@ for (const vp of VIEWPORTS) {
   page.on('pageerror', e => errors.push(`${vp.w}x${vp.h} PAGEERROR: ${e.message}`));
   page.on('console', m => { if (m.type() === 'error') errors.push(`${vp.w}x${vp.h} ${m.text()}`); });
 
-  await page.goto(URL_BASE, { waitUntil: 'networkidle2' });
+  await page.goto(`${URL_BASE}?opening=skip`, { waitUntil: 'networkidle2' });
   await page.waitForSelector('.lobby-safe', { timeout: 60000 }); // LoadingScreen 통과 대기
   await sleep(1000);
 
@@ -227,7 +230,7 @@ for (const vp of VIEWPORTS) {
 
   // 개인전을 고른 방 만들기 — 팀 이름 두 칸과 자리 선택이 사라진다. **접힌 상태를 먼저** 잰다
   // (접힌 폼은 스크롤이 잠겨 있어 넘치면 [게임 규칙] 버튼이 잘린다 — 위 주석 참고).
-  await page.goto(URL_BASE, { waitUntil: 'networkidle2' });
+  await page.goto(`${URL_BASE}?opening=skip`, { waitUntil: 'networkidle2' });
   await page.waitForSelector('.lobby-safe', { timeout: 60000 });
   await sleep(1000);
   await pickKind(page, 'normal');
@@ -237,7 +240,7 @@ for (const vp of VIEWPORTS) {
   const ind = await measure(page, `individual@${tag}`);
   results.push(ind);                                              await shot('6b-create-individual');
   // 강화전 — 다같이 놀기가 두 열(방 만들기 · 방 참가하기)이고, 방 만들기는 곧바로 강화 개인전 폼이다
-  await page.goto(URL_BASE, { waitUntil: 'networkidle2' });
+  await page.goto(`${URL_BASE}?opening=skip`, { waitUntil: 'networkidle2' });
   await page.waitForSelector('.lobby-safe', { timeout: 60000 });
   await sleep(1000);
   await pickKind(page, 'enhance');
@@ -249,7 +252,7 @@ for (const vp of VIEWPORTS) {
   results.push(await measure(page, `individual+rules@${tag}`));    await shot('6c-create-individual-rules');
 
   // 초대 링크 **없이** 연 참가 폼 — 평소에 보게 되는 화면이다
-  await page.goto(URL_BASE, { waitUntil: 'networkidle2' });
+  await page.goto(`${URL_BASE}?opening=skip`, { waitUntil: 'networkidle2' });
   await page.waitForSelector('.lobby-safe', { timeout: 60000 });
   await sleep(1000);
   await pickKind(page, 'normal');

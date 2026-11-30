@@ -5,13 +5,13 @@ import { useRouter } from 'next/navigation';
 import type { GameSettings, Seat } from 'shared';
 import { DEFAULT_SETTINGS, ENHANCE_SETTINGS, isPlayingSeat, randomNickname } from 'shared';
 import { useWebSocket } from '@/hooks/useWebSocket';
-import { playBgm } from '@/lib/bgm';
 import { HowToPlayModal } from '@/components/ui/HowToPlayModal';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
 import { LOBBY_ASSETS, TABLE_IS_STANDIN } from '@/lib/lobbyAssets';
 import { useEnhanceSkin } from '@/lib/skin';
 import { LobbyHero } from '@/components/lobby/LobbyHero';
 import { LobbyStage, backOf, type Stage } from '@/components/lobby/LobbyStage';
+import { peekCardsReturn, startLobbyBgm } from '@/components/lobby/opening/OpeningLayer';
 import type { IndividualKind } from '@/components/lobby/IndividualRoomForm';
 import { BackButton } from '@/components/lobby/BackButton';
 import { WaitingRoom } from '@/components/lobby/WaitingRoom';
@@ -62,10 +62,8 @@ export default function LobbyPage() {
     return () => document.removeEventListener('focusin', onFocus);
   }, []);
 
-  // 로비/대기실 BGM — 입장 즉시부터 게임 시작 전까지 계속 재생
-  useEffect(() => {
-    playBgm('/sounds/bgm_main.mp3', 0.6);
-  }, []);
+  // 로비/대기실 BGM — 게임 시작 전까지 계속 재생. 로비의 카드 흐름(TitleMenu)이 튼다: 오프닝이 있으면 어둠이 다 걷히는 순간,
+  // 없으면 곧바로(2026-11-30 요청). 대기실로 곧장 들어오면(재접속) 카드 흐름이 그려지지 않으므로 아래 대기실 이펙트가 튼다.
 
   const [nickname, setNickname] = useState('');
   // 닉네임을 비워두고 시작하는 사람에게 그대로 쓰이는 무작위 이름(placeholder에도 보인다).
@@ -79,7 +77,7 @@ export default function LobbyPage() {
   const [team, setTeam] = useState<Seat>('A');
   const spectatorSeat = !isPlayingSeat(team);
   // 개인전 방의 규칙 — 일반 / 강화(방 종류 팀전·개인전은 방 만들기의 두 패널이 정한다 — LobbyStage)
-  const [individualKind, setIndividualKind] = useState<IndividualKind>('normal');
+  const [individualKind, setIndividualKind] = useState<IndividualKind>(() => peekCardsReturn()?.kind ?? 'normal');
   const [teamName, setTeamName] = useState('');
   // 방을 만드는 쪽만 입력할 수 있다 — 아직 아무도 들어오지 않은 반대편 팀의 이름까지
   // 미리 정해둔다(비워두면 기존처럼 실제 참가자가 자기 팀 이름을 직접 고른다).
@@ -87,7 +85,12 @@ export default function LobbyPage() {
   const [joinRoomId, setJoinRoomId] = useState('');
   // 초대 링크로 들어왔는지 — 참가 화면에 "방 코드는 이미 채워뒀다"는 안내를 띄우는 용도
   const [arrivedByInvite, setArrivedByInvite] = useState(false);
-  const [stage, setStage] = useState<Stage>('kind');
+  // 첫 단계는 카드 세 장 메뉴('title' — 2026-11-30, docs/OPENING_ROADMAP.md). 측정 · 자동화는 ?opening=skip으로 첫 갈림길('kind')부터
+  // 도토리 카드(갤러리 북)에서 돌아오면 떠난 단계로(그 장면의 카드가 다시 드로우된다 — TitleMenu)
+  const [stage, setStage] = useState<Stage>(() => peekCardsReturn()?.stage ?? 'title');
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('opening') === 'skip') setStage(s => (s === 'title' ? 'kind' : s));
+  }, []);
   const [showHowTo, setShowHowTo] = useState(false);
   // 방장(방을 만드는 쪽)만 정하는 게임 규칙 — 방 생성/싱글 모드 시작 화면에서 함께 입력받는다.
   const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
@@ -103,7 +106,8 @@ export default function LobbyPage() {
     if (!code) return;
     setJoinRoomId(code.trim().toUpperCase().slice(0, 4));
     setArrivedByInvite(true);
-    setStage(s => (s === 'kind' || s === 'home' ? 'join' : s));
+    // 오프닝 · 카드 세 장 메뉴도 건너뛴다(로드맵 §1)
+    setStage(s => (s === 'title' || s === 'kind' || s === 'home' ? 'join' : s));
     // 주소창에서 쿼리를 지워, 나중에 새로고침하거나 방을 나갔을 때 다시 끌려가지 않게 한다.
     window.history.replaceState(null, '', window.location.pathname);
   }, []);
@@ -136,17 +140,20 @@ export default function LobbyPage() {
     if (meInLobby) sessionStorage.setItem('cardBattle_team', meInLobby.team);
   }, [ws.lobbyPlayers, ws.memberId]);
 
-  /** 뒤로가기 — 한 단계씩(폼 → 고르기 → home → 첫 갈림길). */
+  /** 뒤로가기 — 한 단계씩(폼 → 고르기 → home → 첫 갈림길 → 카드 세 장 메뉴). */
   const goBack = useCallback(() => {
-    setStage(s => (s === 'kind' ? s : backOf(s, individualKind)));
+    setStage(s => (s === 'title' ? s : backOf(s, individualKind)));
   }, [individualKind]);
 
   const inWaitingRoom = ws.roomId !== null;
+  useEffect(() => {
+    if (inWaitingRoom) startLobbyBgm();
+  }, [inWaitingRoom]);
   // 강화전 겉모양(CSS로 그린 버튼 · 입력칸 · 자리 버튼 — lib/skin.ts) — 강화전을 고른 뒤의 로비 · 강화 방의 대기실
-  useEnhanceSkin(inWaitingRoom ? ws.lobbyEnhance : individualKind === 'enhance' && stage !== 'kind');
+  useEnhanceSkin(inWaitingRoom ? ws.lobbyEnhance : individualKind === 'enhance' && stage !== 'kind' && stage !== 'title');
 
   useEffect(() => {
-    if (stage === 'kind' || inWaitingRoom) return;
+    if (stage === 'title' || inWaitingRoom) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !showHowTo) goBack();
     };
@@ -315,8 +322,9 @@ export default function LobbyPage() {
                 onCreateTeamRoom={handleCreateTeamRoom}
                 onCreateIndividualRoom={handleCreateIndividualRoom}
                 onJoinRoom={handleJoinRoom}
+                onOpenCards={() => router.push('/cards')}
               />
-              <BackButton hidden={stage === 'kind'} onClick={goBack} />
+              <BackButton hidden={stage === 'title'} onClick={goBack} />
             </>
           )}
         </div>
