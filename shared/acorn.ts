@@ -79,6 +79,8 @@ export interface AcornStats {
   pierce: number;
   /** 상대 보호막 % 무시 */
   shieldPierce: number;
+  /** 공격할 때 상대 보호막 획득 −%(1턴 — 회복 효율 감소의 보호막판, 2026-11-30) */
+  shieldCut: number;
   /** 나를 노리는 기술 회피 % */
   evade: number;
   /** 기술 추가 발동 확률 % · 그때 더하는 효과의 % (턴당 1회) */
@@ -116,6 +118,8 @@ export const ACORN_CAPS = {
   proc: 50,
   /** 회복 효율 감소 총합 */
   healCut: 100,
+  /** 보호막 획득 감소 총합 — 100이면 보호막을 아예 못 얻게 되므로 그보다 낮게 둔다(2026-11-30) */
+  shieldCut: 80,
 } as const;
 
 /** 카드 효과 하나 — 'stat'은 영구 능력치, 나머지는 고르는 순간 한 번 · 충전 · 조건 발동 */
@@ -275,18 +279,22 @@ const ACORN_CARDS_BASE: readonly AcornCardDef[] = [
   card('t2d', 'tiger', 2, '회복금지 가처분', 'ban', 'animal', [S('healCut', 15)]),
   card('t2e', 'tiger', 2, '권리범위 확인심판', 'key', 'animal', [S('pierce', 30), S('shieldPierce', 10)]),
   card('t2f', 'tiger', 2, '손해배상 청구', 'drop', 'animal', [S('bleedFlat', 4)]),
+  // 보호막 획득 감소(2026-11-30 요청 — 은빛 · 황금 · 무지개빛에 한 장씩). 합은 ACORN_CAPS.shieldCut까지
+  card('t2g', 'tiger', 2, '무효심판 청구', 'ban', 'animal', [S('shieldCut', 25)]),
   card('t3a', 'tiger', 3, '특허 독점 실시', 'sword', 'animal', [S('dmg', 20)]),
   card('t3b', 'tiger', 3, '출혈 기술 특허', 'drop', 'animal', [S('bleed', 25), S('bleedTurns', 1)]),
   card('t3c', 'tiger', 3, '침해금지 명령', 'ban', 'animal', [S('healCutBleed', 25)]),
   card('t3d', 'tiger', 3, '특허권 범위 확장', 'layers', 'animal', [S('bleed', 20), S('dmgBleed', 10)]),
   card('t3e', 'tiger', 3, '가처분 집행', 'key', 'animal', [S('shieldPierce', 35), S('pierce', 15)]),
   card('t3f', 'tiger', 3, '손해배상 판결', 'target', 'animal', [S('dmgHalf', 18)]),
+  card('t3g', 'tiger', 3, '무효 심결', 'ban', 'animal', [S('shieldCut', 45)]),
   card('t4a', 'tiger', 4, '특허권 절대 독점', 'crown', 'animal', [S('dmg', 35)]),
   card('t4b', 'tiger', 4, '치명적 출혈 특허', 'drop', 'animal', [S('bleed', 35), S('bleedTurns', 2)]),
   card('t4c', 'tiger', 4, '독점권 최종 행사', 'ban', 'animal', [S('healCutBleed', 50)]),
   card('t4d', 'tiger', 4, '침해금지 가처분 확정', 'key', 'animal', [S('shieldPierce', 60), S('pierce', 40)]),
   card('t4e', 'tiger', 4, '손해배상 최종 판결', 'drop', 'animal', [S('bleedFlat', 8)]),
   card('t4f', 'tiger', 4, '특허권 처분 명령', 'target', 'animal', [S('dmgExec', 35)]),
+  card('t4g', 'tiger', 4, '특허 무효 확정', 'ban', 'animal', [S('shieldCut', 70)]),
 
   // ── 다이아 도토리 — 공통(어느 단계의 축제에나 섞여 나온다) ─────────────────
   // 황금과 무지개빛 사이의 등급(2026-11-08 요청). 특정 동물에 묶이지 않고 내 모든 기술 · 체력에 든다.
@@ -496,7 +504,7 @@ export function drawAcornOptions(
 const ZERO_STATS: AcornStats = {
   dmg: 0, dmgBleed: 0, dmgHalf: 0, dmgExec: 0, bleed: 0, bleedTurns: 0, bleedFlat: 0,
   regen: 0, regenFlat: 0, regenTurns: 0, regenCap: 0, guard: 0, guardFirst: 0, guardLow: 0, bleedGuard: 0,
-  skill: 0, exp: 0, divIgnore: 0, healCut: 0, healCutBleed: 0, pierce: 0, shieldPierce: 0, evade: 0,
+  skill: 0, exp: 0, divIgnore: 0, healCut: 0, healCutBleed: 0, pierce: 0, shieldPierce: 0, shieldCut: 0, evade: 0,
   procPct: 0, procAmt: 0, healShield: 0, regenShield: 0, reflectPct: 0, reflectAmt: 0, cdProc: 0, expProcPct: 0, expProcAmt: 0,
 };
 
@@ -597,6 +605,7 @@ const STAT_TEXT: Record<AcornStatKey, (v: number) => string> = {
   healCutBleed: v => `출혈 중인 상대를 공격하면 회복 효율 −${v}% (1턴)`,
   pierce: v => `상대의 피해 감소를 ${v}% 무시`,
   shieldPierce: v => `상대 보호막을 ${v}% 무시`,
+  shieldCut: v => `공격하면 상대 보호막 획득 −${v}% (1턴)`,
   evade: v => `나를 노리는 기술을 ${v}% 확률로 회피`,
   procPct: v => `추가 발동 확률 +${v}%`,
   procAmt: v => `추가 발동량 ${v}%`,
@@ -652,6 +661,7 @@ const SUMMARY_CAP: Partial<Record<AcornStatKey, number>> = {
   bleedGuard: ACORN_CAPS.bleedGuard,
   evade: ACORN_CAPS.evade,
   healCut: ACORN_CAPS.healCut,
+  shieldCut: ACORN_CAPS.shieldCut,
 };
 /** 확률 · 양이 짝인 능력치 — 한 줄로 묶어 쓴다(확률은 합, 양은 큰 쪽 — acornStatsOf) */
 const SUMMARY_PAIRED = new Set<AcornStatKey>(['procPct', 'procAmt', 'reflectPct', 'reflectAmt', 'expProcPct', 'expProcAmt']);

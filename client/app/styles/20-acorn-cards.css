@@ -258,7 +258,7 @@ b[data-rarity='rainbow'] {
 .book-slot:focus-visible { outline: 3px solid #b45309; outline-offset: 3px; }
 .book-slot:not([data-owned]) .acorn-card { filter: grayscale(1) brightness(0.72) contrast(0.92); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3); }
 .book-slot:not([data-owned]) .acorn-card-holo { display: none; }
-.book-slot:not([data-owned]) .acorn-card[data-skin] { animation: none; }
+.book-slot:not([data-owned]) .acorn-card[data-skin]::before { animation: none; }
 .book-lock {
   position: absolute;
   top: -6px;

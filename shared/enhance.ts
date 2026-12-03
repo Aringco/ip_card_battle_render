@@ -1,6 +1,6 @@
 import type { Animal, GameSettings, Place, SecondComp, SideId } from './types';
 import { PLACE_ANIMALS } from './types';
-import { SETTINGS_LIMITS, THRESHOLDS, clampSettings } from './constants';
+import { ENHANCE_DRAW_PACE, SETTINGS_LIMITS, THRESHOLDS, clampSettings } from './constants';
 import type { AcornState } from './acorn';
 import type { SettingsLimits } from './constants';
 
@@ -139,7 +139,8 @@ export const ENHANCE_SLAM_FROM = 5;
  * 다음 장은 앞 장이 닿은 뒤(enhanceSlamLandMs)에 떠오른다. 서버의 연출 유예(room.ts settleTimelineMs)도 이 값을 쓴다.
  */
 export function enhanceSlamMs(num: number): number {
-  return num >= 10000 ? 1000 : num >= 1000 ? 900 : num >= 100 ? 780 : num >= 10 ? 680 : 600;
+  const base = num >= 10000 ? 1000 : num >= 1000 ? 900 : num >= 100 ? 780 : num >= 10 ? 680 : 600;
+  return Math.round(base * ENHANCE_DRAW_PACE);
 }
 /** 큰 카드가 제자리에 닿는 순간(연출 시작부터 ms) — 그때 카드가 줄에 나타나고 흙먼지 · 충격파가 퍼진다. 다음 큰 카드는 이때 떠오른다. */
 export function enhanceSlamLandMs(num: number): number {
@@ -206,10 +207,12 @@ export const ENHANCE_SHEEP_COOLDOWN_CARDS: readonly number[] = [0, 0, 0, 0, 0, 1
 /** 상표토끼 Lv.6부터 — 나에게 걸린 부정한 효과(효과 감소 ÷N · 출혈) 중 무작위 하나의 남은 턴을 이만큼 줄인다(Max는 정화) */
 export const ENHANCE_RABBIT_CLEANSE: readonly number[] = [0, 0, 0, 0, 0, 1, 1, 2, 2, 3, Infinity];
 /**
- * 상표토끼 — 즉시 회복량(회복 효율 감소 뒤)의 이 %를 보호막으로 더한다(2026-11-17 상향). **등급(승격)마다 한 계단**이다 —
- * 브론즈 Lv.1~3 · 실버 Lv.4~7 · 골드 Lv.8~10 · 무지개 Max. 보호막 상한(시작 체력의 20% — 도토리 카드와 같은 그릇)을 넘는 몫은 버린다.
+ * 상표토끼의 부가 능력 — **회복량의 50%**를 보호막으로 더한다(2026-11-30 요청 — 그 전에는 등급마다 20 · 30 · 40 · Max 60%).
+ * 회복량은 배율 · 도토리 %까지 든 즉시 회복 값이고 **실제로 오른 체력이 아니다** — 회복 효율 감소(healCut)와 섬멸전의 체력 상한(capHeal)을
+ * 거치기 전 값이라, 체력이 가득 차 회복이 0이어도 보호막은 그대로 생긴다(카드에 적힌 "보호막 +N" 그대로). 엔진(skills.ts)과
+ * 화면 미리보기(lib/skills.ts의 shieldAdd)가 같은 기준을 써야 한다. 보호막 상한은 섬멸전만(addShield — 목표 체력).
  */
-export const ENHANCE_RABBIT_SHIELD_PCT: readonly number[] = [20, 20, 20, 30, 30, 30, 30, 40, 40, 40, 60];
+export const ENHANCE_RABBIT_SHIELD_PCT: readonly number[] = [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50];
 /** 상표토끼 — 지속 회복에 더하는 턴 수(최대 ENHANCE_REGEN_MAX_TURNS) */
 export const ENHANCE_RABBIT_REGEN_TURNS: readonly number[] = [1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4];
 /** 특허랑이 — 상대에게 쌓는 출혈 턴 수(최대 ENHANCE_BLEED_MAX_TURNS) */
@@ -324,6 +327,11 @@ export function enhanceHealAfterCut(heal: number, cutPct: number): number {
   return Math.max(0, Math.round(heal * (1 - Math.min(100, cutPct) / 100)));
 }
 
+/** 보호막 획득 감소를 거친 보호막(반올림) — 엔진 addShield와 화면 미리보기가 같이 쓴다 */
+export function enhanceShieldAfterCut(shield: number, cutPct: number): number {
+  return enhanceHealAfterCut(shield, cutPct);
+}
+
 /**
  * Lv.Max의 **별도 배수**(2026-10-29) — Max에 닿은 뒤에도 경험치는 계속 쌓이고, 임계값(10 · 20)을 한 번 더 채울 때마다 ×1씩 오른다
  * (Max에 막 닿았을 때 ×1 → 한 번 더 채우면 ×2 → ×3 …). Max가 아니면 1.
@@ -425,6 +433,11 @@ export interface EnhanceStatus {
   /** 회복 효율 감소(상대 특허랑이 Lv.6+ — 그 편의 다음 1턴). 그동안 그 편의 모든 회복(기술 · 지속 회복)이 줄어든다. */
   healCut: Record<SideId, EnhanceHealCut>;
   /**
+   * 보호막 획득 감소(상대 특허랑이의 도토리 카드 — 그 편의 다음 1턴, 2026-11-30). 그동안 그 편이 얻는 모든 보호막(상표토끼 · 도토리 카드)이 줄어든다.
+   * 회복 효율 감소와 같은 자리에서 준다. 예전 판의 상태에는 없을 수 있다.
+   */
+  shieldCut?: Record<SideId, EnhanceHealCut>;
+  /**
    * 기술 회피 확률(%, 내 디자인어 Lv.Max) — 쓴 순간부터 그 편의 다음 차례가 시작될 때까지(엔진 advanceTurn이 지운다).
    * 나를 노리는 기술마다 따로 굴려, 피하면 그 기술이 나에게 거는 것(피해 · 출혈 · 회복 감소 · 이로운 효과 제거 ·
    * 배율 나누기 · 효과 ÷10)이 하나도 들지 않는다. 0이면 없다. 예전 판의 상태에는 없을 수 있다.
@@ -444,6 +457,7 @@ export function cloneEnhanceStatus(e: EnhanceStatus): EnhanceStatus {
     bleed: copy(e.bleed),
     regen: copy(e.regen),
     healCut: copy(e.healCut),
+    shieldCut: copy(e.shieldCut),
     evade: { ...(e.evade ?? {}) },
     shield: { ...(e.shield ?? {}) },
   };
@@ -536,6 +550,12 @@ export function enhanceEvadeOf(state: { enhance?: EnhanceState | null }, side: S
 /** 이 편의 지금 회복 효율 감소(%) — 강화 판이 아니거나 걸린 것이 없으면 0 */
 export function enhanceHealCutOf(state: { enhance?: EnhanceState | null }, side: SideId): number {
   const c = state.enhance?.healCut?.[side];
+  return c && c.turns > 0 ? c.pct : 0;
+}
+
+/** 이 편의 지금 보호막 획득 감소(%) — 강화 판이 아니거나 걸린 것이 없으면 0 */
+export function enhanceShieldCutOf(state: { enhance?: EnhanceState | null }, side: SideId): number {
+  const c = state.enhance?.shieldCut?.[side];
   return c && c.turns > 0 ? c.pct : 0;
 }
 

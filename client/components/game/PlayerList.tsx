@@ -21,14 +21,17 @@ export function PlayerList({
             data-player-anchor={`${team}:${i}`}
             // 글자·안여백은 `.play-team-member`(globals.css)가 무대 크기를 따라 정한다 —
             // 고정 크기로 두면 좁은 칸에서 이 줄이 경험치 네 줄을 밀어낸다.
-            className={`play-team-member rounded-full truncate transition-all ${
+            className={`play-team-member rounded-full transition-all ${
               isActive
                 ? 'glow-pulse bg-jungle-700 text-white font-bold'
                 : 'bg-jungle-50 text-jungle-800'
             }`}
           >
-            {isActive && <span className="mr-1">▶</span>}
-            {name}
+            {/* 말줄임은 안쪽이 한다 — 바깥이 자르면 둘레의 빛(.glow-pulse::before)까지 잘린다 */}
+            <span className="block truncate">
+              {isActive && <span className="mr-1">▶</span>}
+              {name}
+            </span>
           </div>
         );
       })}

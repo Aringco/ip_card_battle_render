@@ -168,22 +168,53 @@ export const SHEEP_SAFETY_CAP = 40;
 // ─── 뽑기 연출 간격 — 화면(client/lib/drawTiming.ts → useAnimationQueue)과 서버의 연출 유예(room.ts settleGraceMs)가 같은 값을 쓴다 ───
 // ⚠️ 서버가 연출 길이를 짧게 잡으면 컴퓨터의 다음 수가 연출 도중에 도착하고, 화면은 그 갱신을 받는 순간 진행 중이던 연출을
 //    걷어내고 서버 상태로 맞춘다 — 뽑기 도중에 판이 "초기화"되는 것처럼 보인다(2026-10-29, 예약 100장).
+/**
+ * 카드 강화 판의 뽑기 연출 빠르기 — 1이면 일반 판과 같고 0.5면 걸리는 시간이 절반이다(2026-12-03 요청 — 장수가 많을수록 너무 오래 걸렸다).
+ * 슬롯 · 울 볼 · 장 간격 · 큰 카드의 쿵(enhanceSlamMs)이 모두 이 값을 따른다. 화면과 서버의 연출 유예가 함께 바뀌므로 빠르기는 여기만 고친다.
+ */
+export const ENHANCE_DRAW_PACE = 0.5;
+export interface DrawTiming {
+  /** 동물 · 숫자가 빠르게 순환하는 시간 */
+  spin: number;
+  /** 확정된 값을 잠깐 보여 주는 시간 */
+  hold: number;
+  /** 스택으로 날아가는 시간 */
+  fly: number;
+  /** 위 셋의 합 */
+  slot: number;
+  /** 예약 뽑기의 울 볼이 장소까지 굴러가는 시간 */
+  ball: number;
+  /** 카드가 줄에 나타나는 순간 — 슬롯이 끝나기 이만큼 전 */
+  appearLead: number;
+  /** 슬롯이 뜨고 카드 소리가 나기까지 */
+  soundAt: number;
+  /** 장소 한 번에 여러 장이 나올 때 다음 장까지의 간격(카드 강화 판만 쓴다) */
+  placeStep: number;
+}
+function makeDrawTiming(pace: number): DrawTiming {
+  const ms = (v: number) => Math.round(v * pace);
+  const [spin, hold, fly] = [ms(650), ms(320), ms(380)];
+  return { spin, hold, fly, slot: spin + hold + fly, ball: ms(500), appearLead: ms(120), soundAt: ms(300), placeStep: ms(220) };
+}
+const DRAW_TIMING = { normal: makeDrawTiming(1), enhance: makeDrawTiming(ENHANCE_DRAW_PACE) };
+/** 카드 한 장이 나오는 연출의 시간표 — 화면(useAnimationQueue · 슬롯 · 울 볼)과 서버(settleTiming)가 같은 것을 쓴다 */
+export function drawTiming(enhance: boolean): DrawTiming {
+  return enhance ? DRAW_TIMING.enhance : DRAW_TIMING.normal;
+}
 /** 예약 뽑기(실용신양·도토리 축제) 연쇄에서 다음 장이 시작되기까지의 간격 */
 export const ROLL_DRAW_STEP_MS = 300;
-/** 카드 강화 — 장소 한 번에 여러 장이 나올 때 다음 장까지의 간격 */
-export const PLACE_DRAW_STEP_MS = 220;
 // 예약 뽑기 롤 하나(실용신양·도토리 축제)는 **마지막 장이 자리에 앉기까지 5초 안에** 끝난다(2026-10-30 요청 — 전에는 장 간격만 12초로
 // 묶어 마지막 장의 연출까지 14초 가까이 걸렸다). 장이 적으면 0.3초 간격 그대로이고, 많을수록 간격을 좁혀 한꺼번에 쏟아낸다.
-// 마지막 장의 꼬리(울 볼 0.5초 + 슬롯 1.35초 — 화면 drawTiming의 WOOL_BALL_DUR · SLOT_TOTAL_DUR)를 빼고 남은 시간에 간격을 나눠 담는다.
+// 마지막 장의 꼬리(울 볼 0.5초 + 슬롯 1.35초 — 위 drawTiming의 ball · slot)를 빼고 남은 시간에 간격을 나눠 담는다.
 const ROLL_TOTAL_MAX_MS = 5000;
 const ROLL_LAST_CARD_MS = 500 + 1350;
 // 이보다 좁히지 않는다(약 390장까지 5초 안) — 더 좁히면 한 프레임(16ms)에 여러 장이 겹쳐 나와 화면이 따라가지 못한다
-const ROLL_STEP_MIN_MS = 8;
-/** 예약 뽑기 롤(총 total장)에서 다음 장까지의 간격 */
-export function rollDrawStep(total: number): number {
-  if (total <= 1) return ROLL_DRAW_STEP_MS;
-  const fit = Math.floor((ROLL_TOTAL_MAX_MS - ROLL_LAST_CARD_MS) / (total - 1));
-  return Math.max(ROLL_STEP_MIN_MS, Math.min(ROLL_DRAW_STEP_MS, fit));
+export const ROLL_DRAW_STEP_MIN_MS = 8;
+/** 예약 뽑기 롤(총 total장)에서 다음 장까지의 간격 — 카드 강화 판은 ENHANCE_DRAW_PACE만큼 좁다 */
+export function rollDrawStep(total: number, enhance = false): number {
+  const fit = total <= 1 ? ROLL_DRAW_STEP_MS : Math.floor((ROLL_TOTAL_MAX_MS - ROLL_LAST_CARD_MS) / (total - 1));
+  const step = Math.min(ROLL_DRAW_STEP_MS, fit);
+  return Math.max(ROLL_DRAW_STEP_MIN_MS, enhance ? Math.round(step * ENHANCE_DRAW_PACE) : step);
 }
 
 // ─── 시작 공유 카드 ───────────────────────────────────────────────────────────

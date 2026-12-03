@@ -3,7 +3,6 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
 import type { Animal, CardNum, Place } from 'shared';
 import { PLACE_ANIMALS } from 'shared';
-import { SLOT_SPIN_DUR as SPIN_DUR, SLOT_REVEAL_HOLD as REVEAL_HOLD, SLOT_FLY_DUR as FLY_DUR } from '@/lib/drawTiming';
 import type { DrawSlotItem } from '@/hooks/useAnimationQueue';
 import { clearGameInterval, clearGameTimeout, gameInterval, gameTimeout } from '@/lib/gameClock';
 
@@ -18,6 +17,7 @@ export function DrawSlotLayer({ items }: { items: DrawSlotItem[] }) {
 }
 
 function SlotDraw({ item }: { item: DrawSlotItem }) {
+  const { spin, hold, fly } = item.timing;
   const [phase, setPhase] = useState<'spin' | 'reveal' | 'fly'>('spin');
   const [pos, setPos] = useState<{ x: number; y: number; tx: number; ty: number } | null>(null);
   const [spinFrame, setSpinFrame] = useState(0);
@@ -39,13 +39,15 @@ function SlotDraw({ item }: { item: DrawSlotItem }) {
 
   useEffect(() => {
     const spinTimer = gameInterval(() => setSpinFrame(f => f + 1), 70);
-    const t1 = gameTimeout(() => setPhase('reveal'), SPIN_DUR);
-    const t2 = gameTimeout(() => setPhase('fly'), SPIN_DUR + REVEAL_HOLD);
+    const t1 = gameTimeout(() => setPhase('reveal'), spin);
+    const t2 = gameTimeout(() => setPhase('fly'), spin + hold);
     return () => {
       clearGameInterval(spinTimer);
       clearGameTimeout(t1);
       clearGameTimeout(t2);
     };
+    // timing은 슬롯마다 고정이다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (!pos) return null;
@@ -60,7 +62,7 @@ function SlotDraw({ item }: { item: DrawSlotItem }) {
           left: pos.tx,
           top: pos.ty,
           opacity: 0,
-          transition: `left ${FLY_DUR}ms ease-in, top ${FLY_DUR}ms ease-in, opacity ${FLY_DUR}ms ease-in`,
+          transition: `left ${fly}ms ease-in, top ${fly}ms ease-in, opacity ${fly}ms ease-in`,
         }
       : { left: pos.x, top: pos.y };
 

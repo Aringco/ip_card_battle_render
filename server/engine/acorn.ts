@@ -11,6 +11,8 @@ import {
   emptyAcornSide,
   enhanceHealAfterCut,
   enhanceHealCutOf,
+  enhanceShieldAfterCut,
+  enhanceShieldCutOf,
   isAcornFestivalTurn,
   opponentsOf,
   rollAcornTier,
@@ -242,10 +244,11 @@ function applyAcornNow(state: GameState, side: SideId, id: string, tier: 1 | 2 |
  */
 function cleanseOne(state: GameState, side: SideId, by: number, rng: RNG, only?: 'bleed'): string | null {
   const enh = state.enhance!;
-  const bad: Array<'bleed' | 'divisor' | 'healCut'> = [];
+  const bad: Array<'bleed' | 'divisor' | 'healCut' | 'shieldCut'> = [];
   if ((enh.bleed[side]?.turns ?? 0) > 0) bad.push('bleed');
   if (!only && (enh.divisors[side] ?? 1) > 1) bad.push('divisor');
   if (!only && (enh.healCut[side]?.turns ?? 0) > 0) bad.push('healCut');
+  if (!only && (enh.shieldCut?.[side]?.turns ?? 0) > 0) bad.push('shieldCut');
   if (bad.length === 0) return null;
   const kind = bad[Math.floor(rng() * bad.length)];
   if (kind === 'bleed') {
@@ -260,6 +263,12 @@ function cleanseOne(state: GameState, side: SideId, by: number, rng: RNG, only?:
     if (enh.divisorTurns[side] === 0) enh.divisors[side] = 1;
     return '효과 감소';
   }
+  if (kind === 'shieldCut') {
+    const sc = enh.shieldCut![side];
+    sc.turns = Math.max(0, sc.turns - by);
+    if (sc.turns === 0) sc.pct = 0;
+    return '보호막 획득 감소';
+  }
   const c = enh.healCut[side];
   c.turns = Math.max(0, c.turns - by);
   if (c.turns === 0) c.pct = 0;
@@ -270,6 +279,9 @@ function cleanseOne(state: GameState, side: SideId, by: number, rng: RNG, only?:
 export function addShield(state: GameState, side: SideId, amount: number): number {
   const enh = state.enhance;
   if (!enh || amount <= 0) return 0;
+  // 상대 특허랑이의 도토리 카드가 건 보호막 획득 감소(다음 1턴) — 모든 보호막(상표토끼 · 도토리 카드)이 줄어든다. 화면 미리보기도 같은 함수
+  amount = enhanceShieldAfterCut(amount, enhanceShieldCutOf(state, side));
+  if (amount <= 0) return 0;
   enh.shield ??= {};
   const before = enh.shield[side] ?? 0;
   enh.shield[side] = Math.max(before, Math.min(hpCapOf(state), before + amount));

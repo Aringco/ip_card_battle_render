@@ -435,7 +435,9 @@
   height: 100%;
   border-radius: 999px;
   background: linear-gradient(180deg, #7dd3fc 0%, #0284c7 100%);
-  transition: width 100ms linear;
+  width: 100%;
+  /* 폭이 아니라 위치로 줄인다 — 트랙이 자르므로 모습은 같고, 매 프레임 자리를 다시 재지 않는다 */
+  transition: transform 100ms linear;
 }
 .play-timer-fill-warn   { background: linear-gradient(180deg, #fcd34d 0%, #d97706 100%); }
 .play-timer-fill-urgent { background: linear-gradient(180deg, #fca5a5 0%, #dc2626 100%); }

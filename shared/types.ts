@@ -236,6 +236,9 @@ export type GameEvent =
       healCutUsed?: number;
       // 카드 강화 — 특허랑이 Lv.6+: 상대에게 건 회복 효율 감소(N%, 상대의 다음 1턴)
       healCutAdded?: { pct: number; turns: number };
+      // 도토리 카드 — 특허랑이가 상대에게 건 보호막 획득 감소(N%, 상대의 다음 1턴) · 이번 효과의 보호막이 그것으로 줄었다(N)
+      shieldCutAdded?: { pct: number; turns: number };
+      shieldCutUsed?: number;
       // 카드 강화 — 특허랑이 Lv.Max: 상대의 이로운 효과를 걷어냈다(걷기 전 값 — 지속 회복 턴 · 배율 · 다음 턴 추가 뽑기)
       purged?: { regenTurns: number; multiplier: number; extraDraws: number };
       // 카드 강화 — 디자인어 Lv.Max: 나에게 건 기술 회피(N%, 내 다음 차례까지)

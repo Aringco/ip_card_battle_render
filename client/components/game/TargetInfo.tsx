@@ -25,6 +25,8 @@ export function TargetInfo({ gameState, side, cry = false }: { gameState: Client
   if (evade > 0) chips.push(`회피 ${evade}%`);
   const healCut = enh?.healCut?.[side];
   if (healCut && healCut.turns > 0) chips.push(`회복 −${healCut.pct}%`);
+  const shieldCut = enh?.shieldCut?.[side];
+  if (shieldCut && shieldCut.turns > 0) chips.push(`보호막 획득 −${shieldCut.pct}%`);
 
   return (
     <span className="target-info">

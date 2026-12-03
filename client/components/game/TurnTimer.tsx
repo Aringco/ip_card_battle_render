@@ -52,7 +52,7 @@ export function TurnTimer({
       <span className="play-timer-bar">
         <span
           className={`play-timer-fill ${tone ? `play-timer-fill-${tone}` : ''}`}
-          style={{ width: `${pct}%` }}
+          style={{ transform: `translateX(${pct - 100}%)` }}
         />
       </span>
       <span className={`play-timer-sec ${tone ? `play-timer-sec-${tone}` : ''}`}>

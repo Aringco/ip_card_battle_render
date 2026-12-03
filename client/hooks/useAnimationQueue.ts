@@ -2,12 +2,12 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Animal, ClientGameEvent, ClientGameState, EnhanceStatus, FinishReason, Place, StackedCard, SideId } from 'shared';
-import { ANIMALS, ENHANCE_SLAM_FROM, FINISHER_BURST_MS, FINISHER_GATHER_MS, cloneEnhanceStatus, enhanceSlamLandMs, enhanceSlamMs, finisherLeadMs, finisherTargets, losesAtZero } from 'shared';
+import { ANIMALS, FINISHER_BURST_MS, FINISHER_GATHER_MS, cloneEnhanceStatus, finisherLeadMs, finisherTargets, losesAtZero, planDraws } from 'shared';
 import { ANIMAL_INFO } from '@/lib/animals';
 import { SKILL_TITLE } from '@/lib/skillInfo';
 import { pickSfx, playRandomSound, playRandomSoundSequence, playSfxSrc, playSoundClip } from '@/lib/sounds';
 import type { SfxName } from '@/lib/assetManifest';
-import { SLOT_SPIN_DUR, SLOT_TOTAL_DUR, WOOL_BALL_DUR, PLACE_DRAW_STEP, rollDrawStep } from '@/lib/drawTiming';
+import type { DrawTiming } from '@/lib/drawTiming';
 import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 type DeltaKey = `${SideId}:${Animal}`;
@@ -114,12 +114,14 @@ export interface DrawSlotItem {
   place: Place;
   animal: Animal;
   num: number;
+  timing: DrawTiming; // 카드 강화 판은 많이 뽑을수록 짧다(shared planDraws)
 }
 
 export interface WoolBallItem {
   id: number;
   team: SideId;
   place: Place;
+  dur: number; // 장소까지 굴러가는 시간(ms)
 }
 
 export interface AcornBallItem {
@@ -827,6 +829,9 @@ export function useAnimationQueue(
     let placeRollRemaining = 0;
     // 카드 강화 — 배수 카드(num = 그 카드가 뜻하는 장수)라 진행 숫자는 장수의 합으로 센다. 축제(×N)가 걸린 장소 뽑기는 축제 진행 배지에 보인다.
     const enhance = !!gameState?.enhance;
+    // 장마다 언제 나오고 다음 장은 언제인가 — 서버의 연출 유예와 같은 계획이다(shared planDraws)
+    const drawPlan = planDraws(lastEvents, enhance);
+    let drawIdx = 0;
     let bonusRollPieces = 0;
     let bonusRollPieceTotal = 0;
     let placeFestival: { team: SideId; multiplier: number; total: number; current: number } | null = null;
@@ -863,6 +868,8 @@ export function useAnimationQueue(
         const inSheepRoll = !inFestivalRoll && bonusRollRemaining > 0;
         const inRoll = inFestivalRoll || inSheepRoll;
         const triggerAt = cursor;
+        const plan = drawPlan[drawIdx++];
+        const timing = plan.timing;
         let rollIdx = 0;
 
         if (inFestivalRoll) {
@@ -874,7 +881,7 @@ export function useAnimationQueue(
           const ballId = ++floatIdCounter;
           sched(() => {
             setAcornBalls(prev => [...prev, { id: ballId, team, place }]);
-            sched(() => setAcornBalls(prev => prev.filter(b => b.id !== ballId)), WOOL_BALL_DUR);
+            sched(() => setAcornBalls(prev => prev.filter(b => b.id !== ballId)), timing.ball);
           }, triggerAt);
         } else if (inSheepRoll) {
           bonusRollRemaining--;
@@ -884,16 +891,16 @@ export function useAnimationQueue(
           const place = ev.place;
           const ballId = ++floatIdCounter;
           sched(() => {
-            setWoolBalls(prev => [...prev, { id: ballId, team, place }]);
-            sched(() => setWoolBalls(prev => prev.filter(b => b.id !== ballId)), WOOL_BALL_DUR);
+            setWoolBalls(prev => [...prev, { id: ballId, team, place, dur: timing.ball }]);
+            sched(() => setWoolBalls(prev => prev.filter(b => b.id !== ballId)), timing.ball);
           }, triggerAt);
         }
 
         const inPlaceRoll = !inRoll && placeRollRemaining > 0;
         if (inPlaceRoll) placeRollRemaining--;
-        const slotAt = inRoll ? triggerAt + WOOL_BALL_DUR : triggerAt;
-        const revealAt = slotAt + SLOT_SPIN_DUR;
-        const drawEndsAt = slotAt + SLOT_TOTAL_DUR;
+        const slotAt = inRoll ? triggerAt + timing.ball : triggerAt;
+        const revealAt = slotAt + timing.spin;
+        const drawEndsAt = slotAt + timing.slot;
         const card = ev.card;
         const place = ev.place;
 
@@ -918,27 +925,27 @@ export function useAnimationQueue(
         const slotId = ++floatIdCounter;
         // 여러 장(카드 강화)도 그 장소 칸 가운데에서 나온다 — 무작위는 장수와 동물뿐이다(2026-10-28 요청으로 무작위 자리를 걷었다)
         sched(() => {
-          setDrawSlots(prev => [...prev, { id: slotId, place, animal: card.animal, num: card.num }]);
-          sched(() => setDrawSlots(prev => prev.filter(s => s.id !== slotId)), SLOT_TOTAL_DUR);
+          setDrawSlots(prev => [...prev, { id: slotId, place, animal: card.animal, num: card.num, timing }]);
+          sched(() => setDrawSlots(prev => prev.filter(s => s.id !== slotId)), timing.slot);
         }, slotAt);
 
         addPlaceFocus(place, slotAt);
 
-        // 슬롯이 뜨고 0.3초 뒤에 card_1/card_2 사운드를 재생한다(스핀 종료까지는 기다리지 않음).
+        // 슬롯이 뜨고 0.3초(카드 강화 판은 절반) 뒤에 card_1/card_2 사운드를 재생한다(스핀 종료까지는 기다리지 않음).
         // 예약 뽑기 롤은 5초 안에 끝나도록 장 간격이 8ms까지 좁아진다(shared rollDrawStep) — 장마다 울리면 소리가 뭉개지므로
         // 간격이 60ms보다 좁으면 그만큼 건너뛰어 대략 60ms에 한 번만 울린다.
         const pitch = inRoll ? Math.min(1.35, 1 + (rollIdx - 1) * 0.035) : 1;
-        const soundEvery = inRoll ? Math.max(1, Math.ceil(60 / rollDrawStep(inFestivalRoll ? festivalRollTotal : bonusRollTotal))) : 1;
-        if ((rollIdx - 1) % soundEvery === 0) sched(() => playRandomSound('card', pitch), slotAt + 300);
+        const soundEvery = inRoll ? Math.max(1, Math.ceil(60 / plan.rollStep)) : 1;
+        if ((rollIdx - 1) % soundEvery === 0) sched(() => playRandomSound('card', pitch), slotAt + timing.soundAt);
 
         // 카드 강화의 배수 카드(×5~) — 카드가 나올 순간 화면 가운데로 커지며 떠올랐다가 제자리에 쿵 떨어진다. 줄의 카드는 닿는 순간 나타난다.
-        // 다음 장은 이 카드가 닿은 뒤에 나온다(아래 cursor — 서버 room.ts settleTimelineMs와 같은 식).
-        const slam = enhance && card.num >= ENHANCE_SLAM_FROM;
-        const appearAt = drawEndsAt - 120;
-        const slamLand = slam ? enhanceSlamLandMs(card.num) : 0;
+        // 기본 속도에서는 이 카드가 닿은 뒤에 다음 장이 나오고, 많이 뽑으면 겹친다. 만 장부터는 동물마다 가장 큰 카드만 쿵 떨어진다(planDraws).
+        const slam = plan.slam;
+        const appearAt = drawEndsAt - timing.appearLead;
+        const slamLand = slam ? slam.land : 0;
         if (slam) {
           const slamId = ++floatIdCounter;
-          const item: BigSlamItem = { id: slamId, cardId: card.id, animal: card.animal, num: card.num, place, dur: enhanceSlamMs(card.num), land: slamLand };
+          const item: BigSlamItem = { id: slamId, cardId: card.id, animal: card.animal, num: card.num, place, dur: slam.dur, land: slam.land };
           sched(() => {
             setBigSlams(prev => [...prev, item]);
             sched(() => setBigSlams(prev => prev.filter(b => b.id !== slamId)), item.dur + 900);
@@ -949,7 +956,7 @@ export function useAnimationQueue(
           setRevealedCardIds(prev => (prev.has(card.id) ? prev : new Set(prev).add(card.id)));
           sched(() => setNewCardId(prev => (prev === card.id ? null : prev)), REACTION_DUR);
         }, appearAt + slamLand);
-        const cardDoneAt = slam ? appearAt + enhanceSlamMs(card.num) : drawEndsAt;
+        const cardDoneAt = triggerAt + plan.done;
         if (placeFestival && inPlaceRoll) {
           const pf = placeFestival;
           pf.current += card.num;
@@ -992,12 +999,7 @@ export function useAnimationQueue(
         }
 
         lastDrawEndCursor = Math.max(lastDrawEndCursor, cardDoneAt);
-        const step = inRoll
-          ? rollDrawStep(inFestivalRoll ? festivalRollTotal : bonusRollTotal)
-          : inPlaceRoll && placeRollRemaining > 0
-            ? PLACE_DRAW_STEP
-            : null;
-        cursor = step === null ? cardDoneAt + EMPTY_GAP : triggerAt + (slam ? Math.max(step, slamLand) : step);
+        cursor = triggerAt + plan.next;
         continue;
       }
 
@@ -1290,9 +1292,11 @@ export function useAnimationQueue(
         // 상대가 디자인어 Lv.Max의 회피로 피했다 — 상대에게 거는 것은 하나도 들지 않았다
         if (skillEv.evaded) effectParts.push('상대가 피했다!');
         if (skillEv.healCutAdded) effectParts.push(skillEv.healCutAdded.pct >= 100 ? '상대 회복 금지' : `상대 회복 -${skillEv.healCutAdded.pct}%`);
+        if (skillEv.shieldCutAdded) effectParts.push(`상대 보호막 획득 -${skillEv.shieldCutAdded.pct}%`);
         if (skillEv.purged) effectParts.push('상대의 이로운 효과 제거');
         if (skillEv.divisorUsed) effectParts.push(`(÷${skillEv.divisorUsed} 적용)`);
         if (skillEv.healCutUsed) effectParts.push(`(회복 -${skillEv.healCutUsed}% 적용)`);
+        if (skillEv.shieldCutUsed) effectParts.push(`(보호막 -${skillEv.shieldCutUsed}% 적용)`);
         const overText = skillEv.overMultiplier ? `Max ×${skillEv.overMultiplier}! ` : '';
         addCaption(`${skillEv.pair ? '페어 효과! ' : ''}${overText}${effectParts.join(', ')}`, 'effect', at, { team });
 

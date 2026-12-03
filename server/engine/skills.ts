@@ -8,6 +8,7 @@ import {
   enhanceAmount,
   enhanceHealAfterCut,
   enhanceHealCutOf,
+  enhanceShieldCutOf,
   enhanceMermaidDivide,
   enhanceMermaidDivideTurns,
   enhanceMermaidOppDivide,
@@ -219,6 +220,8 @@ function applyEnhanceEffect(
   | 'bleedAdded'
   | 'healCutUsed'
   | 'healCutAdded'
+  | 'shieldCutAdded'
+  | 'shieldCutUsed'
   | 'purged'
   | 'evadeAdded'
   | 'evaded'
@@ -245,6 +248,8 @@ function applyEnhanceEffect(
   let bleedAdded: { turns: number; amount: number } | undefined;
   let healCutUsed: number | undefined;
   let healCutAdded: { pct: number; turns: number } | undefined;
+  let shieldCutAdded: { pct: number; turns: number } | undefined;
+  let shieldCutUsed: number | undefined;
   let purged: { regenTurns: number; multiplier: number; extraDraws: number } | undefined;
   let evadeAdded: number | undefined;
   let evaded = false;
@@ -353,10 +358,15 @@ function applyEnhanceEffect(
     const cut = enhanceHealCutOf(state, team);
     myHpDelta = enhanceHealAfterCut(raw, cut);
     if (cut > 0 && raw > 0) healCutUsed = cut;
-    // 도토리 — 즉시 회복의 일부를 보호막으로
-    // 즉시 회복의 일부를 보호막으로 — 카드 자신의 몫(등급마다, enhanceRabbitShieldPct) + 도토리 카드의 몫
+    // 회복량의 일부를 보호막으로 — 카드 자신의 몫(50%, enhanceRabbitShieldPct) + 도토리 카드의 몫.
+    // 기준은 실제로 오른 체력이 아니라 회복량(raw — 회복 효율 감소 · 섬멸전 상한 전)이다: 체력이 가득 차 회복이 0이어도 보호막은 생긴다(2026-11-30 요청)
     const shieldPct = enhanceRabbitShieldPct(level) + myAcorn.healShield;
-    if (shieldPct > 0) shieldAdded = addShield(state, team, Math.round((myHpDelta * shieldPct) / 100));
+    if (shieldPct > 0) {
+      // 상대 특허랑이의 도토리 카드가 건 보호막 획득 감소는 addShield 안에서 든다 — 연출 문구용으로 그 %만 남긴다
+      const sCut = enhanceShieldCutOf(state, team);
+      if (sCut > 0 && raw > 0) shieldCutUsed = sCut;
+      shieldAdded = addShield(state, team, Math.round((raw * shieldPct) / 100));
+    }
     // 부정한 효과 줄이기(배율 무관) — 나에게 걸린 것 중 무작위 하나(효과 감소 ÷N · 출혈). 걸린 것이 없으면 아무 일도 없다.
     const cleanseTurns = enhanceRabbitCleanse(level);
     const bad: Array<'bleed' | 'divisor'> = [];
@@ -411,6 +421,15 @@ function applyEnhanceEffect(
         c.turns = Math.max(c.turns, ENHANCE_HEAL_CUT_TURNS);
         healCutAdded = { pct: c.pct, turns: c.turns };
       }
+      // 도토리 카드 — 보호막 획득 감소(상대의 다음 1턴, 회복 효율 감소와 같은 규칙: 걸려 있으면 큰 쪽 · 턴은 늘리지 않고 맞춘다)
+      const shieldCut = Math.min(ACORN_CAPS.shieldCut, myAcorn.shieldCut);
+      if (shieldCut > 0) {
+        enh.shieldCut ??= {};
+        const sc = (enh.shieldCut[opponent] ??= { turns: 0, pct: 0 });
+        sc.pct = Math.max(sc.turns > 0 ? sc.pct : 0, shieldCut);
+        sc.turns = Math.max(sc.turns, ENHANCE_HEAL_CUT_TURNS);
+        shieldCutAdded = { pct: sc.pct, turns: sc.turns };
+      }
     }
   }
 
@@ -437,6 +456,8 @@ function applyEnhanceEffect(
     ...(bleedAdded ? { bleedAdded } : {}),
     ...(healCutUsed !== undefined ? { healCutUsed } : {}),
     ...(healCutAdded ? { healCutAdded } : {}),
+    ...(shieldCutAdded ? { shieldCutAdded } : {}),
+    ...(shieldCutUsed !== undefined ? { shieldCutUsed } : {}),
     ...(purged ? { purged } : {}),
     ...(evadeAdded !== undefined ? { evadeAdded } : {}),
     ...(evaded ? { evaded: true as const } : {}),

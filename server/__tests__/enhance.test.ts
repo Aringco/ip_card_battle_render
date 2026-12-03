@@ -23,7 +23,9 @@ import {
   maxTurnOf,
   rollDrawStep,
   enhancePlaceDrawRange,
-  enhanceSlamLandMs,
+  drawPlanMs,
+  drawTiming,
+  planDraws,
   splitEnhanceCount,
   enhanceDenomTier,
   DEFAULT_SETTINGS,
@@ -279,9 +281,9 @@ describe('강화 판 기술', () => {
     expect(ev).toMatchObject({ regenAdded: { turns: regen, amount: tick } });
   });
 
-  // 보호막 = 즉시 회복의 등급별 %(브론즈 20 · 실버 30 · 골드 40 · Max 60 — 2026-11-17), 상한 없음
+  // 보호막 = 회복량의 50%(상표토끼의 부가 능력 — 2026-11-30, 그 전에는 등급별 20 · 30 · 40 · 60%), 상한 없음
   it.each([
-    [1, 5], [3, 8], [4, 14], [7, 17], [8, 23], [10, 24], [11, 44],
+    [1, 13], [3, 21], [4, 24], [7, 28], [8, 29], [10, 30], [11, 37],
   ])('상표토끼 Lv.%i → 보호막 +%i', (level, shield) => {
     const s = newGame({ targetScore: 200 });
     setLevel(s, 'A', 'rabbit', level);
@@ -296,8 +298,19 @@ describe('강화 판 기술', () => {
     setLevel(s, 'A', 'rabbit', 11);
     s.enhance!.shield = { A: 30, B: 0 };
     toChoice(s);
-    expect(processSkillChoice(s, 'rabbit').events[0]).toMatchObject({ shieldAdded: 44 });
-    expect(s.enhance!.shield!.A).toBe(74);
+    expect(processSkillChoice(s, 'rabbit').events[0]).toMatchObject({ shieldAdded: 37 });
+    expect(s.enhance!.shield!.A).toBe(67);
+  });
+
+  it('상표토끼 보호막은 회복이 들지 않아도 생긴다 — 섬멸전에서 체력이 가득 차 있어도 회복량의 50%(2026-11-30)', () => {
+    const s = newGame({ targetScore: 200, winMode: 'annihilate' });
+    setLevel(s, 'A', 'rabbit', 11);
+    expect(s.teams.A.hp).toBe(400);
+    toChoice(s);
+    const ev = processSkillChoice(s, 'rabbit').events.find(e => e.type === 'skillApplied');
+    expect(ev).toMatchObject({ myHpDelta: 0, shieldAdded: 37 });
+    expect(s.teams.A.hp).toBe(400);
+    expect(s.enhance!.shield!.A).toBe(37);
   });
 
   it.each([
@@ -873,15 +886,42 @@ describe('연출 유예 — 컴퓨터의 다음 수가 큰 연쇄 뽑기 연출 
     for (const n of [12, 17, 40, 100, 300]) expect(rollMs(n)).toBeLessThanOrEqual(5000);
   });
 
-  it('예약 300장 뽑기는 배수 카드가 차례로 쿵 떨어지는 화면 타임라인만큼 기다린다', () => {
+  // 카드 강화 판 — 많이 뽑을수록 빨라진다(shared planDraws, 2026-12-03)
+  const drawOf = (pending: number, seed = 11) => {
     const s = newGame();
-    s.teams.A.pendingExtraDraws = 300;
-    const { events } = processPlayerAction(s, 'house', rng0);
-    // 큰 카드(×5~)는 앞 카드가 닿은 뒤에 떠오른다 — 그 닿는 시각의 합 + 마지막 카드의 슬롯(1.35초)보다 길어야 한다
-    const slams = events.reduce((ms, e) => ms + (e.type === 'draw' && e.card.num >= 5 ? enhanceSlamLandMs(e.card.num) : 0), 0);
-    expect(slams).toBeGreaterThan(0);
-    expect(settleGraceMs(events, true)).toBeGreaterThan(slams + 1350);
-    expect(settleGraceMs(events, true)).toBeLessThanOrEqual(60_000);
+    s.teams.A.pendingExtraDraws = pending;
+    let x = seed;
+    const rng = () => ((x = (x * 1103515245 + 12345) % 2147483648) / 2147483648);
+    return processPlayerAction(s, 'forest_road', rng).events.filter(e => /draw/i.test(e.type));
+  };
+
+  it.each([[100, 3500], [1000, 3000], [10_000, 2000], [100_000, 1200], [1_000_000, 1200]])(
+    '%i장을 뽑으면 전체 연출이 %ims를 넘지 않고, 컴퓨터도 그만큼만 기다린다', (pending, limit) => {
+      const events = drawOf(pending);
+      const ms = drawPlanMs(planDraws(events, true));
+      expect(ms).toBeLessThanOrEqual(limit + 20);
+      expect(ms).toBeGreaterThan(limit * 0.8);
+      expect(settleGraceMs(events, true)).toBe(ms);
+    });
+
+  it('10장까지는 기본 속도 — 큰 카드(×5)가 닿은 뒤에 다음 장이 나온다', () => {
+    const plan = planDraws(drawOf(4), true);
+    expect(plan.every(d => d.timing.slot === drawTiming(true).slot)).toBe(true);
+    for (const d of plan) if (d.slam) expect(d.next).toBeGreaterThanOrEqual(d.slam.land);
+  });
+
+  it('만 장부터는 동물마다 가장 큰 카드 한 장만 쿵 떨어진다(그 아래는 ×5부터 모두)', () => {
+    const slamNums = (pending: number) => {
+      const events = drawOf(pending);
+      const plan = planDraws(events, true);
+      const draws = events.flatMap(e => (e.type === 'draw' ? [e.card] : []));
+      return { draws, slammed: draws.filter((_, i) => plan[i].slam) };
+    };
+    const big = slamNums(20_000);
+    expect(big.slammed.length).toBe(new Set(big.draws.map(c => c.animal)).size);
+    for (const c of big.slammed) expect(c.num).toBe(Math.max(...big.draws.filter(d => d.animal === c.animal).map(d => d.num)));
+    const mid = slamNums(1000);
+    expect(mid.slammed.length).toBe(mid.draws.filter(c => c.num >= 5).length);
   });
 
   it('보통의 뽑기(일반 판 크기)는 예전 근사식 그대로다', () => {
