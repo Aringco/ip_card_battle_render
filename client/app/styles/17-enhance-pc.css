@@ -308,8 +308,6 @@ body:has(.enh-top) .pause-fab {
 /* 0.62초 지연 — 카드가 바닥에 다 내려앉은 뒤에 뒤집는다(2026-11-08 요청). SkillQuake의 내려찍기(최대 0.5초) + 잠금 해제 0.12초와 짝이다 */
 .holo-cell.holo-flip-back { animation: skillCoolFlip 0.7s ease-in-out 0.62s; } /* fill 없음 — 끝난 뒤에도 transform을 붙들면 마우스 기울기가 영영 먹지 않는다 */
 .holo-cell.holo-flip-front { animation: skillCoolFlipFront 0.7s ease-in-out; }
-/* 앞면으로 돌아온 카드도 끝낼 수 있으면 빨간 빛 — .holo-flip-front가 클래스 하나 더 구체적이라 .skill-card-lethal의 animation을 덮었다 */
-.holo-cell.holo-flip-front.skill-card-lethal { animation: skillCoolFlipFront 0.7s ease-in-out, lethalPulse 1.4s ease-in-out infinite; }
 /* 뒤집혀 가려질 때까지(지연 + 반 바퀴) 그림은 앞면 밝기 그대로 — 안 그러면 착지하는 동안 먼저 어두워진다 */
 .holo-flip-back .skill-choice-bg-disabled { animation: skillCoolFrontHold 0.97s step-end; }
 @keyframes skillCoolFrontHold { 0% { filter: brightness(0.78); } }
@@ -355,7 +353,6 @@ body:has(.enh-top) .pause-fab {
 @media (prefers-reduced-motion: reduce) {
   .holo-cell.holo-flip-back,
   .holo-cell.holo-flip-front,
-  .holo-cell.holo-flip-front.skill-card-lethal,
   .holo-flip-back .skill-choice-bg-disabled,
   .skill-cool-back { animation: none; }
   .skill-cool-back[data-leaving] { display: none; }

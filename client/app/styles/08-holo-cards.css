@@ -314,15 +314,21 @@
    상대 선택 화면에서 끝낼 수 있는 상대 버튼에 띄운다. 카드 쪽은 버튼이 아니라 **감싸는 칸**(.holo-cell)에 건다 —
    버튼의 box-shadow는 "누를 수 있음" 깜빡임(.skill-choice-glow)이 애니메이션으로 덮어쓴다. */
 @keyframes lethalPulse {
-  0%, 100% { box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.9), 0 0 12px 3px rgba(239, 68, 68, 0.55); }
-  50%      { box-shadow: 0 0 0 3px rgba(239, 68, 68, 1), 0 0 24px 8px rgba(239, 68, 68, 0.85); }
+  0%, 100% { opacity: 0; }
+  50%      { opacity: 1; }
 }
-.skill-card-lethal {
-  border-radius: var(--card-radius, var(--cell-r, 16px));
-  animation: lethalPulse 1.4s ease-in-out infinite;
-}
-.target-picker-card-lethal {
-  border-color: #b91c1c;
+/* 옅은 빛은 카드에 늘 깔고, 짙은 빛은 ::before에 한 번 그려 투명도만 바꾼다(02-game-effects의 glowPulse ⚠️) */
+.skill-card-lethal,
+.target-picker-card-lethal { box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.9), 0 0 12px 3px rgba(239, 68, 68, 0.55); }
+.skill-card-lethal { position: relative; border-radius: var(--card-radius, var(--cell-r, 16px)); }
+.target-picker-card-lethal { position: relative; border-color: #b91c1c; }
+:is(.skill-card-lethal, .target-picker-card-lethal)::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 1), 0 0 24px 8px rgba(239, 68, 68, 0.85);
   animation: lethalPulse 1.4s ease-in-out infinite;
 }
 @media (prefers-reduced-motion: reduce) {

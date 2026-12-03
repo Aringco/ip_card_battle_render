@@ -768,7 +768,7 @@ html:has(.ofan[data-open]) .big-slam { visibility: hidden; }
   background-size: 100% 100%, 300% 300%;
   background-position: center, 100% 100%;
   opacity: 0.85;
-  animation: enhGoldSweep 2.8s ease-in-out infinite;
+  animation: enhGoldSweep 2.8s steps(26) infinite; /* 초당 15번쯤만 다시 그린다 */
 }
 :is(.ofan-cell, .pcard-frame)[data-finish='silver']::before {
   background-image:
@@ -777,14 +777,14 @@ html:has(.ofan[data-open]) .big-slam { visibility: hidden; }
   background-size: 100% 100%, 300% 300%;
   background-position: center, 100% 100%;
   opacity: 0.8;
-  animation: enhGoldSweep 3.4s ease-in-out infinite;
+  animation: enhGoldSweep 3.4s steps(32) infinite;
 }
 :is(.ofan-cell, .pcard-frame)[data-finish='bronze']::before {
   background-image: linear-gradient(45deg, transparent 42%, rgba(226, 232, 240, 0.35) 46%, rgba(255, 255, 255, 0.95) 50%, rgba(226, 232, 240, 0.35) 54%, transparent 58%);
   background-size: 300% 300%;
   background-position: 0% 100%;
   opacity: 0.55;
-  animation: enhRainbowSweep 5s ease-in-out infinite;
+  animation: enhRainbowSweep 5s steps(48) infinite;
 }
 @media (prefers-reduced-motion: reduce) {
   :is(.ofan-cell, .pcard-frame)[data-finish]::before { animation: none; }

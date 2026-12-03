@@ -618,14 +618,28 @@ body:has(.m-layout) .settings-hint-popup { right: calc(var(--m-gutter) + var(--m
   background: linear-gradient(180deg, #fecaca 0%, #ef4444 50%, #991b1b 100%);
   animation: mHpLow 0.9s ease-in-out infinite;
 }
-.m-hp[data-low] .m-hp-track { animation: mHpLowRing 0.9s ease-in-out infinite; }
+/* 막대 둘레의 붉은 빛 — 막대 뒤(출혈 · 회복 빛보다는 앞 — 그래서 ::after)에 한 번 그려 두고 투명도만 바꾼다 */
+.m-hp[data-low]::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: var(--hp-track-h, 22px);
+  transform: translateY(-50%);
+  z-index: 0;
+  border-radius: 999px;
+  pointer-events: none;
+  box-shadow: 0 0 10px 2px rgba(239, 68, 68, 0.85);
+  animation: mHpLowRing 0.9s ease-in-out infinite;
+}
 @keyframes mHpLow {
   0%, 100% { opacity: 0; }
   50%      { opacity: 0.95; filter: brightness(1.35); }
 }
 @keyframes mHpLowRing {
-  0%, 100% { box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5); }
-  50%      { box-shadow: inset 0 2px 4px rgba(0, 0, 0, 0.5), 0 0 10px 2px rgba(239, 68, 68, 0.85); }
+  0%, 100% { opacity: 0; }
+  50%      { opacity: 1; }
 }
 .m-hp[data-tone='mine'] .m-hp-fill { background: linear-gradient(180deg, #d9f99d 0%, #84cc16 45%, #4d7c0f 100%); }
 .m-hp[data-tone='enemy'] .m-hp-fill { background: linear-gradient(180deg, #fecdd3 0%, #f43f5e 45%, #9f1239 100%); }
@@ -651,18 +665,25 @@ body:has(.m-layout) .settings-hint-popup { right: calc(var(--m-gutter) + var(--m
 .m-hp-holo {
   position: absolute;
   inset: 0;
-  background-image:
-    linear-gradient(90deg, transparent 0%, transparent 30%, rgba(255, 255, 255, 0.55) 38%, hsla(190, 100%, 82%, 0.5) 43%, hsla(320, 100%, 84%, 0.45) 48%, hsla(260, 100%, 86%, 0.35) 53%, transparent 62%, transparent 100%),
-    linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 48%, rgba(0, 0, 0, 0.12) 100%);
-  background-size: 250% 100%, 100% 100%;
-  background-repeat: no-repeat;
+  overflow: hidden;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.45) 0%, rgba(255, 255, 255, 0) 48%, rgba(0, 0, 0, 0.12) 100%);
   mix-blend-mode: screen;
   pointer-events: none;
 }
-.m-hp[data-side='left'] .m-hp-holo { animation: mHoloToLeft 3.2s linear infinite; }
-.m-hp[data-side='right'] .m-hp-holo { animation: mHoloToRight 3.2s linear infinite; }
-@keyframes mHoloToLeft  { 0% { background-position: 0% 0, 0 0; }   100% { background-position: 100% 0, 0 0; } }
-@keyframes mHoloToRight { 0% { background-position: 100% 0, 0 0; } 100% { background-position: 0% 0, 0 0; } }
+/* 무지갯빛 띠 — 막대보다 2.5배 긴 그림을 통째로 민다 */
+.m-hp-holo::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 250%;
+  background-image: linear-gradient(90deg, transparent 0%, transparent 30%, rgba(255, 255, 255, 0.55) 38%, hsla(190, 100%, 82%, 0.5) 43%, hsla(320, 100%, 84%, 0.45) 48%, hsla(260, 100%, 86%, 0.35) 53%, transparent 62%, transparent 100%);
+}
+.m-hp[data-side='left'] .m-hp-holo::before { animation: mHoloToLeft 3.2s linear infinite; }
+.m-hp[data-side='right'] .m-hp-holo::before { animation: mHoloToRight 3.2s linear infinite; }
+@keyframes mHoloToLeft  { from { transform: translateX(0); }    to { transform: translateX(-60%); } }
+@keyframes mHoloToRight { from { transform: translateX(-60%); } to { transform: translateX(0); } }
 /* 오라 — 막대 둘레를 3px 두께로 감싸는 그 편 색 빛(2026-11-17 요청 — 크기가 변하던 번짐을 걷고 밝기만 숨쉰다) */
 .m-hp-aura {
   position: absolute;
@@ -686,27 +707,41 @@ body:has(.m-layout) .settings-hint-popup { right: calc(var(--m-gutter) + var(--m
 }
 
 /* 지속 효과의 빛(MobileHpBar의 .m-hp-dotglow) — 걸려 있는 동안 막대 둘레의 그라데이션 빛이 **막대를 따라 돈다**(2026-10-31 요청).
-   막대보다 조금 큰 상자에 원뿔 그라데이션(conic-gradient)을 깔고 흐리게 번진 채 그 각도(--dot-a)를 돌린다 — 막대(트랙)가 가운데를 덮어
+   막대보다 조금 큰 상자(알약으로 자른다) 안에서 원뿔 그라데이션(conic-gradient)을 그린 정사각형(::before)을 통째로 돌린다 — 막대(트랙)가 가운데를 덮어
    둘레로 비어져 나온 빛만 보이고, 가로로 긴 막대라 빛의 경계가 막대를 따라 미끄러져 돈다.
    회복만이면 초록, 출혈만이면 붉은색(밝은 자리 하나가 돈다), 둘 다면 **반반이 함께** 돈다. 한 번 든 순간(.m-hp-dotflash)은 크게 번쩍인다. */
-@property --dot-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 .m-hp-dotglow {
   position: absolute;
   inset: -4px -3px;
   z-index: 0;
   border-radius: 999px;
   pointer-events: none;
+  overflow: hidden;
   filter: blur(5px);
-  animation: mDotSpin 2.6s linear infinite, mDotBreathe 1.8s ease-in-out infinite;
+  animation: mDotBreathe 1.8s ease-in-out infinite;
 }
-.m-hp-dotglow[data-regen] { --c1: rgba(34, 197, 94, 1); --c2: rgba(187, 247, 208, 1); background: conic-gradient(from var(--dot-a), var(--c1) 0deg, var(--c2) 60deg, var(--c1) 120deg, var(--c1) 360deg); }
-.m-hp-dotglow[data-bleed] { --c1: rgba(220, 38, 38, 1); --c2: rgba(254, 202, 202, 1); background: conic-gradient(from var(--dot-a), var(--c1) 0deg, var(--c2) 60deg, var(--c1) 120deg, var(--c1) 360deg); }
+.m-hp-dotglow::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -2%;
+  width: 104%;
+  aspect-ratio: 1;
+  background: var(--dot-cone);
+  transform: translateY(-50%);
+  animation: mDotSpin 2.6s linear infinite;
+}
+.m-hp-dotglow[data-regen] { --c1: rgba(34, 197, 94, 1); --c2: rgba(187, 247, 208, 1); --dot-cone: conic-gradient(var(--c1) 0deg, var(--c2) 60deg, var(--c1) 120deg, var(--c1) 360deg); }
+.m-hp-dotglow[data-bleed] { --c1: rgba(220, 38, 38, 1); --c2: rgba(254, 202, 202, 1); --dot-cone: conic-gradient(var(--c1) 0deg, var(--c2) 60deg, var(--c1) 120deg, var(--c1) 360deg); }
 .m-hp-dotglow[data-regen][data-bleed] {
-  background: conic-gradient(from var(--dot-a),
+  --dot-cone: conic-gradient(
     rgba(34, 197, 94, 1) 0deg, rgba(134, 239, 172, 1) 90deg, rgba(34, 197, 94, 1) 170deg,
     rgba(220, 38, 38, 1) 190deg, rgba(252, 165, 165, 1) 270deg, rgba(220, 38, 38, 1) 350deg, rgba(34, 197, 94, 1) 360deg);
 }
-@keyframes mDotSpin { to { --dot-a: 360deg; } }
+@keyframes mDotSpin {
+  from { transform: translateY(-50%) rotate(0deg); }
+  to   { transform: translateY(-50%) rotate(360deg); }
+}
 @keyframes mDotBreathe {
   0%, 100% { opacity: 0.75; }
   50%      { opacity: 1; }
@@ -855,7 +890,7 @@ body:has(.m-layout) { overscroll-behavior: none; }
 @media (prefers-reduced-motion: reduce) {
   .m-phase-hero { animation: mPhaseHeroFade 1.5s ease forwards; }
   .m-cards, .m-board-dim, .m-rail-panel, .m-sheet { transition: none; }
-  .m-hp-holo, .m-hp-aura, .m-hp-dotglow { animation: none; }
+  .m-hp-holo::before, .m-hp-aura, .m-hp-dotglow, .m-hp-dotglow::before, .m-hp[data-low]::after { animation: none; }
 }
 @keyframes mPhaseHeroFade {
   0%, 70% { opacity: 1; }

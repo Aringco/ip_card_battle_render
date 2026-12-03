@@ -959,8 +959,9 @@
 
 /* ── 쓸 수 있는 스킬이 하나도 없을 때 — "아무것도 하지 않음" 강조 ────────────── */
 @keyframes skillChoiceGlow {
-  0%, 100% { box-shadow: inset 0 0 0 0 rgba(163, 230, 53, 0); filter: brightness(0.85); }
-  50%       { box-shadow: inset 0 0 24px 6px rgba(163, 230, 53, 0.85); filter: brightness(1.15); }
+  /* 안쪽 둘레 빛(inset box-shadow)도 함께 움직였지만 카드 그림에 덮여 보이지 않았다 — 걷고 밝기만 남겼다(2026-12-04) */
+  0%, 100% { filter: brightness(0.85); }
+  50%       { filter: brightness(1.15); }
 }
 .skill-choice-glow {
   animation: skillChoiceGlow 1s ease-in-out infinite;
@@ -1042,7 +1043,7 @@
     linear-gradient(115deg, transparent 35%, rgba(255, 255, 255, 0.95) 47%, rgba(190, 240, 255, 0.6) 52%, transparent 62%) 0 0 / 260% 100% no-repeat,
     conic-gradient(from 45deg at 50% 45%, #ffffff, #c9f2ff, #8fdcff, #e8fbff, #b3e9ff, #ffffff, #a6e4ff, #ffffff);
   box-shadow: 0 0 0 1px #3fb5e8 inset, 0 0 12px rgba(150, 230, 255, 0.95), 0 0 22px rgba(80, 190, 255, 0.55);
-  animation: denomDiamond 2.2s ease-in-out infinite;
+  animation: denomDiamond 2.2s steps(24) infinite; /* 초당 18번만 다시 그린다 */
 }
 @keyframes denomDiamond {
   0%   { background-position: 130% 0, 0 0; }
@@ -1055,7 +1056,7 @@
     linear-gradient(160deg, #ffffff 0%, #f6f0ff 100%) padding-box,
     conic-gradient(from var(--denom-a, 0deg), #ff4d4d, #ffb84d, #fff04d, #5dff7a, #4dd2ff, #7a5dff, #ff4dd8, #ff4d4d) border-box;
   box-shadow: 0 0 14px rgba(255, 255, 255, 0.95), 0 0 22px rgba(170, 120, 255, 0.7);
-  animation: denomSpin 2.4s linear infinite;
+  animation: denomSpin 2.4s steps(36) infinite; /* 초당 15번만 다시 그린다 */
 }
 @property --denom-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
 @keyframes denomSpin { to { --denom-a: 360deg; } }

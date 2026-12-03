@@ -39,6 +39,23 @@
 .enh-rainbow {
   pointer-events: none;
   overflow: hidden;
+  /* 띠는 ::before(세 배 큰 그림)를 통째로 밀어 지나가게 한다 — 배경 위치를 움직이면 매 프레임 다시 그린다(2026-12-04) */
+  /* overlay — 그림의 명암을 살린 채 색만 입힌다(color-dodge는 Lv.5에서 그림이 하얗게 날아갔다) */
+  mix-blend-mode: overlay;
+  opacity: calc(0.12 + var(--enh, 0) * 0.68);
+}
+/* 등급 홀로의 띠 — 카드보다 세 배 큰 사선 그림. 처음(translate)은 카드 밖이라 보이지 않는다 */
+:is(.enh-rainbow, .enh-sheen, .enh-gold, .enh-silver)::before,
+.enh-rainbow::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 300%;
+  height: 300%;
+  pointer-events: none;
+}
+.enh-rainbow::before {
   background-image: linear-gradient(
     45deg,
     transparent 36%,
@@ -51,32 +68,26 @@
     hsla(350, 100%, 68%, 0.95) 60%,
     transparent 64%
   );
-  background-size: 300% 300%;
-  background-repeat: no-repeat;
-  background-position: 0% 100%;
-  /* overlay — 그림의 명암을 살린 채 색만 입힌다(color-dodge는 Lv.5에서 그림이 하얗게 날아갔다) */
-  mix-blend-mode: overlay;
-  opacity: calc(0.12 + var(--enh, 0) * 0.68);
-  animation: enhRainbowSweep calc(6s - var(--enh, 0) * 3s) ease-in-out infinite;
+}
+:is(.enh-rainbow, .enh-sheen)::before,
+.enh-rainbow::after {
+  transform: translate3d(0, -66.6667%, 0);
+  animation: enhBandDown calc(6s - var(--enh, 0) * 3s) ease-in-out infinite;
+}
+@keyframes enhBandDown {
+  0%        { transform: translate3d(0, -66.6667%, 0); }
+  65%, 100% { transform: translate3d(-66.6667%, 0, 0); }
 }
 .enh-rainbow::after {
-  content: '';
-  position: absolute;
-  inset: 0;
   background-image: linear-gradient(
     45deg,
     transparent 47%,
     rgba(255, 255, 255, 0.85) 50%,
     transparent 53%
   );
-  background-size: 300% 300%;
-  background-repeat: no-repeat;
-  background-position: 0% 100%;
   mix-blend-mode: screen;
-  opacity: calc(var(--enh, 0) * 0.7);
   /* 무지개와 같은 길이·같은 곡선이라 늘 띠 한가운데에 붙어 간다 */
-  animation: inherit;
-  animation-name: enhRainbowSweep;
+  opacity: calc(var(--enh, 0) * 0.7);
 }
 /* 네 가장자리를 흐린다 — 가로·세로 두 띠의 교집합이라 모서리는 더 일찍 사라진다(둥근 카드 모서리에 층이 걸리지 않는다) */
 .enh-rainbow {
@@ -89,6 +100,7 @@
     linear-gradient(to bottom, transparent 0%, #000 7%, #000 93%, transparent 100%);
   mask-composite: intersect;
 }
+/* 순위 카드(22-player-cards의 ::before)만 쓴다 — 가상 요소는 안쪽을 자를 수 없어 배경을 움직인다 */
 @keyframes enhRainbowSweep {
   0%        { background-position: 0% 100%; }
   65%, 100% { background-position: 100% 0%; }
@@ -126,14 +138,6 @@
     #b9c2cd 70%,
     #7c8693 100%
   );
-  animation: enhSilverGlow 2.4s ease-in-out infinite;
-}
-.skill-choice-panel[data-enh-tier='silver'].skill-choice-glow {
-  animation: skillChoiceGlow 1s ease-in-out infinite;
-}
-@keyframes enhSilverGlow {
-  0%, 100% { box-shadow: inset 0 0 10px 2px rgba(226, 232, 240, 0.5); }
-  50%      { box-shadow: inset 0 0 22px 6px rgba(241, 245, 255, 0.9); }
 }
 .skill-choice-panel[data-enh-tier='gold'] {
   background-image: linear-gradient(
@@ -145,7 +149,6 @@
     #d9a128 74%,
     #8a5a12 100%
   );
-  animation: enhGoldGlow 2.4s ease-in-out infinite;
 }
 .skill-choice-panel[data-enh-tier='rainbow'] {
   background-image: linear-gradient(
@@ -166,22 +169,13 @@
     hsl(190 100% 75%) 100%
   );
   background-size: 300% 300%;
-  animation: enhRainbowGlow 2.4s ease-in-out infinite, enhBorderFlow 5s linear infinite;
+  /* 테두리는 카드 안의 층으로 나눌 수 없어 초당 15번만 다시 그린다 */
+  animation: enhBorderFlow 5s steps(75) infinite;
 }
-/* 누를 수 있음 깜빡임(.skill-choice-glow — box-shadow)과 둘레 빛이 서로 덮는다 — 누를 수 있을 때는 그쪽을 쓴다(무지개 테두리는 계속 흐른다) */
-.skill-choice-panel[data-enh-tier='gold'].skill-choice-glow {
-  animation: skillChoiceGlow 1s ease-in-out infinite;
-}
+/* 누를 수 있으면 밝기가 깜빡이고(skillChoiceGlow) 무지개 테두리는 계속 흐른다. (등급마다 안쪽 둘레 빛 box-shadow가 숨 쉬던 것은
+   카드 그림에 덮여 보이지 않아 걷었다 — 2026-12-04) */
 .skill-choice-panel[data-enh-tier='rainbow'].skill-choice-glow {
-  animation: skillChoiceGlow 1s ease-in-out infinite, enhBorderFlow 5s linear infinite;
-}
-@keyframes enhGoldGlow {
-  0%, 100% { box-shadow: inset 0 0 10px 2px rgba(255, 214, 102, 0.55); }
-  50%      { box-shadow: inset 0 0 22px 6px rgba(255, 224, 130, 0.95); }
-}
-@keyframes enhRainbowGlow {
-  0%, 100% { box-shadow: inset 0 0 10px 2px rgba(255, 255, 255, 0.6), inset 0 0 18px 4px rgba(196, 160, 255, 0.35); }
-  50%      { box-shadow: inset 0 0 22px 6px rgba(255, 255, 255, 0.95), inset 0 0 30px 8px rgba(140, 220, 255, 0.55); }
+  animation: skillChoiceGlow 1s ease-in-out infinite, enhBorderFlow 5s steps(75) infinite;
 }
 @keyframes enhBorderFlow {
   0%   { background-position: 0% 50%; }
@@ -192,20 +186,9 @@
    레벨이 오를수록(--enh) 또렷하고 자주 지나간다. 가장자리는 .enh-rainbow와 같은 마스크로 흐린다. */
 .enh-sheen {
   pointer-events: none;
-  background-image: linear-gradient(
-    45deg,
-    transparent 42%,
-    rgba(226, 232, 240, 0.35) 46%,
-    rgba(255, 255, 255, 0.95) 50%,
-    rgba(226, 232, 240, 0.35) 54%,
-    transparent 58%
-  );
-  background-size: 300% 300%;
-  background-repeat: no-repeat;
-  background-position: 0% 100%;
+  overflow: hidden;
   mix-blend-mode: screen;
   opacity: calc(0.35 + var(--enh, 0) * 0.45);
-  animation: enhRainbowSweep calc(6s - var(--enh, 0) * 3s) ease-in-out infinite;
   -webkit-mask-image:
     linear-gradient(to right, transparent 0%, #000 9%, #000 91%, transparent 100%),
     linear-gradient(to bottom, transparent 0%, #000 7%, #000 93%, transparent 100%);
@@ -215,25 +198,36 @@
     linear-gradient(to bottom, transparent 0%, #000 7%, #000 93%, transparent 100%);
   mask-composite: intersect;
 }
-.enh-sheen.enh-cooling { opacity: 0.12; animation: none; }
+.enh-sheen::before {
+  background-image: linear-gradient(
+    45deg,
+    transparent 42%,
+    rgba(226, 232, 240, 0.35) 46%,
+    rgba(255, 255, 255, 0.95) 50%,
+    rgba(226, 232, 240, 0.35) 54%,
+    transparent 58%
+  );
+}
+.enh-sheen.enh-cooling { opacity: 0.12; }
+:is(.enh-sheen, .enh-gold, .enh-silver).enh-cooling::before { animation: none; }
+.enh-gold::before {
+  background-image: linear-gradient(
+    -45deg,
+    transparent 38%,
+    rgba(255, 196, 64, 0.55) 45%,
+    rgba(255, 244, 200, 0.95) 50%,
+    rgba(255, 196, 64, 0.55) 55%,
+    transparent 62%
+  );
+  transform: translate3d(-66.6667%, -66.6667%, 0);
+  animation: enhBandUp calc(4.2s - var(--gold, 0) * 1.6s) ease-in-out infinite;
+}
 .enh-gold {
   pointer-events: none;
-  background-image:
-    radial-gradient(120% 70% at 50% 0%, rgba(255, 215, 120, calc(0.18 + var(--gold, 0) * 0.22)) 0%, transparent 70%),
-    linear-gradient(
-      -45deg,
-      transparent 38%,
-      rgba(255, 196, 64, 0.55) 45%,
-      rgba(255, 244, 200, 0.95) 50%,
-      rgba(255, 196, 64, 0.55) 55%,
-      transparent 62%
-    );
-  background-size: 100% 100%, 300% 300%;
-  background-repeat: no-repeat, no-repeat;
-  background-position: center, 100% 100%;
+  overflow: hidden;
+  background-image: radial-gradient(120% 70% at 50% 0%, rgba(255, 215, 120, calc(0.18 + var(--gold, 0) * 0.22)) 0%, transparent 70%);
   mix-blend-mode: screen;
   opacity: calc(0.45 + var(--gold, 0) * 0.45);
-  animation: enhGoldSweep calc(4.2s - var(--gold, 0) * 1.6s) ease-in-out infinite;
   -webkit-mask-image:
     linear-gradient(to right, transparent 0%, #000 9%, #000 91%, transparent 100%),
     linear-gradient(to bottom, transparent 0%, #000 7%, #000 93%, transparent 100%);
@@ -244,31 +238,36 @@
   mask-composite: intersect;
 }
 /* 무지개(오른쪽 위 → 왼쪽 아래)와 엇갈리게 오른쪽 아래 → 왼쪽 위로 지나간다 */
+@keyframes enhBandUp {
+  0%        { transform: translate3d(-66.6667%, -66.6667%, 0); }
+  60%, 100% { transform: translate3d(0, 0, 0); }
+}
+/* 순위 카드(22-player-cards의 ::before)만 쓴다 */
 @keyframes enhGoldSweep {
   0%        { background-position: center, 100% 100%; }
   60%, 100% { background-position: center, 0% 0%; }
 }
-.enh-gold.enh-cooling { opacity: 0.15; animation: none; }
+.enh-gold.enh-cooling { opacity: 0.15; }
 /* 은빛 홀로 — 실버(Lv.4~7)의 홀로. 금빛(.enh-gold)과 같은 길로 지나가되 차가운 흰빛 · 푸른빛이다.
    세기는 --silver(0 = Lv.4 … 1 = Lv.7)를 따른다. */
+.enh-silver::before {
+  background-image: linear-gradient(
+    -45deg,
+    transparent 38%,
+    rgba(186, 206, 236, 0.5) 45%,
+    rgba(255, 255, 255, 0.95) 50%,
+    rgba(186, 206, 236, 0.5) 55%,
+    transparent 62%
+  );
+  transform: translate3d(-66.6667%, -66.6667%, 0);
+  animation: enhBandUp calc(4.6s - var(--silver, 0) * 1.2s) ease-in-out infinite;
+}
 .enh-silver {
   pointer-events: none;
-  background-image:
-    radial-gradient(120% 70% at 50% 0%, rgba(226, 236, 255, calc(0.16 + var(--silver, 0) * 0.2)) 0%, transparent 70%),
-    linear-gradient(
-      -45deg,
-      transparent 38%,
-      rgba(186, 206, 236, 0.5) 45%,
-      rgba(255, 255, 255, 0.95) 50%,
-      rgba(186, 206, 236, 0.5) 55%,
-      transparent 62%
-    );
-  background-size: 100% 100%, 300% 300%;
-  background-repeat: no-repeat, no-repeat;
-  background-position: center, 100% 100%;
+  overflow: hidden;
+  background-image: radial-gradient(120% 70% at 50% 0%, rgba(226, 236, 255, calc(0.16 + var(--silver, 0) * 0.2)) 0%, transparent 70%);
   mix-blend-mode: screen;
   opacity: calc(0.42 + var(--silver, 0) * 0.4);
-  animation: enhGoldSweep calc(4.6s - var(--silver, 0) * 1.2s) ease-in-out infinite;
   -webkit-mask-image:
     linear-gradient(to right, transparent 0%, #000 9%, #000 91%, transparent 100%),
     linear-gradient(to bottom, transparent 0%, #000 7%, #000 93%, transparent 100%);
@@ -278,7 +277,7 @@
     linear-gradient(to bottom, transparent 0%, #000 7%, #000 93%, transparent 100%);
   mask-composite: intersect;
 }
-.enh-silver.enh-cooling { opacity: 0.15; animation: none; }
+.enh-silver.enh-cooling { opacity: 0.15; }
 
 /* 제목 옆 레벨 — 제목보다 조금 작게, 금색 */
 .enh-title-lv {
@@ -525,12 +524,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .enh-rainbow,
   .enh-rainbow::after,
-  .enh-sheen,
-  .skill-choice-panel[data-enh-tier],
-  .enh-gold,
-  .enh-silver { animation: none; }
+  :is(.enh-rainbow, .enh-sheen, .enh-gold, .enh-silver)::before,
+  .skill-choice-panel[data-enh-tier] { animation: none; }
   .enh-burst-piece,
   .enh-burst-ring,
   .enh-promo-piece,
