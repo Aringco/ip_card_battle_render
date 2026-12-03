@@ -62,6 +62,9 @@ export const LOBBY_ASSETS = {
   /** 방 만들기 → 개인전 — 네모 탁자의 네 변에 하나씩 앉아 저마다 카드를 든 네 동물(원본은 client/assets-src/multi_individual.png) */
   panelCreateIndividual: '/lobby/multi_individual.webp',
   panelJoin: '/lobby/panel_join.webp',
+  /** 로비 카드 흐름의 [일반전] · [강화전] 카드 그림(5:7 — 2026-12-04, 원본은 assets-src의 같은 이름 png) */
+  cardNormal: '/lobby/normal_play_card.webp',
+  cardEnhance: '/lobby/reinforce_play_card.webp',
   /**
    * 폼(혼자 놀기·방 만들기·방 참가하기) 뒤에 깔리는 나무 액자와 네 귀퉁이 장식.
    *

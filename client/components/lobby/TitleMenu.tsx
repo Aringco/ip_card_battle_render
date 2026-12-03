@@ -22,27 +22,23 @@ import {
   startLobbyBgm,
   takeCardsReturn,
 } from './opening/OpeningLayer';
-import type { LobbyKind, Stage } from './LobbyStage';
+import { sceneOf, type LobbyKind, type Scene, type Stage } from './stages';
 
 /**
  * 로비의 카드 흐름(docs/OPENING_ROADMAP.md — 2026-11-30). 오프닝부터 게임에 들어가기 전까지 **장면이 바뀔 때마다 지금 카드가 덱으로
  * 들어갔다가 다음 장면의 카드가 드로우된다**(뒤로가기도 같다 — 지금 카드가 들어가고 이전 장면의 카드가 나온다).
  *
  *   'title'  — 오프닝: 페이지를 열 때마다 어둠에서 밝아지며 판 가운데에 덱. 누르면 덱이 왼쪽으로 가고 [나가기] · [게임 시작] · [도토리 카드]
- *   'kind'   — [게임 시작] → 세 장이 덱으로 → [일반전] · [강화전] 두 장(패널 그림)
- *   'chosen' — 고른 카드는 덱에 들어가지 않고 **화면 왼쪽**으로 옮겨 가고(강화전이면 [도토리 카드]가 그 아래에 드로우된다), 오른쪽에 설정창
- *              (지금은 예전 로비 — 혼자 놀기 · 다같이 놀기 → 폼. 하나로 묶은 설정창은 다음 단계). 덱은 옅어져 사라진다
+ *   'kind'   — [게임 시작] → 세 장이 덱으로 → [일반전] · [강화전] · [방 참가]
+ *   'chosen' — 고른 카드는 덱에 들어가지 않고 **크기 그대로** 화면 왼쪽으로 옮겨 가고(강화전이면 [도토리 카드]가 그 옆에 드로우된다),
+ *              오른쪽에 방 설정창 · 참가 폼(page.tsx). 덱은 그 카드 밑으로 가 옅어진다
  *   [도토리 카드] — 나머지 카드가 덱으로 들어가고 덱이 옅어진 뒤 카드가 책처럼 열리며 갤러리 북(/cards). 돌아오면 덱이 나타나며 그 장면의 카드를 다시 드로우
  *
- * 장면은 로비 단계(stage)를 따른다 — title · kind는 그대로, 그 밖(home · 폼 …)은 'chosen'. 단계가 바뀌면 이 컴포넌트가 들어가기 → 나오기를 잇는다.
+ * 장면은 로비 단계(stage)를 따른다 — title · kind는 그대로, room · join은 'chosen'. 단계가 바뀌면 이 컴포넌트가 들어가기 → 나오기를 잇는다.
+ * ⚠️ 장면 상태는 page.tsx가 들고 있다 — 화면 배치(안전영역 ↔ 화면 전체)가 **장면과 같은 커밋에** 바뀌어야 카드의 출발 · 도착 자리를 바르게 잰다.
  * 카드 · 덱은 언제나 CSS 자리에 그려져 있고, 움직이는 동안에만 Anime.js가 transform을 건다(끝나면 걷는다 — OpeningLayer).
  */
-type Scene = 'title' | 'kind' | 'chosen';
 type Phase = 'closed' | 'opening' | 'open' | 'closing' | 'leaving';
-
-export function sceneOf(stage: Stage): Scene {
-  return stage === 'title' ? 'title' : stage === 'kind' ? 'kind' : 'chosen';
-}
 
 type CardDef = { key: string; label: string; sub?: string; tone: 'gold' | 'silver' | 'bronze'; art?: string };
 const TITLE_CARDS: CardDef[] = [
@@ -51,27 +47,35 @@ const TITLE_CARDS: CardDef[] = [
   { key: 'acorn', label: '도토리 카드', sub: '모은 카드 보기', tone: 'bronze' },
 ];
 const KIND_CARDS: CardDef[] = [
-  { key: 'normal', label: '일반전', sub: '원래 규칙 그대로', tone: 'silver', art: LOBBY_ASSETS.panelSoloBattle },
-  { key: 'enhance', label: '강화전', sub: '기술 카드를 키워 겨뤄요', tone: 'gold', art: LOBBY_ASSETS.panelSoloReinforce },
+  { key: 'normal', label: '일반전', sub: '원래 규칙 그대로', tone: 'silver', art: LOBBY_ASSETS.cardNormal },
+  { key: 'enhance', label: '강화전', sub: '기술 카드를 키워 겨뤄요', tone: 'gold', art: LOBBY_ASSETS.cardEnhance },
+  { key: 'join', label: '방 참가', sub: '친구의 방 코드로', tone: 'bronze', art: LOBBY_ASSETS.panelJoin },
 ];
 const ACORN_CARD: CardDef = TITLE_CARDS[2];
-function chosenCards(kind: LobbyKind): CardDef[] {
-  const mode = kind === 'enhance' ? KIND_CARDS[1] : KIND_CARDS[0];
+type Chosen = LobbyKind | 'join';
+const CHOSEN_INDEX: Record<Chosen, number> = { normal: 0, enhance: 1, join: 2 };
+function chosenCards(chosen: Chosen): CardDef[] {
+  const mode = KIND_CARDS[CHOSEN_INDEX[chosen]];
   // 도토리 카드는 강화전에서만 쓰는 기능이라 강화전을 골랐을 때만 그 옆에(2026-11-30 요청)
-  return kind === 'enhance' ? [mode, ACORN_CARD] : [mode];
+  return chosen === 'enhance' ? [mode, ACORN_CARD] : [mode];
 }
 
 export function TitleMenu({
   stage,
   kind,
+  scene,
+  onScene: setScene,
   onGo,
-  onKind,
+  onPick,
   onOpenCards,
 }: {
   stage: Stage;
   kind: LobbyKind;
+  scene: Scene;
+  onScene: (s: Scene) => void;
   onGo: (s: Stage) => void;
-  onKind: (k: LobbyKind) => void;
+  /** 일반전 / 강화전 — 방을 만든다. 만들 수 없으면(연결이 끊김) false */
+  onPick: (k: LobbyKind) => boolean;
   /** 도토리 카드 — 갤러리 북으로(page.tsx가 router.push) */
   onOpenCards: () => void;
 }) {
@@ -79,7 +83,6 @@ export function TitleMenu({
   // 덱 색 · 기록은 브라우저에서만 읽는다 — 이 흐름은 로딩 화면이 끝난 뒤(클라이언트)에만 그려진다
   const [glow] = useState(deckGlow);
   const [ret] = useState(takeCardsReturn);
-  const [scene, setScene] = useState<Scene>(target);
   const [phase, setPhase] = useState<Phase>(() => {
     if (ret) return 'opening'; // 도토리 카드에서 돌아옴 — 덱이 나타나며 드로우
     if (target === 'title') return openingSeen() ? 'open' : 'closed';
@@ -99,6 +102,8 @@ export function TitleMenu({
   const deckRef = useRef<HTMLSpanElement>(null);
   const deckBtnRef = useRef<HTMLButtonElement>(null);
   const deckFrom = useRef<DOMRect | null>(null);
+  // 오프닝의 처음(덱만 가운데) — 덱이 왼쪽에 다 온 뒤에 카드를 뽑는다
+  const fromClosed = useRef(false);
   // 일반전 / 강화전에서 고른 카드의 자리 — 'chosen'의 왼쪽 카드가 여기서 출발한다
   const chosenFrom = useRef<DOMRect | null>(null);
   const cardEls = useRef<Record<Scene, (HTMLDivElement | null)[]>>({ title: [], kind: [], chosen: [] });
@@ -107,8 +112,9 @@ export function TitleMenu({
   // 들어가기가 끝났을 때 갈 장면 — 단계가 그 사이에 또 바뀌면 마지막 것을 따른다
   const targetRef = useRef(target);
   targetRef.current = target;
-  const kindRef = useRef(kind);
-  kindRef.current = kind;
+  // 왼쪽에 세울 카드 — 나가는 동안(stage가 이미 kind)에는 방금까지 서 있던 카드를 그대로 쓴다
+  const chosen = useRef<Chosen>(kind);
+  if (target === 'chosen') chosen.current = stage === 'join' ? 'join' : kind;
 
   const cardsOf = (s: Scene) => cardEls.current[s].filter((c): c is HTMLDivElement => c !== null);
 
@@ -141,45 +147,50 @@ export function TitleMenu({
       });
       const enterDelay = entering.current && !prefersReducedMotion() ? 380 : 0;
       entering.current = false;
+      const from = deckFrom.current;
+      deckFrom.current = null;
+      const glide = () => { if (btn && from) anims.push(moveDeck(btn, from, () => {})); };
       if (!deck || cards.length === 0) finish();
-      else if (scene === 'title') {
+      else if (fromClosed.current) {
         // 덱: 가운데 → 왼쪽(오프닝 처음), 다 오면 세 장 드로우
-        const from = deckFrom.current;
-        deckFrom.current = null;
+        fromClosed.current = false;
         const draw = done(() => anims.push(drawFromDeck(cards, deck, finish, enterDelay)));
         if (btn && from) anims.push(moveDeck(btn, from, draw));
         else draw();
       } else if (scene === 'chosen' && chosenFrom.current) {
-        // 고른 카드는 일반전 / 강화전 자리에서 왼쪽으로 옮겨 오고, 강화전이면 도토리 카드가 덱에서 그 아래로 드로우된다
-        const from = chosenFrom.current;
+        // 고른 카드는 'kind'의 자리에서 왼쪽으로 옮겨 오고, 강화전이면 도토리 카드가 덱에서 그 옆으로 드로우된다
+        const cardFrom = chosenFrom.current;
         chosenFrom.current = null;
+        glide();
         const [mode, ...rest] = cards;
         let left = rest.length > 0 ? 2 : 1;
         const one = done(() => {
           left -= 1;
           if (left === 0) finish();
         });
-        anims.push(flipFrom(mode, from, one));
+        anims.push(flipFrom(mode, cardFrom, one));
         if (rest.length > 0) anims.push(drawFromDeck(rest, deck, one, 260));
       } else {
+        // 장면이 바뀌면 덱도 새 자리로 미끄러진다 — 카드는 덱이 떠나는 자리에서 나온다
+        glide();
         anims.push(drawFromDeck(cards, deck, finish, enterDelay));
       }
     } else if (phase === 'closing') {
       const next = targetRef.current;
       const afterReturn = done(() => {
+        // 덱이 지금 자리에서 새 장면의 자리로 미끄러진다(opening) · 첫 메뉴의 [나가기]면 가운데로 돌아간다('closed')
+        deckFrom.current = btn?.getBoundingClientRect() ?? null;
         if (next !== scene) {
           setScene(next);
           setPhase('opening');
         } else {
-          // 같은 장면에서 들어가기(첫 메뉴의 [나가기]) — 덱만 남고, 덱은 가운데로 돌아간다(아래 'closed')
-          deckFrom.current = btn?.getBoundingClientRect() ?? null;
           setPhase('closed');
         }
       });
       if (!deck || cards.length === 0) afterReturn();
       else if (scene === 'kind' && next === 'chosen') {
         // 고른 카드는 남기고(왼쪽으로 옮겨 간다 — 위 opening) 나머지만 덱으로
-        const keep = kindRef.current === 'enhance' ? 1 : 0;
+        const keep = CHOSEN_INDEX[chosen.current];
         chosenFrom.current = cards[keep]?.getBoundingClientRect() ?? null;
         anims.push(returnToDeck(cards.filter((_, i) => i !== keep), deck, afterReturn));
       } else if (scene === 'chosen') {
@@ -209,6 +220,7 @@ export function TitleMenu({
     markOpeningSeen();
     focusAfterOpen.current = viaKeyboard;
     deckFrom.current = deckBtnRef.current?.getBoundingClientRect() ?? null;
+    fromClosed.current = true;
     setPhase('opening');
   };
 
@@ -232,12 +244,10 @@ export function TitleMenu({
     if (phase !== 'open') return;
     if (key === 'acorn') return leaveToCards(el);
     if (key === 'exit') return setPhase('closing');
+    if ((key === 'normal' || key === 'enhance') && !onPick(key)) return;
     playCardFlip();
-    if (key === 'start') return onGo('kind');
-    if (key === 'normal' || key === 'enhance') {
-      onKind(key);
-      onGo('home');
-    }
+    if (key === 'start') onGo('kind');
+    else if (key === 'join') onGo('join');
   };
 
   // 가리키면 기술 카드처럼 기운다 — 마우스 · 펜일 때만(손가락은 굳는 hover가 된다, CLAUDE.md "홀로 효과는 data-hover가 켠다")
@@ -316,7 +326,7 @@ export function TitleMenu({
         {KIND_CARDS.map((c, i) => renderCard('kind', c, i))}
       </div>
       <div className="flow-strip flow-group" data-group="chosen" inert={scene !== 'chosen' || groupInert}>
-        {chosenCards(kind).map((c, i) => renderCard('chosen', c, i))}
+        {chosenCards(chosen.current).map((c, i) => renderCard('chosen', c, i))}
       </div>
       {/* 키보드 — 덱이 button이라 엔터 · 스페이스가 click으로 온다. 그 경우만 초점을 [게임 시작]으로 옮기려고 따로 듣는다 */}
       <KeyboardOpen enabled={scene === 'title' && phase === 'closed'} onOpen={() => open(true)} />

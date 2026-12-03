@@ -147,10 +147,6 @@
   /* 폼 단계 · 대기실 — 그림 좌표(안전영역)를 버리고 화면 전체. 높이는 지금 보이는 높이(--vvh — 키보드가 올라오면 줄어든다, page.tsx)다.
      ⚠️ 위치를 px로 바로 적지 못한다 — 안전영역의 부모(.lobby-table)는 화면보다 큰 cover 상자를 transform으로 가운데에 둔 것이라
         top: 0이 화면 위가 아니다. 그래서 대기실처럼 가운데(50%)에서 시작해 화면 높이의 절반만큼 올린다(= 화면 위 + 6px). */
-  .lobby-safe[data-stage="soloNormal"],
-  .lobby-safe[data-stage="soloEnhance"],
-  .lobby-safe[data-stage="createTeam"],
-  .lobby-safe[data-stage="createIndividual"],
   .lobby-safe[data-stage="join"],
   .lobby-safe[data-stage="waiting"] {
     left: 50%;
@@ -165,10 +161,6 @@
     gap: 0;
   }
   /* 폼은 왼쪽에 뒤로가기 자리(52px)를 남긴다 */
-  .lobby-safe[data-stage="soloNormal"],
-  .lobby-safe[data-stage="soloEnhance"],
-  .lobby-safe[data-stage="createTeam"],
-  .lobby-safe[data-stage="createIndividual"],
   .lobby-safe[data-stage="join"] {
     width: calc(100vw - max(8px, env(safe-area-inset-left)) - max(8px, env(safe-area-inset-right)) - 52px);
     transform: translate(calc(-50% + 26px), calc(-50dvh + 6px));
@@ -235,10 +227,6 @@
 /* ── 세로 폰 — 폼은 화면 아래에 붙는 시트, 대기실은 게임이 가로라는 것을 미리 알린다 ── */
 @media (orientation: portrait) and (max-width: 767px) {
   /* 폼 카드를 가운데가 아니라 아래에 붙인다(위 1/3이 비어 카드가 작게 떠 있었다). 규칙을 펼치면 카드가 위로 자란다 */
-  .lobby-safe[data-stage="soloNormal"] .lobby-form-wrap,
-  .lobby-safe[data-stage="soloEnhance"] .lobby-form-wrap,
-  .lobby-safe[data-stage="createTeam"] .lobby-form-wrap,
-  .lobby-safe[data-stage="createIndividual"] .lobby-form-wrap,
   .lobby-safe[data-stage="join"] .lobby-form-wrap { align-items: flex-end; }
   /* 게임 화면은 가로 전용(세로는 회전 안내) — 대기실에서 미리 알린다 */
   .lobby-safe[data-stage="waiting"] .waiting-scroll::before {

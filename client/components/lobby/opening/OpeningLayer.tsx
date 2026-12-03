@@ -3,7 +3,7 @@
 import { animate, stagger, utils, type JSAnimation } from 'animejs';
 import { playRandomSound } from '@/lib/sounds';
 import { playBgm } from '@/lib/bgm';
-import type { LobbyKind, Stage } from '../LobbyStage';
+import type { LobbyKind, Stage } from '../stages';
 
 /** 로비 배경 음악 — 오프닝이 있으면 어둠이 다 걷히는 순간에 튼다(2026-11-30 요청, TitleMenu), 없으면 로비가 뜨자마자(page.tsx) */
 export function startLobbyBgm(): void {

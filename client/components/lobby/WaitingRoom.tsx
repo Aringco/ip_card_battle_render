@@ -10,6 +10,7 @@ import {
   INDIVIDUAL_MIN_PLAYERS,
   INDIVIDUAL_SEATS,
   INDIVIDUAL_TWO_SKILLS_FROM,
+  NICKNAME_MAX_LEN,
   PLAYER_SEAT,
   SEATS,
   SPECTATOR,
@@ -69,10 +70,11 @@ export interface WaitingRoomProps {
   mode: GameMode;
   /** 개인전 '강화' 방 — 규칙 요약에 알리고, 방장의 규칙 입력은 강화 범위(목표 상한 2500)를 쓴다 */
   enhance?: boolean;
-  /** 혼자 놀기 대기실(봇 방) — 방 코드 · 초대 · 관전석 · 채팅을 감추고, 방장(나)에게 봇 넣기 · 빼기 · 난이도를 보인다 */
-  solo?: boolean;
-  onAddBot?: (level?: BotLevel) => void;
-  onSetBotLevel?: (targetMemberId: string, level: BotLevel) => void;
+  onAddBot: (level?: BotLevel) => void;
+  onSetBotLevel: (targetMemberId: string, level: BotLevel) => void;
+  /** 개인전 ↔ 팀전(방장) */
+  onSetMode: (mode: GameMode) => void;
+  onRename: (nickname: string) => void;
   players: LobbyPlayer[];
   teamNames: Record<Team, string | null>;
   settings: GameSettings;
@@ -84,7 +86,6 @@ export interface WaitingRoomProps {
   onSendChat: (text: string) => void;
   onReady: (ready: boolean) => void;
   onStart: () => void;
-  onLeave: () => void;
   onMove: (targetMemberId: string, team: Seat) => void;
   onKick: (targetMemberId: string) => void;
   onTransferHost: (targetMemberId: string) => void;
@@ -93,14 +94,21 @@ export interface WaitingRoomProps {
   onUpdateSettings: (settings: GameSettings) => void;
 }
 
+const ONLY_PLAYER_SEAT: Seat[] = [PLAYER_SEAT];
+
 /** 시작·준비 팻말의 최대 가로폭(px). 대기실 카드는 700px 남짓이라 그대로 두면
  *  팻말이 지나치게 길어져 글자만 가운데 조그맣게 남는다. */
 const PLANK_MAX_PX = 420;
 
+/**
+ * 방 설정창(2026-12-04) — 일반전 / 강화전 카드를 누르면 방이 만들어지고 곧바로 이 창이 열린다. 혼자 놀기 · 다같이 놀기를 가르지 않는다:
+ * 개인전은 봇을 섞고, 팀전은 사람끼리. 사람이 나 하나뿐이면(alone) 채팅 · 관전석 · 일시정지 규칙처럼 상대가 있어야 뜻이 있는 것을 감춘다
+ * (서버도 시작할 때 사람이 하나뿐이면 혼자 놀기 규칙을 쓴다 — 일시정지 무제한).
+ */
 export function WaitingRoom({
-  roomId, mode, enhance = false, solo = false, onAddBot, onSetBotLevel, players, teamNames, settings,
+  roomId, mode, enhance = false, onAddBot, onSetBotLevel, onSetMode, onRename, players, teamNames, settings,
   myMemberId, hostMemberId, isHost, chatLog, connected, onSendChat,
-  onReady, onStart, onLeave, onMove, onKick, onTransferHost, onRenameTeam, onSelectColor, onUpdateSettings,
+  onReady, onStart, onMove, onKick, onTransferHost, onRenameTeam, onSelectColor, onUpdateSettings,
 }: WaitingRoomProps) {
   const individual = mode === 'individual';
   const me = players.find(p => p.memberId === myMemberId) ?? null;
@@ -110,6 +118,7 @@ export function WaitingRoom({
   const seated = players.filter(p => p.team === PLAYER_SEAT);
   const spectators = players.filter(p => !isPlayingSeat(p.team));
   const iAmSpectator = me !== null && !isPlayingSeat(me.team);
+  const alone = players.filter(p => p.bot === undefined).length <= 1;
 
   // 방장이 시작 버튼을 누를 수 있는지 — 서버(Room.startBlockReason)와 같은 조건을
   // 화면에도 그대로 보여줘서, 왜 아직 시작할 수 없는지 방장이 바로 알 수 있게 한다.
@@ -135,7 +144,7 @@ export function WaitingRoom({
     // split — 액자와 양피지를 가른 두 장으로 그린다(로비 폼·결과 창과 같은 에셋).
     // 양피지는 불투명하게 둔다: 참가자 목록·채팅이 계속 바뀌는 자리라 배경이 비치면
     // 읽는 데 방해가 된다(--plate-opacity).
-    <BoardFrame split className="waiting-board w-full max-w-4xl h-full flex flex-col">
+    <BoardFrame split className="waiting-board w-full max-h-full self-center flex flex-col">
       {/* 스크롤은 액자가 아니라 **양피지 안쪽**에서 난다. 액자를 스크롤 컨테이너 안에
           넣으면 나무테까지 함께 밀려 올라가 판이 화면 밖으로 나가버린다. 여기서는
           액자가 제자리에 서 있고 내용만 그 안에서 오르내린다.
@@ -148,14 +157,17 @@ export function WaitingRoom({
       {/* waiting-* 클래스는 폰 배치의 표식이다(globals.css "게임 밖 화면 — 폰" — 방 코드 한 줄로 줄이기 · 시작/준비 버튼 바닥 고정).
           데스크톱에는 규칙이 없다. */}
       <div className="waiting-scroll flex-1 min-h-0 overflow-y-auto flex flex-col gap-6 pr-1 [&>*]:shrink-0">
-      {solo ? (
-        <div className="waiting-code text-center">
-          <p className="text-3xl font-bold text-green-700">🎮 혼자 놀기</p>
-          <p className="text-base text-board-muted mt-1">봇을 넣고 빼고, 봇마다 난이도를 골라 상대를 정하세요.</p>
+      <div className="room-head">
+        <div className="room-head-mode">
+          <p className="text-2xl font-bold text-green-700">{enhance ? '강화전' : '일반전'}</p>
+          {isHost ? (
+            <RoomModeToggle mode={mode} enhance={enhance} onSetMode={onSetMode} />
+          ) : (
+            <span className="text-lg text-board-ink">{individual ? '개인전' : '팀전'}</span>
+          )}
         </div>
-      ) : (
         <RoomCodeHeader roomId={roomId} />
-      )}
+      </div>
 
       {individual ? (
         // 개인전 — 플레이어 전원을 **한 블록** 안에 둔다. 색 고르기도 이 안에 있다.
@@ -169,7 +181,8 @@ export function WaitingRoom({
           onKick={onKick}
           onTransferHost={onTransferHost}
           onSelectColor={onSelectColor}
-          solo={solo}
+          alone={alone}
+          onRename={onRename}
           onAddBot={onAddBot}
           onSetBotLevel={onSetBotLevel}
         />
@@ -189,12 +202,14 @@ export function WaitingRoom({
             onKick={onKick}
             onTransferHost={onTransferHost}
             onRenameTeam={onRenameTeam}
+            onRename={onRename}
           />
         ))}
       </div>
       )}
 
-      {!solo && <SpectatorRow
+      {(!alone || spectators.length > 0) && <SpectatorRow
+        onRename={onRename}
         individual={individual}
         players={spectators}
         myMemberId={myMemberId}
@@ -205,8 +220,8 @@ export function WaitingRoom({
         onTransferHost={onTransferHost}
       />}
 
-      {/* 혼자 놀기에는 말할 상대가 없다 */}
-      {!solo && (
+      {/* 혼자면 말할 상대가 없다 */}
+      {!alone && (
         <ChatPanel
           messages={chatLog}
           myMemberId={myMemberId}
@@ -224,7 +239,8 @@ export function WaitingRoom({
               줄이 그것을 글로 알려주고, 팻말 쪽은 .plank-button의 disabled 처리로 드러낸다. */}
           <PlankButton
             onClick={onStart}
-            disabled={blockReason !== null}
+            // 팀전에 혼자면 누를 수는 있게 둔다 — 서버가 이유를 돌려준다(시연은 이 길로 켜진다, docs/DEMO_MODE.md)
+            disabled={blockReason !== null && (individual || !alone)}
             block
             className="self-center text-xl"
             style={{ maxWidth: PLANK_MAX_PX }}
@@ -259,16 +275,36 @@ export function WaitingRoom({
       )}
 
       {isHost ? (
-        <HostRulesPanel mode={mode} enhance={enhance} solo={solo} settings={settings} teamNames={teamNames} onApply={onUpdateSettings} />
+        <HostRulesPanel mode={mode} enhance={enhance} alone={alone} settings={settings} teamNames={teamNames} onApply={onUpdateSettings} />
       ) : (
-        <RuleSummary mode={mode} enhance={enhance} pauseUnlimited={solo} settings={settings} teamNames={teamNames} />
+        <RuleSummary mode={mode} enhance={enhance} pauseUnlimited={alone} settings={settings} teamNames={teamNames} />
       )}
-
-      <button onClick={onLeave} className="text-lg text-board-muted hover:text-board-ink">
-        {solo ? '← 나가기' : '← 방 나가기'}
-      </button>
       </div>
     </BoardFrame>
+  );
+}
+
+/** 개인전 / 팀전 — 강화전 팀전은 아직 없다(docs/TEAM_ENHANCE_ROADMAP.md) */
+function RoomModeToggle({ mode, enhance, onSetMode }: { mode: GameMode; enhance: boolean; onSetMode: (mode: GameMode) => void }) {
+  return (
+    <div className="mode-toggle" role="group" aria-label="게임 방식">
+      {(['individual', 'team'] as const).map(m => {
+        const soon = m === 'team' && enhance;
+        return (
+          <button
+            key={m}
+            type="button"
+            onClick={() => onSetMode(m)}
+            disabled={soon}
+            aria-pressed={mode === m}
+            title={soon ? '강화전 팀전은 준비 중이에요' : m === 'team' ? '사람끼리 두 팀으로 — 봇은 빠져요' : '각자 겨뤄 순위를 매겨요 — 봇을 섞을 수 있어요'}
+            className="mode-toggle-button"
+          >
+            {m === 'individual' ? '개인전' : soon ? '팀전 (준비 중)' : '팀전'}
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -305,34 +341,23 @@ function RoomCodeHeader({ roomId }: { roomId: string }) {
   };
 
   return (
-    <div className="waiting-code text-center">
-      <p className="waiting-code-label text-lg text-board-muted">방 코드</p>
-      <p className="waiting-code-id text-6xl font-bold text-green-700 tracking-widest">{roomId}</p>
-      <div className="waiting-code-buttons flex flex-wrap gap-2 justify-center mt-3">
+    <div className="waiting-code">
+      <p className="waiting-code-label text-base text-board-muted">방 코드</p>
+      <p className="waiting-code-id font-bold text-green-700 tracking-widest">{roomId}</p>
+      <div className="waiting-code-buttons flex flex-wrap gap-2">
         <button
           onClick={() => (canShare ? void shareLink() : void copy('link'))}
           className="wood-button text-base px-4 py-2"
         >
-          {canShare ? '🔗 초대 링크 보내기' : '🔗 초대 링크 복사'}
+          {copied === 'link' || copied === 'shared' ? '✓ 완료' : canShare ? '🔗 링크 보내기' : '🔗 링크 복사'}
         </button>
         <button
           onClick={() => copy('code')}
           className="wood-button text-base px-4 py-2"
         >
-          📋 방 코드 복사
+          {copied === 'code' ? '✓ 완료' : copied === 'fail' ? '복사 실패' : '📋 코드 복사'}
         </button>
       </div>
-      <p className="waiting-code-hint text-base text-board-muted mt-2 h-6">
-        {copied === 'link'
-          ? '초대 링크를 복사했어요! 붙여넣기로 친구에게 보내세요.'
-          : copied === 'shared'
-            ? '초대 링크를 보냈어요!'
-            : copied === 'code'
-            ? '방 코드를 복사했어요!'
-            : copied === 'fail'
-              ? '복사에 실패했어요. 위 코드를 직접 알려주세요.'
-              : '초대 링크를 열면 방 코드가 자동으로 입력돼요.'}
-      </p>
     </div>
   );
 }
@@ -341,8 +366,9 @@ function RoomCodeHeader({ roomId }: { roomId: string }) {
 
 function TeamColumn({
   team, name, otherName, players, myMemberId, hostMemberId, isHost,
-  onMove, onKick, onTransferHost, onRenameTeam,
+  onMove, onKick, onTransferHost, onRenameTeam, onRename,
 }: {
+  onRename: (nickname: string) => void;
   team: Team;
   name: string | null;
   otherName: string | null;
@@ -378,6 +404,7 @@ function TeamColumn({
               isMe={p.memberId === myMemberId}
               isTheHost={p.memberId === hostMemberId}
               viewerIsHost={isHost}
+              onRename={onRename}
               onMove={onMove}
               onKick={onKick}
               onTransferHost={onTransferHost}
@@ -394,8 +421,9 @@ function TeamColumn({
  * 참여하지 않고 구경만 하므로 준비 표시도, 인원수 계산도 따로 하지 않는다.
  */
 function SpectatorRow({
-  individual = false, players, myMemberId, hostMemberId, isHost, onMove, onKick, onTransferHost,
+  individual = false, players, myMemberId, hostMemberId, isHost, onMove, onKick, onTransferHost, onRename,
 }: {
+  onRename: (nickname: string) => void;
   /** 개인전 방 — 옮겨갈 수 있는 자리가 [플레이어석]뿐이라 PlayerRow가 다른 버튼을 그린다 */
   individual?: boolean;
   players: LobbyPlayer[];
@@ -432,6 +460,7 @@ function SpectatorRow({
               isTheHost={p.memberId === hostMemberId}
               viewerIsHost={isHost}
               seats={individual ? INDIVIDUAL_SEATS : SEATS}
+              onRename={onRename}
               onMove={onMove}
               onKick={onKick}
               onTransferHost={onTransferHost}
@@ -451,11 +480,13 @@ function SpectatorRow({
  */
 function IndividualRoster({
   players, me, myMemberId, hostMemberId, isHost, onMove, onKick, onTransferHost, onSelectColor,
-  solo = false, onAddBot, onSetBotLevel,
+  alone, onRename, onAddBot, onSetBotLevel,
 }: {
-  solo?: boolean;
-  onAddBot?: (level?: BotLevel) => void;
-  onSetBotLevel?: (targetMemberId: string, level: BotLevel) => void;
+  /** 사람이 나 하나뿐 — 관전석으로 옮기는 버튼을 감춘다 */
+  alone: boolean;
+  onRename: (nickname: string) => void;
+  onAddBot: (level?: BotLevel) => void;
+  onSetBotLevel: (targetMemberId: string, level: BotLevel) => void;
   players: LobbyPlayer[];
   me: LobbyPlayer | null;
   myMemberId: string | null;
@@ -489,7 +520,8 @@ function IndividualRoster({
               isMe={p.memberId === myMemberId}
               isTheHost={p.memberId === hostMemberId}
               viewerIsHost={isHost}
-              seats={INDIVIDUAL_SEATS}
+              onRename={onRename}
+              seats={alone ? ONLY_PLAYER_SEAT : INDIVIDUAL_SEATS}
               onMove={onMove}
               onKick={onKick}
               onTransferHost={onTransferHost}
@@ -499,8 +531,8 @@ function IndividualRoster({
         </div>
       )}
 
-      {/* 혼자 놀기 — 봇 넣기(기본 보통, 넣은 뒤 줄의 드롭다운으로 난이도를 바꾼다) */}
-      {solo && isHost && onAddBot && (
+      {/* 봇 넣기(방장 — 기본 보통, 넣은 뒤 줄의 드롭다운으로 난이도를 바꾼다) */}
+      {isHost && (
         players.length < INDIVIDUAL_MAX_PLAYERS ? (
           <button
             type="button"
@@ -616,9 +648,10 @@ function TeamNameRow({
 
 function PlayerRow({
   player, isMe, isTheHost, viewerIsHost, seats = SEATS,
-  onMove, onKick, onTransferHost, onSetBotLevel,
+  onMove, onKick, onTransferHost, onSetBotLevel, onRename,
 }: {
-  /** 봇 줄의 난이도 드롭다운 — 혼자 놀기 대기실의 방장만 */
+  onRename: (nickname: string) => void;
+  /** 봇 줄의 난이도 드롭다운 — 개인전 방의 방장만 */
   onSetBotLevel?: (targetMemberId: string, level: BotLevel) => void;
   player: LobbyPlayer;
   isMe: boolean;
@@ -630,6 +663,13 @@ function PlayerRow({
   onKick: (targetMemberId: string) => void;
   onTransferHost: (targetMemberId: string) => void;
 }) {
+  // 내 이름 고치기 — 방이 먼저 만들어지므로 이름은 여기서 정한다(비우면 무작위)
+  const [draft, setDraft] = useState<string | null>(null);
+  const saveName = () => {
+    if (draft !== null && draft.trim() !== player.nickname) onRename(draft);
+    setDraft(null);
+  };
+
   // 추방·방장 위임은 되돌릴 수 없으니 한 번 더 묻는다(같은 버튼이 "정말?"로 바뀐다).
   const [confirming, setConfirming] = useState<'kick' | 'host' | null>(null);
 
@@ -673,11 +713,43 @@ function PlayerRow({
           style={{ backgroundColor: playerColorHex(player.color) }}
         />
       )}
-      <span className={`text-lg truncate ${isMe ? 'text-green-700 font-semibold' : 'text-board-ink'}`}>
-        {isTheHost && '👑 '}
-        {player.nickname}
-        {isMe && ' (나)'}
-      </span>
+      {draft !== null ? (
+        <span className="flex items-center gap-1.5 min-w-0">
+          <input
+            autoFocus
+            type="text"
+            value={draft}
+            onChange={e => setDraft(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === 'Enter' && !e.nativeEvent.isComposing) saveName();
+              if (e.key === 'Escape') setDraft(null);
+            }}
+            maxLength={NICKNAME_MAX_LEN}
+            placeholder="비우면 무작위"
+            aria-label="내 이름"
+            className="input-base min-w-0 w-44 !py-1"
+          />
+          <button onClick={saveName} className="wood-button wood-button-sm text-sm px-2 py-1 shrink-0">저장</button>
+        </span>
+      ) : (
+        <>
+          <span className={`text-lg truncate ${isMe ? 'text-green-700 font-semibold' : 'text-board-ink'}`}>
+            {isTheHost && '👑 '}
+            {player.nickname}
+            {isMe && ' (나)'}
+          </span>
+          {isMe && (
+            <button
+              onClick={() => setDraft(player.nickname)}
+              title="이름 바꾸기"
+              aria-label="이름 바꾸기"
+              className="text-base text-board-muted hover:text-board-ink shrink-0"
+            >
+              ✏️
+            </button>
+          )}
+        </>
+      )}
 
       <span className="flex-1" />
 
@@ -782,12 +854,12 @@ function PlayerRow({
 // ─── 방장용 규칙 편집 ────────────────────────────────────────────────────────
 
 function HostRulesPanel({
-  mode, enhance, solo = false, settings, teamNames, onApply,
+  mode, enhance, alone, settings, teamNames, onApply,
 }: {
   mode: GameMode;
   enhance: boolean;
-  /** 혼자 놀기 대기실 — 일시정지 두 항목을 감춘다(무제한) */
-  solo?: boolean;
+  /** 사람이 나 하나뿐 — 일시정지 두 항목을 감춘다(무제한) */
+  alone: boolean;
   settings: GameSettings;
   teamNames: Record<Team, string | null>;
   onApply: (next: GameSettings) => void;
@@ -816,7 +888,7 @@ function HostRulesPanel({
 
       {open ? (
         <div className="px-4 pb-4 border-t border-board-line/60 pt-3 flex flex-col gap-3">
-          <GameRulesInputs settings={draft} onChange={setDraft} mode={mode} limits={enhance ? ENHANCE_SETTINGS_LIMITS : undefined} showSkillGrowth={enhance} hidePause={solo} />
+          <GameRulesInputs settings={draft} onChange={setDraft} mode={mode} limits={enhance ? ENHANCE_SETTINGS_LIMITS : undefined} showSkillGrowth={enhance} hidePause={alone} />
           <div className="flex gap-2">
             <PlankButton
               onClick={() => onApply(draft)}
@@ -839,7 +911,7 @@ function HostRulesPanel({
         </div>
       ) : (
         <div className="px-2 pb-3">
-          <RuleSummary mode={mode} enhance={enhance} pauseUnlimited={solo} settings={settings} teamNames={teamNames} />
+          <RuleSummary mode={mode} enhance={enhance} pauseUnlimited={alone} settings={settings} teamNames={teamNames} />
         </div>
       )}
     </div>

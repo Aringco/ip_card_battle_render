@@ -2,31 +2,40 @@
 
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
-import type { GameSettings, Seat } from 'shared';
-import { DEFAULT_SETTINGS, ENHANCE_SETTINGS, isPlayingSeat, randomNickname } from 'shared';
+import type { Seat } from 'shared';
+import { ENHANCE_SETTINGS, isPlayingSeat, randomNickname } from 'shared';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { HowToPlayModal } from '@/components/ui/HowToPlayModal';
 import { LoadingScreen } from '@/components/ui/LoadingScreen';
 import { LOBBY_ASSETS, TABLE_IS_STANDIN } from '@/lib/lobbyAssets';
 import { useEnhanceSkin } from '@/lib/skin';
 import { LobbyHero } from '@/components/lobby/LobbyHero';
-import { LobbyStage, backOf, type Stage } from '@/components/lobby/LobbyStage';
-import { peekCardsReturn, startLobbyBgm } from '@/components/lobby/opening/OpeningLayer';
-import type { IndividualKind } from '@/components/lobby/IndividualRoomForm';
+import { TitleMenu } from '@/components/lobby/TitleMenu';
+import { sceneOf, type LobbyKind, type Scene, type Stage } from '@/components/lobby/stages';
+import { peekCardsReturn } from '@/components/lobby/opening/OpeningLayer';
 import { BackButton } from '@/components/lobby/BackButton';
+import { JoinRoomForm } from '@/components/lobby/JoinRoomForm';
 import { WaitingRoom } from '@/components/lobby/WaitingRoom';
 import { PHONE_LANDSCAPE_QUERY, PHONE_PORTRAIT_QUERY } from '@/lib/mobileLayout';
 
+// 방을 만들거나 저장된 방으로 돌아가기를 기다리는 한계 — 넘으면 카드 고르기로 돌아간다
+const ROOM_WAIT_MS = 8000;
+// 방 안에서 정한 내 이름 — 다음 방에서도 쓴다(탭마다 따로: 한 브라우저 두 탭으로 놀 때 이름이 겹치지 않게)
+const STORAGE_NICKNAME = 'cardBattle_nickname';
+
+/** 이 탭이 들고 있던 방 — 새로고침하면 오프닝 없이 그 방의 설정창으로 돌아간다(useWebSocket의 자동 재접속) */
+function hasSavedRoom(): boolean {
+  return typeof window !== 'undefined' && !!sessionStorage.getItem('cardBattle_roomId') && !!sessionStorage.getItem('cardBattle_playerId');
+}
+
 /**
- * 로비 화면.
+ * 로비 화면(2026-12-04 — 혼자 놀기 / 다같이 놀기를 가르지 않는 설정창 하나).
  *
- *   home ──멀티──▶ multi ──방 만들기──▶ create ──▶ waiting ──▶ /room/[id]
- *    │               │                             ▲
- *    │               └──방 참가하기──▶ join ────────┘
- *    └───싱글────▶ solo ──────────────────────────────▶ /room/[id]
+ *   title ─▶ kind ─ 일반전 · 강화전 ─▶ room(방이 곧바로 만들어지고 설정창이 열린다) ─▶ /room/[id]
+ *                └─ 방 참가 ─────────▶ join ─▶ room
  *
- * 스테이지 전환 연출은 전부 LobbyStage의 CSS가 맡는다. 여기서는 어느 단계인지와
- * 서버로 보낼 값만 관리한다. waiting은 스테이지 밖의 별도 화면이다.
+ * 카드 흐름(TitleMenu)은 **언제나 마운트**되어 있다 — 방이 만들어져도 왼쪽 카드가 그대로 서 있어야 하고, 움직이는 도중에 방이 도착한다.
+ * 오른쪽 창(참가 폼 · 설정창)만 장면이 'chosen'일 때 그린다.
  */
 export default function LobbyPage() {
   const router = useRouter();
@@ -62,40 +71,34 @@ export default function LobbyPage() {
     return () => document.removeEventListener('focusin', onFocus);
   }, []);
 
-  // 로비/대기실 BGM — 게임 시작 전까지 계속 재생. 로비의 카드 흐름(TitleMenu)이 튼다: 오프닝이 있으면 어둠이 다 걷히는 순간,
-  // 없으면 곧바로(2026-11-30 요청). 대기실로 곧장 들어오면(재접속) 카드 흐름이 그려지지 않으므로 아래 대기실 이펙트가 튼다.
-
   const [nickname, setNickname] = useState('');
   // 닉네임을 비워두고 시작하는 사람에게 그대로 쓰이는 무작위 이름(placeholder에도 보인다).
   // 마운트 뒤에 만드는 이유는 이 값이 서버 프리렌더와 클라이언트에서 서로 달라 hydration
   // 경고를 내기 때문 — 첫 렌더에는 빈 문자열이라 placeholder가 고정 문구로 폴백된다.
   const [nicknameHint, setNicknameHint] = useState('');
-  useEffect(() => setNicknameHint(randomNickname()), []);
+  useEffect(() => {
+    setNicknameHint(randomNickname());
+    setNickname(sessionStorage.getItem(STORAGE_NICKNAME) ?? '');
+  }, []);
 
   // 내가 앉을 자리 — 두 팀 중 하나이거나 관전석. 관전석을 고르면 게임 화면에서
   // 아무것도 조작할 수 없고 양 팀의 진행만 지켜본다.
   const [team, setTeam] = useState<Seat>('A');
   const spectatorSeat = !isPlayingSeat(team);
-  // 개인전 방의 규칙 — 일반 / 강화(방 종류 팀전·개인전은 방 만들기의 두 패널이 정한다 — LobbyStage)
-  const [individualKind, setIndividualKind] = useState<IndividualKind>(() => peekCardsReturn()?.kind ?? 'normal');
-  const [teamName, setTeamName] = useState('');
-  // 방을 만드는 쪽만 입력할 수 있다 — 아직 아무도 들어오지 않은 반대편 팀의 이름까지
-  // 미리 정해둔다(비워두면 기존처럼 실제 참가자가 자기 팀 이름을 직접 고른다).
-  const [otherTeamName, setOtherTeamName] = useState('');
+  // 일반전 / 강화전 — 누른 카드. 방에 들어가면 그 방의 것을 따른다(초대로 들어온 사람의 왼쪽 카드)
+  const [pickedKind, setPickedKind] = useState<LobbyKind>(() => peekCardsReturn()?.kind ?? 'normal');
   const [joinRoomId, setJoinRoomId] = useState('');
   // 초대 링크로 들어왔는지 — 참가 화면에 "방 코드는 이미 채워뒀다"는 안내를 띄우는 용도
   const [arrivedByInvite, setArrivedByInvite] = useState(false);
-  // 첫 단계는 카드 세 장 메뉴('title' — 2026-11-30, docs/OPENING_ROADMAP.md). 측정 · 자동화는 ?opening=skip으로 첫 갈림길('kind')부터
-  // 도토리 카드(갤러리 북)에서 돌아오면 떠난 단계로(그 장면의 카드가 다시 드로우된다 — TitleMenu)
-  const [stage, setStage] = useState<Stage>(() => peekCardsReturn()?.stage ?? 'title');
+  // 첫 단계는 카드 세 장 메뉴('title' — docs/OPENING_ROADMAP.md). 측정 · 자동화는 ?opening=skip으로 'kind'부터.
+  // 도토리 카드(갤러리 북)에서 돌아오면 떠난 단계로, 방에 있던 채 새로고침하면 그 방으로
+  const [picked, setStage] = useState<Stage>(() => peekCardsReturn()?.stage ?? (hasSavedRoom() ? 'room' : 'title'));
+  const stage: Stage = ws.roomId ? 'room' : picked;
+  const [scene, setScene] = useState<Scene>(() => sceneOf(picked));
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get('opening') === 'skip') setStage(s => (s === 'title' ? 'kind' : s));
   }, []);
   const [showHowTo, setShowHowTo] = useState(false);
-  // 방장(방을 만드는 쪽)만 정하는 게임 규칙 — 방 생성/싱글 모드 시작 화면에서 함께 입력받는다.
-  const [settings, setSettings] = useState<GameSettings>(DEFAULT_SETTINGS);
-  // 혼자 놀기 → 강화 모드의 규칙 — 기본값이 일반 모드와 달라(shared/enhance.ts의 ENHANCE_SETTINGS) 따로 기억한다
-  const [enhanceSettings, setEnhanceSettings] = useState<GameSettings>(ENHANCE_SETTINGS);
 
   // 초대 링크(`/?room=ABCD`)로 들어온 경우 — 참가 폼을 열고 방 코드를 미리 채운다.
   // useSearchParams 대신 window.location을 읽는 이유: 이 페이지는 전부 클라이언트
@@ -107,23 +110,34 @@ export default function LobbyPage() {
     setJoinRoomId(code.trim().toUpperCase().slice(0, 4));
     setArrivedByInvite(true);
     // 오프닝 · 카드 세 장 메뉴도 건너뛴다(로드맵 §1)
-    setStage(s => (s === 'title' || s === 'kind' || s === 'home' ? 'join' : s));
+    setStage('join');
     // 주소창에서 쿼리를 지워, 나중에 새로고침하거나 방을 나갔을 때 다시 끌려가지 않게 한다.
     window.history.replaceState(null, '', window.location.pathname);
   }, []);
 
-  // 방을 나오면(스스로 나가기·추방·방 사라짐) 로비 첫 화면으로 되돌린다.
-  // 방에 들어가 있는 동안 stage는 그대로 두지만, 나왔을 때 직전에 쓰던 폼이 다시 열려
-  // 있으면 방금 무슨 일이 일어난 건지 헷갈리므로 home에서 다시 시작하게 한다.
+  // 방을 나오면(스스로 나가기 · 추방 · 방 사라짐) 카드 고르기로 — 왼쪽 카드가 덱으로 들어가고 세 장이 다시 나온다
   const wasInRoom = useRef(false);
   useEffect(() => {
     if (ws.roomId) {
       wasInRoom.current = true;
+      setStage('room');
     } else if (wasInRoom.current) {
       wasInRoom.current = false;
-      setStage('home');
+      setStage('kind');
     }
   }, [ws.roomId]);
+
+  // 방이 오기를 기다리는 중('room'인데 방이 없다) — 만들 수 없거나 저장된 방이 사라졌으면 카드 고르기로.
+  // 저장된 방이 이미 게임 중이면(게임 화면에서 뒤로가기) 첫 메뉴로 둔다 — 예전과 같다.
+  const waiting = stage === 'room' && !ws.roomId;
+  const inGame = ws.gameState !== null;
+  useEffect(() => {
+    if (!waiting) return;
+    if (inGame) { setStage('title'); return; }
+    if (ws.error) { setStage('kind'); return; }
+    const t = setTimeout(() => setStage('kind'), ROOM_WAIT_MS);
+    return () => clearTimeout(t);
+  }, [waiting, inGame, ws.error]);
 
   // 게임 시작 감지 → 게임 화면으로 이동
   useEffect(() => {
@@ -137,79 +151,52 @@ export default function LobbyPage() {
   // 엉뚱한 팀 시점으로 보이지 않는다.
   useEffect(() => {
     const meInLobby = ws.lobbyPlayers.find(p => p.memberId === ws.memberId);
-    if (meInLobby) sessionStorage.setItem('cardBattle_team', meInLobby.team);
-  }, [ws.lobbyPlayers, ws.memberId]);
+    if (!meInLobby) return;
+    sessionStorage.setItem('cardBattle_team', meInLobby.team);
+    sessionStorage.setItem(STORAGE_NICKNAME, meInLobby.nickname);
+    setNickname(meInLobby.nickname);
+    setPickedKind(ws.lobbyEnhance ? 'enhance' : 'normal');
+  }, [ws.lobbyPlayers, ws.memberId, ws.lobbyEnhance]);
 
-  /** 뒤로가기 — 한 단계씩(폼 → 고르기 → home → 첫 갈림길 → 카드 세 장 메뉴). */
+  /** 뒤로가기 — 설정창 · 참가 폼 → 카드 고르기 → 카드 세 장 메뉴. 방이 만들어지는 중이면 기다린다(빈 방이 남지 않게). */
+  const { roomId: wsRoomId, leaveRoom } = ws;
   const goBack = useCallback(() => {
-    setStage(s => (s === 'title' ? s : backOf(s, individualKind)));
-  }, [individualKind]);
+    if (wsRoomId) leaveRoom();
+    else setStage(s => (s === 'join' ? 'kind' : s === 'kind' ? 'title' : s));
+  }, [wsRoomId, leaveRoom]);
 
-  const inWaitingRoom = ws.roomId !== null;
-  useEffect(() => {
-    if (inWaitingRoom) startLobbyBgm();
-  }, [inWaitingRoom]);
-  // 강화전 겉모양(CSS로 그린 버튼 · 입력칸 · 자리 버튼 — lib/skin.ts) — 강화전을 고른 뒤의 로비 · 강화 방의 대기실
-  useEnhanceSkin(inWaitingRoom ? ws.lobbyEnhance : individualKind === 'enhance' && stage !== 'kind' && stage !== 'title');
+  // 나무 버튼 · 입력칸 겉모양(lib/skin.ts) — 일반전도 강화전과 같은 디자인이다(2026-12-04 요청)
+  useEnhanceSkin(true);
 
+  // Esc = 뒤로가기. 방 안에서는 받지 않는다 — 대화를 치다 누른 Esc로 방을 나가면 안 된다
   useEffect(() => {
-    if (stage === 'title' || inWaitingRoom) return;
+    if (stage !== 'kind' && stage !== 'join') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !showHowTo) goBack();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [stage, inWaitingRoom, showHowTo, goBack]);
+  }, [stage, showHowTo, goBack]);
 
-  // 닉네임을 비워두면 placeholder로 보여주던 무작위 이름을 그대로 쓴다 — 아무것도
-  // 입력하지 않고 바로 시작하려는 사람이 가장 많은 흐름이라, 보이는 것과 실제로 들어가는
-  // 이름이 어긋나지 않게 한다.
+  // 닉네임을 비워두면 placeholder로 보여주던 무작위 이름을 그대로 쓴다
   const effectiveNickname = nickname.trim() || nicknameHint;
   const canSubmitName = effectiveNickname.length > 0;
 
-  // 두 팀 이름이 같으면 게임 화면에서 어느 쪽이 우리 팀인지 구분할 방법이 사라진다
-  // (서버도 startBlockReason에서 같은 조건을 막는다).
-  const teamNamesClash =
-    teamName.trim().length > 0 && teamName.trim() === otherTeamName.trim();
-
-  // 개인전의 방장은 플레이어석에 앉는다(관전은 대기실에서 옮기면 된다). 팀 이름은 보내지 않는다.
-  // 강화 방은 혼자 놀기 → 강화 모드와 같은 규칙 묶음(enhanceSettings)을 보낸다 — 서버가 강화 범위로 다시 자른다.
-  const handleCreateIndividualRoom = () => {
-    if (!canSubmitName) return;
+  // 일반전 / 강화전 카드 — 그 자리에서 개인전 방을 만든다(나 + 봇 하나). 방식 · 이름 · 규칙은 모두 설정창에서 바꾼다
+  const handlePick = (kind: LobbyKind): boolean => {
+    if (!ws.connected) return false;
     sessionStorage.setItem('cardBattle_team', 'player');
-    const enhance = individualKind === 'enhance';
-    ws.createRoom(effectiveNickname, 'player', undefined, enhance ? enhanceSettings : settings, undefined, 'individual', enhance);
-  };
-
-  const handleCreateTeamRoom = () => {
-    if (!canSubmitName || teamNamesClash) return;
-    sessionStorage.setItem('cardBattle_team', team);
-    ws.createRoom(
-      effectiveNickname,
-      team,
-      teamName.trim() || undefined,
-      settings,
-      otherTeamName.trim() || undefined,
-    );
+    setPickedKind(kind);
+    setStage('room');
+    const enhance = kind === 'enhance';
+    ws.createRoom(effectiveNickname, 'player', undefined, enhance ? ENHANCE_SETTINGS : undefined, undefined, 'individual', enhance, true);
+    return true;
   };
 
   const handleJoinRoom = () => {
     if (!canSubmitName || !joinRoomId.trim()) return;
     sessionStorage.setItem('cardBattle_team', team);
     ws.joinRoom(joinRoomId.trim().toUpperCase(), effectiveNickname, team);
-  };
-
-  const handleStartSolo = () => {
-    if (!canSubmitName) return;
-    sessionStorage.setItem('cardBattle_team', 'A');
-    ws.createSoloRoom(effectiveNickname, teamName.trim() || undefined, settings);
-  };
-
-  // 혼자 놀기 → 강화 모드 — 자리·화면은 일반 모드 그대로(나 = A팀)이고 규칙만 강화 판이다. 팀 이름 칸은 없다(서버가 무작위로 붙인다).
-  const handleStartEnhance = () => {
-    if (!canSubmitName) return;
-    sessionStorage.setItem('cardBattle_team', 'A');
-    ws.createSoloRoom(effectiveNickname, undefined, enhanceSettings, true);
   };
 
   // 준비 상태는 서버가 로비 목록(LobbyPlayer.ready)으로 알려주므로 화면이 따로
@@ -220,6 +207,8 @@ export default function LobbyPage() {
   if (!assetsReady) return <LoadingScreen onDone={handleAssetsReady} />;
 
   const blocked = !ws.connected;
+  // ⚠️ 화면 배치는 단계가 아니라 **장면**을 따른다 — 카드가 덱으로 들어가는 동안(장면은 아직 kind) 배치가 먼저 바뀌면 카드가 튄다
+  const safeStage = scene !== 'chosen' ? scene : stage === 'join' ? 'join' : 'waiting';
 
   return (
     <div className="lobby-root">
@@ -229,7 +218,7 @@ export default function LobbyPage() {
         style={{ ['--lobby-table-bg' as string]: `url(${LOBBY_ASSETS.table})` }}
       >
         {/* 캐릭터·카드더미를 피한 테이블 중앙 — 콘텐츠는 전부 이 안에만 놓인다 */}
-        <div className="lobby-safe" data-stage={inWaitingRoom ? 'waiting' : stage}>
+        <div className="lobby-safe" data-stage={safeStage} data-cards={pickedKind === 'enhance' && stage !== 'join' ? 2 : undefined}>
           <div className="lobby-hero-slot">
             <LobbyHero onHowTo={() => setShowHowTo(true)} />
           </div>
@@ -259,74 +248,70 @@ export default function LobbyPage() {
             </div>
           )}
 
-          {inWaitingRoom && ws.roomId ? (
-            // 스크롤은 여기가 아니라 **액자 안쪽**에서 난다(WaitingRoom 참고) — 여기서
-            // 스크롤하면 나무 액자까지 통째로 밀려 올라가 판이 화면 밖으로 나간다.
-            <div className="flex-1 min-h-0 flex justify-center">
-              <WaitingRoom
-                roomId={ws.roomId}
-                mode={ws.lobbyMode}
-                enhance={ws.lobbyEnhance}
-                solo={ws.lobbySolo}
-                onAddBot={ws.addBot}
-                onSetBotLevel={ws.setBotLevel}
-                players={ws.lobbyPlayers}
-                teamNames={ws.lobbyTeamNames}
-                settings={ws.lobbySettings}
-                myMemberId={ws.memberId}
-                hostMemberId={ws.hostMemberId}
-                isHost={ws.isHost}
-                chatLog={ws.chatLog}
-                connected={ws.connected}
-                onSendChat={ws.sendChat}
-                onReady={handleReady}
-                onStart={ws.startGame}
-                onLeave={ws.leaveRoom}
-                onMove={ws.movePlayer}
-                onKick={ws.kickPlayer}
-                onTransferHost={ws.transferHost}
-                onRenameTeam={ws.setTeamName}
-                onSelectColor={ws.selectColor}
-                onUpdateSettings={ws.updateSettings}
-              />
-            </div>
-          ) : (
-            <>
-              <LobbyStage
-                stage={stage}
-                blocked={blocked}
-                onGo={setStage}
-                kind={individualKind}
-                onKind={setIndividualKind}
-                nickname={nickname}
-                onNickname={setNickname}
-                nicknameHint={nicknameHint}
-                canSubmitName={canSubmitName}
-                team={team}
-                onTeam={setTeam}
-                spectatorSeat={spectatorSeat}
-                teamName={teamName}
-                onTeamName={setTeamName}
-                otherTeamName={otherTeamName}
-                onOtherTeamName={setOtherTeamName}
-                teamNamesClash={teamNamesClash}
-                roomCode={joinRoomId}
-                onRoomCode={setJoinRoomId}
-                arrivedByInvite={arrivedByInvite}
-                settings={settings}
-                onSettings={setSettings}
-                enhanceSettings={enhanceSettings}
-                onEnhanceSettings={setEnhanceSettings}
-                onStartSolo={handleStartSolo}
-                onStartEnhance={handleStartEnhance}
-                onCreateTeamRoom={handleCreateTeamRoom}
-                onCreateIndividualRoom={handleCreateIndividualRoom}
-                onJoinRoom={handleJoinRoom}
-                onOpenCards={() => router.push('/cards')}
-              />
-              <BackButton hidden={stage === 'title'} onClick={goBack} />
-            </>
-          )}
+          <div className="flow-stage">
+            <TitleMenu
+              stage={stage}
+              kind={pickedKind}
+              scene={scene}
+              onScene={setScene}
+              onGo={setStage}
+              onPick={handlePick}
+              onOpenCards={() => router.push('/cards')}
+            />
+            {scene === 'chosen' && stage === 'join' && (
+              <div className="flow-window stage-form">
+                <JoinRoomForm
+                  nickname={nickname}
+                  onNickname={setNickname}
+                  nicknameHint={nicknameHint}
+                  roomCode={joinRoomId}
+                  onRoomCode={setJoinRoomId}
+                  arrivedByInvite={arrivedByInvite}
+                  team={team}
+                  onTeam={setTeam}
+                  spectatorSeat={!isPlayingSeat(team)}
+                  canSubmit={canSubmitName && joinRoomId.trim().length > 0 && !blocked}
+                  onSubmit={handleJoinRoom}
+                />
+              </div>
+            )}
+            {scene === 'chosen' && stage === 'room' && (
+              <div className="flow-window">
+                {ws.roomId && ws.lobbyPlayers.length > 0 ? (
+                  // 스크롤은 여기가 아니라 **액자 안쪽**에서 난다(WaitingRoom 참고)
+                  <WaitingRoom
+                    roomId={ws.roomId}
+                    mode={ws.lobbyMode}
+                    enhance={ws.lobbyEnhance}
+                    onAddBot={ws.addBot}
+                    onSetBotLevel={ws.setBotLevel}
+                    onSetMode={ws.setRoomMode}
+                    onRename={ws.setNickname}
+                    players={ws.lobbyPlayers}
+                    teamNames={ws.lobbyTeamNames}
+                    settings={ws.lobbySettings}
+                    myMemberId={ws.memberId}
+                    hostMemberId={ws.hostMemberId}
+                    isHost={ws.isHost}
+                    chatLog={ws.chatLog}
+                    connected={ws.connected}
+                    onSendChat={ws.sendChat}
+                    onReady={handleReady}
+                    onStart={ws.startGame}
+                    onMove={ws.movePlayer}
+                    onKick={ws.kickPlayer}
+                    onTransferHost={ws.transferHost}
+                    onRenameTeam={ws.setTeamName}
+                    onSelectColor={ws.selectColor}
+                    onUpdateSettings={ws.updateSettings}
+                  />
+                ) : (
+                  <p className="flow-window-wait">방을 여는 중이에요…</p>
+                )}
+              </div>
+            )}
+          </div>
+          <BackButton hidden={stage === 'title'} onClick={goBack} />
         </div>
       </div>
 
