@@ -1,6 +1,6 @@
 import type { Animal, GameSettings, Place, SecondComp, SideId } from './types';
 import { PLACE_ANIMALS } from './types';
-import { SETTINGS_LIMITS, THRESHOLDS, clampSettings } from './constants';
+import { ENHANCE_DRAW_PACE, SETTINGS_LIMITS, THRESHOLDS, clampSettings } from './constants';
 import type { AcornState } from './acorn';
 import type { SettingsLimits } from './constants';
 
@@ -139,7 +139,8 @@ export const ENHANCE_SLAM_FROM = 5;
  * 다음 장은 앞 장이 닿은 뒤(enhanceSlamLandMs)에 떠오른다. 서버의 연출 유예(room.ts settleTimelineMs)도 이 값을 쓴다.
  */
 export function enhanceSlamMs(num: number): number {
-  return num >= 10000 ? 1000 : num >= 1000 ? 900 : num >= 100 ? 780 : num >= 10 ? 680 : 600;
+  const base = num >= 10000 ? 1000 : num >= 1000 ? 900 : num >= 100 ? 780 : num >= 10 ? 680 : 600;
+  return Math.round(base * ENHANCE_DRAW_PACE);
 }
 /** 큰 카드가 제자리에 닿는 순간(연출 시작부터 ms) — 그때 카드가 줄에 나타나고 흙먼지 · 충격파가 퍼진다. 다음 큰 카드는 이때 떠오른다. */
 export function enhanceSlamLandMs(num: number): number {

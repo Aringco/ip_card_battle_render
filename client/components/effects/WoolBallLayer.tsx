@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { WOOL_BALL_DUR as WOOL_DUR } from '@/lib/drawTiming';
 import type { WoolBallItem } from '@/hooks/useAnimationQueue';
 import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
@@ -46,7 +45,7 @@ function WoolBall({ item }: { item: WoolBallItem }) {
         left: pos.tx,
         top: pos.ty,
         opacity: 0,
-        transition: `left ${WOOL_DUR}ms ease-in-out, top ${WOOL_DUR}ms ease-in-out, opacity ${WOOL_DUR}ms ease-in`,
+        transition: `left ${item.dur}ms ease-in-out, top ${item.dur}ms ease-in-out, opacity ${item.dur}ms ease-in`,
       }
     : { left: pos.x, top: pos.y, opacity: 1 };
 

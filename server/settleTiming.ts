@@ -1,4 +1,4 @@
-import { ENHANCE_SLAM_FROM, PLACE_DRAW_STEP_MS, enhanceSlamLandMs, enhanceSlamMs, finisherLeadMs, finisherTargets, rollDrawStep } from 'shared';
+import { drawPlanMs, finisherLeadMs, finisherTargets, planDraws } from 'shared';
 import type { Animal, GameEvent } from 'shared';
 
 // ─── 연출 유예(settle grace) ──────────────────────────────────────────────
@@ -8,7 +8,7 @@ import type { Animal, GameEvent } from 'shared';
 // 카운트다운이 시작"되고, 연출이 길면 화면에 타이머가 뜨기도 전에 시간이 다 가버린다.
 // 그래서 이번 액션의 연출 길이를 추정해 그만큼을 제한시간 위에 얹는다.
 //
-// 아래 값들은 client/lib/drawTiming.ts와 client/hooks/useAnimationQueue.ts의 실제
+// 아래 값들은 shared의 drawPlan과 client/hooks/useAnimationQueue.ts의 실제
 // 연출 타이밍에서 가져온 근사치다. 정확히 일치할 필요는 없고(연출이 조금 바뀌어도
 // 게임 규칙은 그대로다), 모자라기보다 조금 넉넉한 쪽이 안전하다.
 const SETTLE_DRAW_MS = 1430;        // SLOT_TOTAL_DUR(1350) + EMPTY_GAP(80) — 마지막 한 장
@@ -31,14 +31,11 @@ const SETTLE_GRACE_MAX_MS = 60000;
  *    "초기화"되는 것처럼 보인다(2026-10-29, 예약 100장에서 예전의 15초 상한에 걸렸다).
  */
 export function settleGraceMs(events: GameEvent[], enhance = false): number {
-  return Math.min(SETTLE_GRACE_MAX_MS, Math.max(settleEstimateMs(events), settleTimelineMs(events, enhance)));
+  return Math.min(SETTLE_GRACE_MAX_MS, Math.max(settleEstimateMs(events, enhance), settleTimelineMs(events, enhance)));
 }
 
-// 화면(useAnimationQueue)의 연출 시각 — 그쪽 상수와 같은 값이다(SLOT_TOTAL_DUR · WOOL_BALL_DUR · EMPTY_GAP · SHAKE_CHECK_DUR ·
-// COLLECT_FLING_DUR · EFFECT_DUR · TIGER_RECOIL_DUR + TIGER_HIT_DUR · RANK_BANNER_DUR). 뽑기 간격은 shared(rollDrawStep · PLACE_DRAW_STEP_MS)를 함께 쓴다.
-const TL_SLOT_MS = 1350;
-const TL_ROLL_ENTER_MS = 500;
-const TL_GAP_MS = 80;
+// 화면(useAnimationQueue)의 연출 시각 — 그쪽 상수와 같은 값이다(EMPTY_GAP · SHAKE_CHECK_DUR ·
+// COLLECT_FLING_DUR · EFFECT_DUR · TIGER_RECOIL_DUR + TIGER_HIT_DUR · RANK_BANNER_DUR). 뽑기 구간은 화면과 같은 계획(shared planDraws)을 그대로 쓴다.
 const TL_COLLECT_MS = 550 + 450 + 80;
 const TL_COLLECT_GROUP_GAP_MS = 150;
 const TL_COLLECT_ORDER: Animal[] = ['sheep', 'rabbit', 'tiger', 'mermaid'];
@@ -57,35 +54,7 @@ const TL_SWEEP_MS = 1300 + 3 * 260 + 300;
 
 /** useAnimationQueue의 Pass 1(뽑기) → 1.5(정산) → 싹쓸이 → 1.6(효과) → 순위 → 축제 스케줄을 그대로 따라 센 연출 길이 */
 function settleTimelineMs(events: GameEvent[], enhance: boolean): number {
-  let cursor = 0;
-  let lastDrawEnd = 0;
-  let rollRemaining = 0;
-  let rollTotal = 0;
-  let placeRemaining = 0;
-  for (const ev of events) {
-    if (ev.type === 'bonusDraws' || ev.type === 'festivalDraws') {
-      rollRemaining = ev.count;
-      rollTotal = ev.count;
-    } else if (ev.type === 'placeDraws') {
-      placeRemaining = ev.count;
-    } else if (ev.type === 'draw') {
-      const inRoll = rollRemaining > 0;
-      if (inRoll) rollRemaining--;
-      const inPlace = !inRoll && placeRemaining > 0;
-      if (inPlace) placeRemaining--;
-      const triggerAt = cursor;
-      let drawEnd = (inRoll ? triggerAt + TL_ROLL_ENTER_MS : triggerAt) + TL_SLOT_MS;
-      // 카드 강화의 배수 카드(×5~) — 카드가 나올 자리에서 쿵 떨어지는 연출이 붙고, 다음 장은 그 카드가 닿은 뒤에 나온다(화면과 같은 식)
-      const slam = enhance && ev.card.num >= ENHANCE_SLAM_FROM;
-      if (slam) drawEnd = drawEnd - 120 + enhanceSlamMs(ev.card.num);
-      lastDrawEnd = Math.max(lastDrawEnd, drawEnd);
-      const step = inRoll ? rollDrawStep(rollTotal) : inPlace && placeRemaining > 0 ? PLACE_DRAW_STEP_MS : null;
-      cursor = step === null
-        ? drawEnd + TL_GAP_MS
-        : triggerAt + (slam ? Math.max(step, enhanceSlamLandMs(ev.card.num)) : step);
-    }
-  }
-  cursor = Math.max(cursor, lastDrawEnd + TL_GAP_MS);
+  let cursor = drawPlanMs(planDraws(events, enhance));
 
   let groups = 0;
   for (const animal of TL_COLLECT_ORDER) {
@@ -112,8 +81,11 @@ function settleTimelineMs(events: GameEvent[], enhance: boolean): number {
   return cursor;
 }
 
-/** 예전 근사식 — 일반 판의 연출 유예는 이 값으로 정해져 왔다(15초 상한). */
-function settleEstimateMs(events: GameEvent[]): number {
+/**
+ * 예전 근사식 — 일반 판의 연출 유예는 이 값으로 정해져 왔다(15초 상한). 카드 강화 판은 뽑기 몫을 화면의 계획
+ * (planDraws)으로 센다 — 장마다 0.3초로 세면 많이 뽑을수록 화면보다 길어져, 카드가 다 나와도 컴퓨터가 멍하니 서 있다.
+ */
+function settleEstimateMs(events: GameEvent[], enhance: boolean): number {
   let draws = 0;
   let rolls = 0;
   let collects = 0;
@@ -129,9 +101,11 @@ function settleEstimateMs(events: GameEvent[]): number {
     else if (ev.type === 'sweep') skills += 2; // 알림 + 새 카드 세 장 — 기술 연출 두 번 남짓
   }
 
+  const drawMs = enhance
+    ? drawPlanMs(planDraws(events, true))
+    : (draws > 0 ? SETTLE_DRAW_MS + (draws - 1) * SETTLE_ROLL_STEP_MS : 0) + rolls * SETTLE_ROLL_ENTER_MS;
   const ms =
-    (draws > 0 ? SETTLE_DRAW_MS + (draws - 1) * SETTLE_ROLL_STEP_MS : 0) +
-    rolls * SETTLE_ROLL_ENTER_MS +
+    drawMs +
     collects * SETTLE_COLLECT_MS +
     skills * SETTLE_SKILL_MS +
     festivals * SETTLE_FESTIVAL_MS;

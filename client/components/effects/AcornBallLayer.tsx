@@ -1,13 +1,16 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useState } from 'react';
-import { WOOL_BALL_DUR as ACORN_DUR } from '@/lib/drawTiming';
+import { drawTiming } from '@/lib/drawTiming';
 import type { AcornBallItem } from '@/hooks/useAnimationQueue';
 import { AcornIcon } from '@/components/ui/AcornIcon';
 import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
 // 도토리 축제 랜덤 뽑기 — 실용신양의 예약 뽑기(WoolBallLayer, 🐑)와 완전히 같은 방식으로
 // 발동한 그 팀 프로필에서 장소로 도토리(icon_acorn 그림)가 날아가 찍는다.
+// 무작위 장소 도토리 뽑기는 일반 판에만 있다(카드 강화 판의 축제는 도토리 카드 고르기)
+const ACORN_DUR = drawTiming(false).ball;
+
 export function AcornBallLayer({ items }: { items: AcornBallItem[] }) {
   return (
     <>
