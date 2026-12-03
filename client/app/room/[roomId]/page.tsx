@@ -55,10 +55,10 @@ export default function GamePage() {
     [emotes, duelKey],
   );
   const animState = useAnimationQueue(viewEvents, viewState);
-  // 가로로 눕힌 폰 — 혼자 놀기(아래 soloMobile)만 모바일 배치로 그린다(시범)
+  // 가로로 눕힌 폰 — 모바일 배치로 그린다(시연만 PC 화면)
   const mobileScreen = useMobileLayout();
-  // 카드 강화 판은 강화전 겉모양(일시정지 버튼 · 메뉴 버튼을 CSS로 — lib/skin.ts)
-  useEnhanceSkin(!!gameState?.enhance);
+  // 강화전 겉모양(일시정지 버튼 · 메뉴 버튼을 CSS로 — lib/skin.ts) — 일반전도 같은 디자인이다(2026-12-04)
+  useEnhanceSkin(true);
 
   // 일시정지 — 진행 중이던 연출(타이머 · 애니메이션)도 그 자리에서 멈췄다가 풀리면 이어진다(2026-11-29 요청, lib/gameClock).
   // 묻는 동안(pauseWaitingUntil)도 판은 이미 멈춰 있다(서버) — 서버가 보내는 paused 하나만 따른다. 화면을 떠나면 반드시 푼다.
@@ -237,9 +237,8 @@ export default function GamePage() {
     );
   }
 
-  // 모바일 배치(시범) — 혼자 놀기(컴퓨터 상대 팀전 · 일반/강화)에만. 서버가 "일시정지 무제한"으로 알려 주는 판이 곧 혼자 놀기다
-  // 시연은 대본 자막 · 장면 고르기가 PC 화면에만 있어 뺀다.
-  const soloMobile = mobileScreen && !individual && !duel && gameState.pauseUnlimited && !gameState.demo;
+  // 모바일 배치 — 팀전(2026-12-04 — 그 전에는 혼자 놀기만). 시연은 대본 자막 · 장면 고르기가 PC 화면에만 있어 뺀다.
+  const teamMobile = mobileScreen && !individual && !duel && !gameState.demo;
   // 개인전도 모바일 배치(2026-10-31) — 1:1은 팀전 화면으로 그리므로(lib/duel.ts) 팀전 모바일 배치를, 3명 이상은 개인전 모바일 배치를 쓴다.
   const duelMobile = mobileScreen && !!duel && !!viewState;
   const individualMobile = mobileScreen && individual && !duel;
@@ -276,7 +275,7 @@ export default function GamePage() {
           emotes={emotes}
           onEmote={sendEmote}
         />
-      ) : soloMobile ? (
+      ) : teamMobile ? (
         <MobileLayout
           gameState={gameState}
           turnDeadline={turnDeadline}

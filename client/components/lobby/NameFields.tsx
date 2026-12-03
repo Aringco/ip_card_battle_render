@@ -1,6 +1,6 @@
 'use client';
 
-import { NICKNAME_MAX_LEN, TEAM_NAME_MAX_LEN, randomNickname, randomTeamName } from 'shared';
+import { NICKNAME_MAX_LEN, randomNickname } from 'shared';
 import { Field } from './Field';
 import { LOBBY_ASSETS } from '@/lib/lobbyAssets';
 
@@ -53,49 +53,6 @@ export function NicknameField({
           className="input-base min-w-0"
         />
         <DiceButton onClick={() => onChange(randomNickname())} title="닉네임 무작위로 뽑기" />
-      </div>
-    </Field>
-  );
-}
-
-/**
- * 팀 이름 입력창. `avoid`(상대 팀에 적힌 이름)와 겹치지 않는 이름만 뽑아주므로,
- * 주사위를 눌러서 두 팀 이름이 같아지는 일은 생기지 않는다.
- */
-export function TeamNameField({
-  label,
-  value,
-  onChange,
-  avoid,
-  invalid = false,
-  placeholder = '비우면 무작위',
-}: {
-  label: string;
-  value: string;
-  onChange: (v: string) => void;
-  avoid: string;
-  /** 이 칸이 문제의 원인임을 붉은 테두리로 표시 — 무엇이 잘못됐는지는 카드 설명 줄이 말한다 */
-  invalid?: boolean;
-  placeholder?: string;
-}) {
-  return (
-    <Field label={label}>
-      <div className="flex gap-1.5 items-center">
-        <input
-          type="text"
-          value={value}
-          onChange={e => onChange(e.target.value)}
-          placeholder={placeholder}
-          maxLength={TEAM_NAME_MAX_LEN}
-          aria-invalid={invalid}
-          // ring으로 두껍게 보이게 한다 — border-width를 키우면 입력창이 2px 높아져
-          // 폼 전체 높이가 밀린다(좁은 화면에서는 그 2px이 스크롤바가 된다)
-          className={`input-base min-w-0 ${invalid ? '!border-red-400 ring-1 ring-red-400' : ''}`}
-        />
-        <DiceButton
-          onClick={() => onChange(randomTeamName(avoid.trim() || null))}
-          title="팀 이름 무작위로 뽑기"
-        />
       </div>
     </Field>
   );

@@ -17,6 +17,8 @@ import type { ShakingPile } from '@/hooks/useAnimationQueue';
 const CARD_WIDTH_PX = 88;
 const DEFAULT_OVERLAP_PX = 46;
 const OVERLAP_RATIO = DEFAULT_OVERLAP_PX / CARD_WIDTH_PX;
+// 일반전은 카드마다 숫자가 있으므로 덜 겹친다(17-enhance-pc.css 끝의 margin-left와 같은 값)
+const PLAIN_OVERLAP_RATIO = 24 / CARD_WIDTH_PX;
 const MIN_STACK_SCALE = 0.35;
 
 /** 화면의 카드 한 장 — 낱장(size 1)이거나 10장·100장 묶음 */
@@ -147,7 +149,7 @@ function AnimalStackRow({
 
   // 폭은 화면에 그리는 장수(묶음은 한 장 — 낱장과 똑같이 겹친다)로 잰다
   const naturalWidth =
-    items.length > 0 ? cardWidth * (1 + (items.length - 1) * (1 - OVERLAP_RATIO)) : 0;
+    items.length > 0 ? cardWidth * (1 + (items.length - 1) * (1 - (bundle ? OVERLAP_RATIO : PLAIN_OVERLAP_RATIO))) : 0;
   const stackScale =
     containerWidth > 0 && naturalWidth > containerWidth
       ? Math.max(MIN_STACK_SCALE, containerWidth / naturalWidth)

@@ -4,11 +4,11 @@ import { openAcornShelf } from '../acorn/AcornLayer';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Animal, ClientGameState, Place, SideId } from 'shared';
 import { ANIMALS, emoteById, enhanceCardTier, maxTurnOf } from 'shared';
+import { SPECTATOR_TEAM_PALETTE } from '@/lib/teamColors';
 import type { AnimationState, PlayerEmoticon } from '@/hooks/useAnimationQueue';
 import type { ReceivedEmote } from '@/hooks/useWebSocket';
 import { canUseSkill, levelOf, withDisplayedExp, withDisplayedHp, withDisplayedTeams } from '@/lib/skills';
 import { useGameHotkeys } from '@/lib/useGameHotkeys';
-import { PLAY_ASSETS } from '@/lib/playAssets';
 import { EffectLayer } from '@/components/effects/EffectLayer';
 import { SweepBanner } from '@/components/effects/SweepBanner';
 import { FestivalStartBanner } from '@/components/effects/FestivalStartBanner';
@@ -49,7 +49,7 @@ const LEVELUP_FX_MS = 1450;
 const PROMO_FX_MS = 2700;
 
 /**
- * 모바일(가로 폰) 게임 화면 — 시범으로 **혼자 놀기에만** 쓴다(방 화면이 고른다 — lib/mobileLayout.ts).
+ * 모바일(가로 폰) 게임 화면 — 팀전과 1:1이 쓴다(방 화면이 고른다 — lib/mobileLayout.ts).
  *
  *   ┌─[단계]──────────[⏳ 타이머 · 문구]──────────[축제·추가 뽑기]─┐
  *   │ (양)                                               (양) │
@@ -62,7 +62,7 @@ const PROMO_FX_MS = 2700;
  * 판 · 카드 · 연출은 PC의 컴포넌트를 그대로 쓴다(GameBoard · SkillChoiceBar · 연출 층) — 연출이 칸을 찾는 표식(data-*)도 같다.
  *
  * ⚠️ 판단은 GameLayout과 **같은 기준**이다(내 차례인가 · 고를 기술이 없으면 자동 턴 마치기 · 화면상 값으로 가리기) — 한쪽만 고치면
- *    PC와 모바일이 다르게 논다. 시연 · 이벤트는 이 화면으로 오지 않는다(방 화면이 혼자 놀기에만 고른다).
+ *    PC와 모바일이 다르게 논다. 시연은 이 화면으로 오지 않는다(방 화면이 고른다).
  */
 export function MobileLayout({
   gameState,
@@ -95,6 +95,11 @@ export function MobileLayout({
 }) {
   const isShaking = animState.screenShakeLevel > 0;
   useGameHotkeys(paused);
+  // 왼쪽은 언제나 내 팀(관전자는 팀 1) — 팀전도 이 배치를 쓴다(2026-12-04)
+  const left: SideId = myTeam ?? 'A';
+  const right: SideId = Object.keys(gameState.teams).find(s => s !== left) ?? 'B'; // 순위가 정해진 상대도 그대로 세워 둔다(opponentsOf는 뺀다)
+  // 관전자는 "내 쪽"이 없으므로 두 팀을 팀 색(민트 · 핑크)으로 가린다
+  const colorOf = (t: SideId) => (myTeam === null ? SPECTATOR_TEAM_PALETTE[t].base : undefined);
 
   // ── 차례 판단 — GameLayout과 같다
   const isMyPlayerTurn =
@@ -130,7 +135,7 @@ export function MobileLayout({
 
   // ── 단계 표시 — 내 차례의 장소 선택 · 행동 선택, 그 밖은 상대 차례. 연출 중(isSettling)에는 직전 단계를 그대로 둔다.
   const lastPhase = useRef<MobilePhaseKind>('opponent');
-  const myTurnShown = animState.displayedActiveTeam === myTeam;
+  const myTurnShown = isMyPlayerTurn; // 같은 팀 다른 사람의 차례에는 나에게 "장소 선택"을 알리지 않는다
   let phase: MobilePhaseKind = lastPhase.current;
   if (!myTurnShown) phase = 'opponent';
   else if (isMyChoiceTurn) phase = 'choice';
@@ -213,9 +218,9 @@ export function MobileLayout({
   // ── 스와이프로 여는 창(2026-10-31 요청) — 'cards' 기술 카드 띠(아래→위로 열고 위→아래로 닫는다) · 'mine' 내 카드 상세(왼→오) ·
   //    'opp' 상대 카드 상세(오→왼). 상세 창은 반대 방향으로 밀면 닫히고, 셋 다 다른 곳을 누르면 닫힌다(그 누름은 판에 전하지 않는다).
   const [panel, setPanel] = useState<SwipePanel | null>(null);
-  const swipe = useSwipePanels(panel, setPanel, gameState.enhance?.acorn ? p => openAcornShelf(p === 'mine' ? 'A' : 'B') : undefined);
+  const swipe = useSwipePanels(panel, setPanel, gameState.enhance?.acorn ? p => openAcornShelf(p === 'mine' ? left : right) : undefined);
 
-  const cardsUp = myTeamChoosing || linger || fxOpen || panel === 'cards';
+  const cardsUp = (myTeamChoosing && isMyPlayerTurn) || linger || fxOpen || panel === 'cards';
 
   const maxTurn = maxTurnOf(gameState);
   const turnLabel = Number.isFinite(maxTurn) ? `${gameState.turn}/${maxTurn}턴` : `${gameState.turn}턴`;
@@ -244,9 +249,14 @@ export function MobileLayout({
           가운데 타이머가 화면 가운데에 온다. 일시정지 버튼은 전역(fixed)이라 그 자리를 빈 상자(.m-pause-slot)로 비워 둔다. */}
       <header className="m-top">
         <div className="m-top-side m-top-left">
-          <MobilePhase phase={phase} phaseKey={phaseKey} turnLabel={turnLabel} />
-          <span className="m-name" data-tone="mine" title={gameState.teamNames.A}>
-            {gameState.teamNames.A}
+          <MobilePhase
+            phase={phase}
+            phaseKey={phaseKey}
+            turnLabel={turnLabel}
+            otherLabel={myTeam === null ? '관전 중' : animState.displayedActiveTeam === myTeam ? '우리 팀 차례' : undefined}
+          />
+          <span className="m-name" data-tone="mine" title={gameState.teamNames[left]}>
+            {gameState.teamNames[left]}
           </span>
         </div>
         <div className="m-top-center">
@@ -273,8 +283,8 @@ export function MobileLayout({
         {/* row-reverse — 왼쪽 칸의 거울이라 첫 자식(일시정지 자리)이 오른쪽 끝에 선다 */}
         <div className="m-top-side m-top-right">
           <span className="m-pause-slot" aria-hidden />
-          <span className="m-name" data-tone="enemy" title={gameState.teamNames.B}>
-            {gameState.teamNames.B}
+          <span className="m-name" data-tone="enemy" title={gameState.teamNames[right]}>
+            {gameState.teamNames[right]}
           </span>
         </div>
         {/* 진행 안내(축제 · 추가 뽑기) — 위 띠 바로 아래 오른쪽에 띄운다(띠 안에 두면 대칭이 깨지고 좁은 폰에서 잘린다) */}
@@ -286,7 +296,7 @@ export function MobileLayout({
       {error && <div className="m-error">{error}</div>}
 
       <aside className="m-rail m-rail-left">
-        <AnimalRail team="A" side="left" gameState={viewState} animState={animState} open={openIcon} onToggle={setOpenIcon} />
+        <AnimalRail team={left} color={colorOf(left)} side="left" gameState={viewState} animState={animState} open={openIcon} onToggle={setOpenIcon} />
       </aside>
 
       <section className="m-view">
@@ -331,22 +341,22 @@ export function MobileLayout({
 
       {/* 카드 상세 창 — 판과 같은 칸에 겹친 **맨 위 층**(.m-sheets). 카드 띠보다도 위다 */}
       <div className="m-sheets">
-        <StatusSheet team="A" side="left" open={panel === 'mine'} gameState={viewState} animState={animState} />
-        <StatusSheet team="B" side="right" open={panel === 'opp'} gameState={viewState} animState={animState} />
+        <StatusSheet team={left} side="left" open={panel === 'mine'} gameState={viewState} animState={animState} />
+        <StatusSheet team={right} side="right" open={panel === 'opp'} gameState={viewState} animState={animState} />
       </div>
 
       <aside className="m-rail m-rail-right">
-        <AnimalRail team="B" side="right" gameState={viewState} animState={animState} open={openIcon} onToggle={setOpenIcon} />
+        <AnimalRail team={right} color={colorOf(right)} side="right" gameState={viewState} animState={animState} open={openIcon} onToggle={setOpenIcon} />
       </aside>
 
       <footer className="m-bottom" data-hub={gameState.enhance ? '' : undefined}>
-        <MobileHpBar team="A" side="left" gameState={hpState} animState={animState} mine={myTeam === 'A'} />
-        {gameState.enhance && <MobileDotHub gameState={hpState} left="A" right="B" />}
-        <MobileHpBar team="B" side="right" gameState={hpState} animState={animState} mine={myTeam === 'B'} />
+        <MobileHpBar team={left} side="left" gameState={hpState} animState={animState} mine={myTeam !== null} color={colorOf(left)} />
+        {gameState.enhance && <MobileDotHub gameState={hpState} left={left} right={right} />}
+        <MobileHpBar team={right} side="right" gameState={hpState} animState={animState} mine={false} color={colorOf(right)} />
       </footer>
       {/* 내 동물 열 아래 칸 — [내 도토리 카드] (호랑이 레벨의 세로줄) [감정표현](2026-11-25 요청). 오른쪽 열 아래 칸은 설정 톱니 자리(CSS) */}
       <div className="m-corner" data-single={gameState.enhance?.acorn ? undefined : ''}>
-        {gameState.enhance?.acorn && <MyAcornButton gameState={gameState} side="A" className="m-corner-slot-l" />}
+        {gameState.enhance?.acorn && <MyAcornButton gameState={gameState} side={left} className="m-corner-slot-l" />}
         {canEmote && (
           <span className="m-corner-slot-r">
             <EmotePicker onSend={onEmote!} cellSelector=".m-view" opens="above" />
@@ -357,7 +367,7 @@ export function MobileLayout({
       {gameState.enhance?.acorn && (
         <div className="m-corner m-corner-r">
           <span className="m-corner-slot-l">
-            <OppAcornButton gameState={gameState} opponents={['B']} nameOf={s => gameState.teamNames?.[s] ?? gameState.teams[s]?.members[0] ?? '상대'} />
+            <OppAcornButton gameState={gameState} opponents={[right]} nameOf={s => gameState.teamNames?.[s] ?? gameState.teams[s]?.members[0] ?? '상대'} />
           </span>
         </div>
       )}

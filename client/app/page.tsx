@@ -83,7 +83,7 @@ export default function LobbyPage() {
 
   // 내가 앉을 자리 — 두 팀 중 하나이거나 관전석. 관전석을 고르면 게임 화면에서
   // 아무것도 조작할 수 없고 양 팀의 진행만 지켜본다.
-  const [team, setTeam] = useState<Seat>('A');
+  const [team, setTeam] = useState<Seat>('player'); // 고르지 않으면 서버가 사람이 적은 팀에 앉힌다
   const spectatorSeat = !isPlayingSeat(team);
   // 일반전 / 강화전 — 누른 카드. 방에 들어가면 그 방의 것을 따른다(초대로 들어온 사람의 왼쪽 카드)
   const [pickedKind, setPickedKind] = useState<LobbyKind>(() => peekCardsReturn()?.kind ?? 'normal');

@@ -170,4 +170,31 @@ describe('시연', () => {
     room.startGame('me');
     expect(lastState(ws).demo).toBeFalsy();
   });
+
+  it('예전 들어가는 길(혼자 놀기)과 첫 화면이 같다', () => {
+    demoRequest.mockReturnValue(true);
+    const oldWs = fakeSocket();
+    const old = new Room('OLDR', () => {});
+    old.addSoloPlayer(oldWs as never, 'me', '나', '우리 팀');
+    old.startSoloGame();
+    const { ws, room } = makeRoom();
+    room.setRoomMode('me', 'team');
+    room.setTeamName('me', 'A', '우리 팀');
+    room.startGame('me');
+    const view = (s: ClientGameState) => ({
+      demo: s.demo, turn: s.turn, active: s.activeTeam, first: s.startingTeam, names: s.teamNames,
+      settings: s.settings, unlimited: s.pauseUnlimited, hp: [s.teams.A.hp, s.teams.B.hp], members: [s.teams.A.members, s.teams.B.members],
+      cards: Object.values(s.stacks).flat().map(c => [c.animal, c.num]),
+    });
+    expect(view(lastState(ws))).toEqual(view(lastState(oldWs)));
+  });
+});
+
+describe('팀전 자리', () => {
+  it('자리를 고르지 않고 들어오면 사람이 적은 팀에 앉는다', () => {
+    const { ws, room } = makeRoom();
+    room.setRoomMode('me', 'team');
+    ['가', '나나', '다'].forEach((n, i) => join(room, `f${i}`, n));
+    expect(lobby(ws).map(p => p.team)).toEqual(['A', 'A', 'B', 'B']);
+  });
 });

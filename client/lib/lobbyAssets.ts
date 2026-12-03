@@ -42,25 +42,7 @@ export const LOBBY_ASSETS = {
    * 나열 순서를 고친다 — 장수를 늘리거나 줄여도 그쪽 코드는 손댈 필요가 없다.
    */
   loading3: '/lobby/loading_bg_3.webp',
-  /**
-   * 모드 선택 패널 아트 (각 768×768 WebP, 80~95KB).
-   * 원본은 1024² JPEG였고 sharp로 줄였다 — 패널이 실제로 그려지는 크기(넓어야 500px 남짓)의
-   * 1.5배면 충분하고, 로비 첫 화면에서 프리로드되는 이미지라 용량이 곧 첫 진입 대기시간이다.
-   *
-   * 그림은 배경(background-image)으로 깔리므로 `cover`에 잘린다 — 가운데 글자를 피해
-   * 인물이 양옆에 배치된 구도를 쓴다. 패널이 어떤 비율로 늘어나도 주인공이 살아남는다.
-   */
-  panelSolo: '/lobby/panel_solo.webp',
-  /** 혼자 놀기 → 일반 모드 — 로봇(CPU)과 실용신양이 카드를 겨루는 그림(원본 3:2 PNG는 client/assets-src/single_play_battle.png) */
-  panelSoloBattle: '/lobby/single_play_battle.webp',
-  /** 혼자 놀기 → 강화 모드 — 대장간에서 실용신양이 망치질하는 그림(원본 1254² PNG는 client/assets-src/single_play_reinforce.png) */
-  panelSoloReinforce: '/lobby/single_play_reinforce.webp',
-  panelMulti: '/lobby/panel_multi.webp',
-  panelCreate: '/lobby/panel_create.webp',
-  /** 방 만들기 → 팀전 — 둥근 탁자에 둘씩 짝지어 앉은 네 동물(원본 1254² PNG는 client/assets-src/multi_team.png) */
-  panelCreateTeam: '/lobby/multi_team.webp',
-  /** 방 만들기 → 개인전 — 네모 탁자의 네 변에 하나씩 앉아 저마다 카드를 든 네 동물(원본은 client/assets-src/multi_individual.png) */
-  panelCreateIndividual: '/lobby/multi_individual.webp',
+  /** 로비 카드 흐름의 [방 참가] 카드 그림(768×768 WebP) */
   panelJoin: '/lobby/panel_join.webp',
   /** 로비 카드 흐름의 [일반전] · [강화전] 카드 그림(5:7 — 2026-12-04, 원본은 assets-src의 같은 이름 png) */
   cardNormal: '/lobby/normal_play_card.webp',

@@ -370,7 +370,8 @@ describe('방 — 도토리 카드 고르기', () => {
     const s1 = lastState(ws);
     expect(s1.enhance!.acorn!.offer).toBeNull();
     expect(s1.enhance!.acorn!.sides.A.owned).toHaveLength(1);
-    expect(s1.turnTotalMs).toBe(ENHANCE_SETTINGS.drawTimeSec * 1000);
+    // 고른 카드(무작위)가 추가 뽑기를 주면 그만큼 시간이 더 붙는다
+    expect(s1.turnTotalMs).toBeGreaterThanOrEqual(ENHANCE_SETTINGS.drawTimeSec * 1000);
   });
 
   it('15초 안에 고르지 않으면 대신 골라 주고 판이 다시 흐른다', () => {

@@ -623,7 +623,8 @@ export function SkillChoiceBar({
         const enhStep = enhance ? (preview.level - 1) / (ENHANCE_MAX_LEVEL - 1) : 0;
         // 등급 — 테두리 색과 홀로 겹이 이것으로 갈린다(강화 판이 아니면 null)
         // 승격 직후 잠깐은 옛 등급으로 그린다(빛이 카드를 다 덮을 때까지 — CardBurst.hold)
-        const tier = enhance ? (bursts[i].hold ?? enhanceCardTier(preview.level)) : null;
+        // 일반전은 카드 등급이 없으므로 모두 금빛이다(2026-12-04 요청)
+        const tier = enhance ? (bursts[i].hold ?? enhanceCardTier(preview.level)) : 'gold';
 
         // 가이드 손가락이 버튼 위쪽 경계 밖으로 튀어나가는데, 버튼 자체는(모서리를 둥글게
         // 다듬으려고, 특히 맨 왼쪽 sheep은) overflow-hidden이라 그 안에 두면 잘려 보인다
@@ -670,7 +671,7 @@ export function SkillChoiceBar({
                 clickable ? 'skill-choice-glow' : ''
               }`}
               data-enh-level={enhance ? preview.level : undefined}
-              data-enh-tier={tier ?? undefined}
+              data-enh-tier={tier}
               style={
                 enhance
                   ? ({
@@ -678,7 +679,7 @@ export function SkillChoiceBar({
                       ['--gold' as string]: tierStep(preview.level, ENHANCE_GOLD_FROM, ENHANCE_MAX_LEVEL - 1).toFixed(3),
                       ['--silver' as string]: tierStep(preview.level, ENHANCE_SILVER_FROM, ENHANCE_GOLD_FROM - 1).toFixed(3),
                     } as React.CSSProperties)
-                  : undefined
+                  : ({ ['--gold' as string]: '0.5' } as React.CSSProperties)
               }
             >
               {/* 컷신 이미지 어둡게 하는 filter는 이 배경 레이어에만 걸어야 한다 — 예전처럼
@@ -696,9 +697,7 @@ export function SkillChoiceBar({
               />
               {/* 카드 강화 — 홀로(빛 효과)는 등급마다 **한 겹뿐이다**(쿨타임 중엔 옅게, globals.css의 .enh-*):
                   브론즈(Lv.1~3) 빛 반사 · 실버(Lv.4~7) 은빛 · 골드(Lv.8~10) 금빛 · 무지개(Max) 무지개빛 */}
-              {tier && (
-                <div className={`${TIER_HOLO[tier]} play-frame-inset absolute ${cooling > 0 ? 'enh-cooling' : ''}`} aria-hidden />
-              )}
+              <div className={`${TIER_HOLO[tier]} play-frame-inset absolute ${cooling > 0 || !eligible || !open(animal) ? 'enh-cooling' : ''}`} aria-hidden />
               <div className="skill-choice-dim play-frame-inset absolute" />
               {/* 쿨타임 — 카드 전체(.holo-cell)가 뒷면으로 뒤집히고 남은 턴은 뒷면에 쓴다. 끝나면 다시 앞면으로(2026-11-08 요청) */}
               {(cooling > 0 || uncooled) && (() => {

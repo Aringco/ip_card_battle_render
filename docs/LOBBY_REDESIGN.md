@@ -1,3 +1,5 @@
+> ⚠️ **옛 기록이다.** 2026-12-04에 로비는 카드 흐름 하나로 바뀌었다 — `CLAUDE.md`의 '로비 화면' 절과 `OPENING_ROADMAP.md`를 볼 것.
+
 # 접속 화면(로비) 개선안 — v2
 
 > 대상: `client/app/page.tsx`, `client/components/lobby/*`, `client/app/globals.css`

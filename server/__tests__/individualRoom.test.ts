@@ -555,14 +555,14 @@ describe('일시정지 (R8) — 전원 수락제(2026-10-30)', () => {
 });
 
 describe('팀전 방은 그대로 (R10)', () => {
-  it('팀전 방에 player 자리로 들어오면 A팀으로 받는다', () => {
+  it('팀전 방에 자리를 고르지 않고(player) 들어오면 사람이 적은 팀으로 받는다', () => {
     const room = new Room('TEST', () => {});
     const host = fakeSocket();
     room.addPlayer(host as never, 'p-h', '방장', 'A', '가팀', undefined, '나팀');
     room.addPlayer(fakeSocket() as never, 'p-x', '엑스', 'player');
     const lobby = lastOf(host, 'lobbyState')!;
     expect(lobby.mode).toBe('team');
-    expect(lobby.players.find(p => p.nickname === '엑스')!.team).toBe('A');
+    expect(lobby.players.find(p => p.nickname === '엑스')!.team).toBe('B');
     expect(lobby.teamNames).toEqual({ A: '가팀', B: '나팀' });
   });
 

@@ -393,7 +393,8 @@ export class Room {
         }
       }
     } else if (seat === PLAYER_SEAT) {
-      seat = 'A'; // 팀전 방에 플레이어석은 없다
+      // 자리를 고르지 않고 들어왔다 — 사람이 적은 팀으로(2026-12-04, 모두 팀 1에 몰려 시작할 수 없었다)
+      seat = this.teamPlayerIds.B.length < this.teamPlayerIds.A.length ? 'B' : 'A';
     }
 
     // 방장은 따로 "준비"를 누르지 않는다 — 준비 버튼 대신 "게임 시작" 버튼을 쥔다.

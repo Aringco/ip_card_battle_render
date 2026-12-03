@@ -12,7 +12,8 @@ export function PlayerList({
   isActiveTeam: boolean;
 }) {
   return (
-    <div className="flex flex-col gap-1">
+    // 셋부터는 두 줄로 나란히 — 한 줄씩 쌓으면 아래 경험치 네 줄이 눌린다
+    <div className={members.length > 2 ? 'grid grid-cols-2 gap-1' : 'flex flex-col gap-1'}>
       {members.map((name, i) => {
         const isActive = isActiveTeam && i === activePlayerIndex;
         return (

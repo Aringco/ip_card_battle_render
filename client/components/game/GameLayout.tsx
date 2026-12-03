@@ -5,6 +5,7 @@ import type { AnimationState, PlayerEmoticon } from '@/hooks/useAnimationQueue';
 import type { ReceivedEmote } from '@/hooks/useWebSocket';
 import { canUseSkill, withDisplayedExp, withDisplayedHp, withDisplayedTeams } from '@/lib/skills';
 import { useGameHotkeys } from '@/lib/useGameHotkeys';
+import { SPECTATOR_TEAM_PALETTE } from '@/lib/teamColors';
 import { LeafDecoration } from '@/components/ui/LeafDecoration';
 import { EffectLayer } from '@/components/effects/EffectLayer';
 import { SheepComboLayer } from '@/components/effects/SheepComboLayer';
@@ -18,7 +19,6 @@ import { FinisherLayer } from '@/components/effects/FinisherLayer';
 import { TurnAnnounceBanner } from '@/components/effects/TurnAnnounceBanner';
 import { TigerClawLayer } from '@/components/effects/TigerClawLayer';
 import { SettingsHintPopup } from '@/components/ui/SettingsHintPopup';
-import { GameHeader } from './GameHeader';
 import { EnhanceHeader } from './EnhanceHeader';
 import { MobileDotHub, MobileHpBar } from './mobile/MobileHpBar';
 import { AcornDeck } from './acorn/AcornDeck';
@@ -27,7 +27,6 @@ import { GameBoard } from './GameBoard';
 import { SheepProgressBar } from './SheepProgressBar';
 import { FestivalProgressBar } from './FestivalProgressBar';
 import { SkillChoiceBar } from './SkillChoiceBar';
-import { TeamTotalPanel } from './TeamTotalPanel';
 import { ActionPrompt } from './ActionPrompt';
 import { DemoCaption } from './DemoCaption';
 import { DemoSceneMenu } from './DemoSceneMenu';
@@ -140,14 +139,14 @@ export function GameLayout({
   // 그래야 "카드 도착 → 경험치 반영 → 레벨업"이라는 순서가 화면에서도 지켜진다.
   // 배율·추가 뽑기는 연출 전 값으로(기술 효과가 재생되는 순간에 바뀐다 — useAnimationQueue의 displayedTeamPatch)
   const viewState = withDisplayedTeams(gameState, animState.displayedTeamPatch, animState.displayedStatus);
-  // PC 카드 강화 판 — CSS 띠 · CSS 판 · 타이머 양옆 체력 막대(2026-11-07)
-  const enhPc = !!gameState.enhance;
+  // 도토리 카드가 있는 판(강화전)인가 — 일반전은 더미 칸 없이 기술 카드 띠가 아래 줄을 다 쓴다(2026-12-04 — 일반전도 강화전과 같은 판)
+  const hasAcorn = !!gameState.enhance?.acorn;
   const hpState = withDisplayedHp(viewState, animState.displayedHp);
   const skillPreviewGameState = withDisplayedExp(viewState, skillPreviewTeam, animState.displayedExp[skillPreviewTeam]);
 
   // 감정표현 — 카드 강화 판만(2026-11-25). 버튼은 화면 왼쪽 아래(.emote-fab), 풍선은 그 편의 팀 칸 옆에 꼬리 달린 풍선으로 뜬다.
   // 한 편에 한 사람(혼자 놀기 · 1:1)이라 줄 번호는 0이다. id는 음수로 둬 연출 표정(양수)과 겹치지 않게 한다(React key).
-  const canEmote = enhPc && !!onEmote && myTeam !== null && gameState.phase === 'playing' && !gameState.demo;
+  const canEmote = !!gameState.enhance && !!onEmote && myTeam !== null && gameState.phase === 'playing' && !gameState.demo;
   const emoteItems = useMemo<PlayerEmoticon[]>(
     () => emotes.flatMap(e => {
       const item = emoteById(e.emoteId);
@@ -195,24 +194,13 @@ export function GameLayout({
       <LeafDecoration position="bl" />
       <LeafDecoration position="br" />
 
-      {/* 카드 강화 판은 그림 들보 대신 CSS 띠(2026-11-07 — tmp_prompt/20261107/v2.txt) */}
-      {enhPc ? (
-        <EnhanceHeader
-          gameState={gameState}
-          myTeam={myTeam}
-          displayedActiveTeam={animState.displayedActiveTeam}
-          displayedActivePlayerIndex={animState.displayedActivePlayerIndex}
-          isSettling={animState.isSettling}
-        />
-      ) : (
-        <GameHeader
-          gameState={gameState}
-          myTeam={myTeam}
-          displayedActiveTeam={animState.displayedActiveTeam}
-          displayedActivePlayerIndex={animState.displayedActivePlayerIndex}
-          isSettling={animState.isSettling}
-        />
-      )}
+      <EnhanceHeader
+        gameState={gameState}
+        myTeam={myTeam}
+        displayedActiveTeam={animState.displayedActiveTeam}
+        displayedActivePlayerIndex={animState.displayedActivePlayerIndex}
+        isSettling={animState.isSettling}
+      />
 
       {/* ⚠️ 흐름에 끼우지 않고 **띄운다.** 액자는 "100vh − 상단 바"로 제 높이를 잡는데,
           여기서 한 줄이라도 자리를 차지하면 그만큼 액자가 화면 밖으로 밀린다. */}
@@ -222,19 +210,16 @@ export function GameLayout({
         </div>
       )}
 
-      {/* ══ 통짜 액자 한 장 위에 칸 10개 ═══════════════════════════════════════
-          예전에는 3열 그리드가 자리를 정하고 판마다 제 액자를 둘렀지만, 이제 액자
-          그림 하나가 칸막이까지 들고 있다. 그래서 **자리를 정하는 주체가 그림**이고,
-          여기서는 그림에서 잰 %(globals.css의 .play-cell-*)에 내용을 얹기만 한다.
-
-          ⚠️ 칸 좌표를 컴포넌트에 흩어 두지 말 것 — 그림을 갈아끼우면 한 번에 고쳐야
-          하므로 globals.css 한 곳에 모아 둔다. */}
       <main className="flex-1 min-h-0 relative flex items-center">
-        {/* 카드 강화 판은 그림 액자 대신 CSS 판(.play-frame-css.enh-frame — 위: 내 정보 · 카드 필드 · 상대 정보,
-            가운데: 도토리 카드 · 상태 이상 · 타이머, 아래: 체력 구슬 · 기술 카드 · 체력 구슬). 일반 판은 그대로다. */}
-        <div className={enhPc ? 'play-frame-css enh-frame has-board-frame' : 'play-frame'}>
+        {/* CSS 판(.play-frame-css.enh-frame — 위: 내 정보 · 카드 필드 · 상대 정보, 가운데: 체력 · 상태 이상 · 타이머, 아래: 도토리 카드 더미 · 기술 카드).
+            칸 자리는 17-enhance-pc.css의 grid 한 곳에 있다. 시연은 가운데 줄 아래에 설명 자막 줄이 하나 더 선다(data-demo) */}
+        <div
+          className="play-frame-css enh-frame has-board-frame"
+          data-no-acorn={hasAcorn ? undefined : ''}
+          data-demo={gameState.demo ? '' : undefined}
+        >
           {/* 판 액자 — 부푼 변 · 원기둥 테 · 음영(SVG, reference/web-game-ui-notes). 테 두께는 CSS --enh-rim(판 폭 0.013)과 같다 */}
-          {enhPc && <BoardFrame rimRatio={0.013} />}
+          <BoardFrame rimRatio={0.013} />
           {/* ── 윗줄 왼쪽 · 오른쪽 — 팀별 동물 경험치 현황(요청 1) */}
           <div className="play-cell play-cell-exp-a">
             <TeamPanel team="A" myTeam={myTeam} gameState={viewState} animState={animState} />
@@ -271,16 +256,12 @@ export function GameLayout({
             <TeamPanel team="B" myTeam={myTeam} gameState={viewState} animState={animState} />
           </div>
 
-          {/* ── 아랫줄 양 끝 — 각 팀 체력(요청 3). 카드 강화 판은 기술 카드 띠의 좌 · 우(도토리는 가운데 줄 .enh-mid) */}
-          <div className="play-cell play-cell-hp-a">
-            {/* 카드 강화 판은 이 자리가 도토리 카드 더미(2026-11-28 요청 — 체력은 가운데 줄의 막대로 옮겼다) */}
-            {enhPc ? (
+          {/* ── 아랫줄 양 끝 — 도토리 카드 더미(2026-11-28 요청, 강화전만) */}
+          {hasAcorn && (
+            <div className="play-cell play-cell-hp-a">
               <AcornDeck gameState={hpState} side="A" label={myTeam === 'A' ? '나' : myTeam === 'B' ? '상대' : (gameState.teamNames?.A ?? '팀 1')} />
-            ) : (
-              // 체력은 화면상 값으로 — 카드 강화의 짝 효과는 그 연출 순간에야 구슬이 움직인다(useAnimationQueue의 displayedHp)
-              <TeamTotalPanel team="A" gameState={withDisplayedHp(viewState, animState.displayedHp)} myTeam={myTeam} pulse={animState.hpPulse.get('A') ?? null} dotPulse={animState.dotPulse.get('A') ?? null} acorns />
-            )}
-          </div>
+            </div>
+          )}
 
           {/* ── 아랫줄 가운데 다섯 칸 — 기술 카드 4장 + 턴 마치기(요청 4) */}
           <div className="play-cards">
@@ -298,22 +279,20 @@ export function GameLayout({
             />
           </div>
 
-          <div className="play-cell play-cell-hp-b">
-            {enhPc ? (
+          {hasAcorn && (
+            <div className="play-cell play-cell-hp-b">
               <AcornDeck gameState={hpState} side="B" label={myTeam === 'B' ? '나' : myTeam === 'A' ? '상대' : (gameState.teamNames?.B ?? '팀 2')} />
-            ) : (
-              <TeamTotalPanel team="B" gameState={withDisplayedHp(viewState, animState.displayedHp)} myTeam={myTeam} pulse={animState.hpPulse.get('B') ?? null} dotPulse={animState.dotPulse.get('B') ?? null} acorns />
-            )}
-          </div>
-          {/* 카드 강화 판의 가운데 줄 — 내 체력 | 상태 이상 | (타이머) | 상태 이상 | 상대 체력(2026-11-28 요청 — 모바일과 같은 체력 막대.
-              그 전에는 이 양 끝이 도토리 카드 배지 줄이었고, 체력은 아래 구슬이었다) */}
-          {enhPc && (
-            <div className="enh-mid">
-              <div className="enh-hp" data-side="left"><MobileHpBar team="A" side="left" gameState={hpState} animState={animState} mine={myTeam === 'A'} /></div>
-              <div className="enh-hp" data-side="right"><MobileHpBar team="B" side="right" gameState={hpState} animState={animState} mine={myTeam === 'B'} /></div>
-              <div className="enh-dots"><MobileDotHub gameState={hpState} left="A" right="B" /></div>
             </div>
           )}
+          {/* 가운데 줄 — 내 체력 | 상태 이상 | (타이머) | 상태 이상 | 상대 체력(2026-11-28 요청 — 모바일과 같은 체력 막대.
+              그 전에는 이 양 끝이 도토리 카드 배지 줄이었고, 체력은 아래 구슬이었다) */}
+          {/* 관전자는 "내 쪽"이 없으므로 두 막대 모두 팀 색(민트 · 핑크)이다 */}
+          <div className="enh-mid">
+            <div className="enh-hp" data-side="left"><MobileHpBar team="A" side="left" gameState={hpState} animState={animState} mine={myTeam === 'A'} color={spectating ? SPECTATOR_TEAM_PALETTE.A.base : undefined} /></div>
+            <div className="enh-hp" data-side="right"><MobileHpBar team="B" side="right" gameState={hpState} animState={animState} mine={myTeam === 'B'} color={spectating ? SPECTATOR_TEAM_PALETTE.B.base : undefined} /></div>
+            {/* 출혈 · 지속 회복은 강화전에만 있다 */}
+            {gameState.enhance && <div className="enh-dots"><MobileDotHub gameState={hpState} left="A" right="B" /></div>}
+          </div>
           {/* 모래시계·남은 시간·차례 안내 — 해설판(채팅로그)을 걷어냈으므로(요청 5)
               그 안에 얹혀 있던 이 오버레이만 따로 살려 보드 아래쪽에 띄운다.
               타이머는 없어지면 안 되는 기능이라 "로그 제거"에 딸려 보낼 수 없다. */}

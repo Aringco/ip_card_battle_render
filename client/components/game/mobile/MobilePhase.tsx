@@ -23,7 +23,13 @@ const PHASE_TEXT: Record<MobilePhaseKind, { step: string; title: string; sub: st
  * ⚠️ 판을 걷는 것은 타이머가 아니라 **애니메이션이 끝나는 순간**(onAnimationEnd)이다. 타이머를 이펙트에 걸었더니 개발 모드의
  *    StrictMode가 이펙트를 한 번 걷었다 다시 거는 사이에 타이머만 지워져, 다 날아간(투명한) 판이 남고 칩이 영영 숨었다.
  */
-export function MobilePhase({ phase, phaseKey, turnLabel }: { phase: MobilePhaseKind; phaseKey: string; turnLabel: string }) {
+export function MobilePhase({ phase, phaseKey, turnLabel, otherLabel = '상대 차례' }: {
+  phase: MobilePhaseKind;
+  phaseKey: string;
+  turnLabel: string;
+  /** 내 차례가 아닐 때의 칩 글자 — 팀전은 같은 팀 다른 사람의 차례일 수도 있다 */
+  otherLabel?: string;
+}) {
   const [hero, setHero] = useState<{ id: number; phase: MobilePhaseKind } | null>(null);
   const prevKey = useRef<string | null>(null);
   const seq = useRef(0);
@@ -38,7 +44,7 @@ export function MobilePhase({ phase, phaseKey, turnLabel }: { phase: MobilePhase
     <>
       <div className="m-phase-chip" data-phase={phase} data-arriving={hero ? '' : undefined}>
         <span className="m-phase-turn tabular-nums">{turnLabel}</span>
-        <span className="m-phase-name">{text.title}</span>
+        <span className="m-phase-name">{phase === 'opponent' ? otherLabel : text.title}</span>
       </div>
       {hero && (
         <div

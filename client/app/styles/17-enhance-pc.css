@@ -618,3 +618,26 @@ body:has(.enh-top) .pause-fab {
 @media (prefers-reduced-motion: reduce) {
   .acorn-deck-expand[data-dir] { animation: none; }
 }
+
+/* ── 시연(GameLayout의 data-demo) — 타이머가 없으므로 가운데 줄은 두 체력 막대가 다 쓰고, 그 위에 설명 자막 줄이 하나 더 선다(2026-12-04) ── */
+.enh-frame[data-demo] {
+  --enh-timer-w: 1%;
+  --enh-cards-h: calc(var(--pf-h) * 0.285); /* 자막 줄 몫은 기술 카드 줄이 낸다 — 위 줄이 내면 정보 칸의 경험치 줄이 잘린다 */
+  grid-template-rows: minmax(0, 1fr) calc(var(--pf-h) * 0.062) var(--enh-bar-h) var(--enh-cards-h);
+  grid-template-areas:
+    "me board opp"
+    "cap cap cap"
+    "mid mid mid"
+    "hpa cards hpb";
+}
+.enh-frame[data-demo] > .play-prompt-strip { grid-area: cap; width: 100%; }
+
+/* ── 일반전의 숫자 카드(2026-12-04) — 이 판은 카드 줄이 낮아 카드가 다음 줄을 덮으면 **숫자**가 가려졌다. 줄 높이에 맞춰 작게 그리고
+   그 안에서 숫자를 키운다(강화전은 숫자가 없어 큰 카드 그대로). 작은 무대는 09-responsive-tiers의 규칙이 맡는다 */
+@media (min-width: 1106px) and (min-height: 627px) {
+  .play-bg:not([data-enhance]) .enh-frame .stack-card { --stack-card-w: min(62px, calc(42 * var(--sp))); }
+  .play-bg:not([data-enhance]) .enh-frame .stack-card img { width: 72%; }
+  .play-bg:not([data-enhance]) .enh-frame .stack-card-num { font-size: calc(var(--stack-card-w) * 0.42 * var(--font-scale)); line-height: 1; }
+}
+/* 일반전 카드는 덜 겹쳐 숫자가 모두 보이게(넘치면 줄 전체가 줄어든다 — AnimalStackArea의 PLAIN_OVERLAP_RATIO와 같은 값) */
+.play-bg:not([data-enhance]) .stack-card + .stack-card { margin-left: calc(var(--stack-card-w) * -24 / 88); }

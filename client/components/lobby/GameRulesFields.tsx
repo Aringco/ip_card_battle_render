@@ -1,12 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { GameMode, GameSettings, SettingsLimits, Team } from 'shared';
 import { DEFAULT_SETTINGS, ENHANCE_SETTINGS_LIMITS, SETTINGS_LIMITS } from 'shared';
-import { UiIcon } from '@/components/ui/UiIcon';
 import { LOBBY_ASSETS } from '@/lib/lobbyAssets';
-import { PHONE_LANDSCAPE_QUERY } from '@/lib/mobileLayout';
 import { ModeToggle } from './ModeToggle';
 import { SeatFace } from './SeatFace';
 
@@ -142,192 +140,6 @@ function clampField(key: NumKey, raw: string, limits: SettingsLimits = SETTINGS_
   return Math.min(max, Math.max(min, Math.round(n / step) * step)) / shownScale(key);
 }
 
-/** 방장(방을 만드는 쪽)만 보는 게임 규칙 입력 — 값을 비워두면 기본값 그대로 방을 만든다. */
-export function GameRulesFields({
-  settings,
-  onChange,
-  hidePause = false,
-  mode = 'team',
-  limits = SETTINGS_LIMITS,
-  showSkillGrowth = false,
-}: {
-  settings: GameSettings;
-  onChange: (next: GameSettings) => void;
-  /** 일시정지 횟수·시간을 감춘다 — 혼자 놀기는 기다리게 할 상대가 없어 제한이 없다. */
-  hidePause?: boolean;
-  /** 일반 개인전이면 "선 플레이어(먼저 시작하는 팀)"가 없다 — 차례 순서는 시작할 때 섞어서 정한다(강화 판은 [앞] · [뒤] · 무작위). */
-  mode?: GameMode;
-  /** 입력 범위 — 카드 강화 판은 목표 점수가 100점 단위다(ENHANCE_SETTINGS_LIMITS). 서버도 같은 범위로 다시 자른다. */
-  limits?: SettingsLimits;
-  /** 카드 강화 판 — "사용 가능한 기술 카드 증가"(켜기/끄기 · 몇 턴마다 · 최대 몇 장)를 보인다 */
-  showSkillGrowth?: boolean;
-}) {
-  const renderRow = ({ key, label, title, suffix, hint }: RuleField) => {
-    const { min, max } = shownLimit(key, limits);
-    return (
-      <div key={key} className="flex flex-col text-xs" title={title}>
-        <div className="flex items-center justify-between gap-1">
-          <label className="text-gray-500 truncate min-w-0">{label}</label>
-          <div className="flex items-center gap-1 shrink-0">
-            {/* 폰 — 값만 보이는 버튼(누르면 어두운 화면 위 입력 창 — RuleEditDialog). 데스크톱은 이 버튼이 display: none이고
-                아래 숫자 칸이 그대로 보인다(globals.css .rule-value-button). 폰에서는 거꾸로 숫자 칸을 감춘다 — 좁은 열에서
-                −/+와 숫자 칸을 한 줄에 넣었더니 글자가 잘리고 버튼이 너무 컸다(2026-10-31 제보). */}
-            <button type="button" className="rule-value-button tabular-nums" onClick={() => setEditing(key)} aria-label={`${title} 바꾸기`}>
-              {settings[key] * shownScale(key)}
-            </button>
-            <input
-              type="number"
-              min={min}
-              max={max}
-              step={stepOf(key, limits)}
-              value={settings[key] * shownScale(key)}
-              onChange={e => {
-                const v = Number(e.target.value) / shownScale(key);
-                onChange({ ...settings, [key]: Number.isFinite(v) ? v : DEFAULT_SETTINGS[key] });
-              }}
-              onBlur={e => onChange({ ...settings, [key]: clampField(key, e.target.value, limits) })}
-              className="input-base input-compact input-rule-num"
-            />
-            <span className="text-gray-400 min-w-3 whitespace-nowrap">{suffix}</span>
-          </div>
-        </div>
-        {hint && <p className="text-[0.6rem] text-gray-400 text-right leading-tight">{hint}</p>}
-      </div>
-    );
-  };
-  const fields = RULE_FIELDS.filter(
-    f => !(hidePause && PAUSE_KEYS.includes(f.key)),
-  ).filter(f => !(showSkillGrowth && ENHANCE_HIDDEN.includes(f.key))).map(f => (showSkillGrowth ? enhanceField(f) : f));
-  // 폰 — 지금 고치고 있는 항목(값 버튼을 누르면 열리는 입력 창)
-  const [editing, setEditing] = useState<NumKey | null>(null);
-  const editingField = editing ? [...fields, ...GROWTH_FIELDS, DRAW_GROWTH_FIELD, EXP_GAIN_FIELD].find(f => f.key === editing) ?? null : null;
-  const [open, setOpen] = useState(false);
-  const bodyRef = useRef<HTMLDivElement>(null);
-
-  // 가로 폰에서는 처음부터 펼친다 — 폼이 2열(왼쪽 이름 · 오른쪽 규칙)로 놓여 규칙 칸이 늘 자리를 갖고 있다
-  // (globals.css "게임 밖 화면 — 폰" 절). 접힌 채면 오른쪽 열이 버튼 하나만 남아 빈다.
-  // ⚠️ 이렇게 저절로 펼칠 때는 아래 "화면 안으로 끌어오기"를 하지 않는다 — 했더니 오른쪽 열이 규칙 몸통까지 내려가 [게임 규칙] 머리가 가려졌다.
-  const userToggled = useRef(false);
-  // 창 크기가 바뀌어 가로 폰 배치가 되는 순간에도 연다(폼은 늘 마운트돼 있어 처음 한 번만 보면 오른쪽 열이 빈 채로 남았다)
-  useEffect(() => {
-    const mq = window.matchMedia(PHONE_LANDSCAPE_QUERY);
-    if (mq.matches) setOpen(true);
-    const onChange = (e: MediaQueryListEvent) => {
-      if (e.matches) setOpen(true);
-    };
-    mq.addEventListener('change', onChange);
-    return () => mq.removeEventListener('change', onChange);
-  }, []);
-
-  // 펼치는 순간 규칙을 화면 안으로 끌어온다.
-  //
-  // 카드는 스테이지가 허락하는 데까지만 자라므로(globals.css의 .lobby-form-board),
-  // 접힌 내용이 이미 그 상한에 가까우면 **펼쳐도 규칙이 보이는 영역 밖에 놓인다** —
-  // 화면에는 "눌렀는데 아무 일도 없는" 것으로 보인다. 실제로 1440×950에서 카드가
-  // 528 → 537px(상한)까지밖에 못 자라 그렇게 됐다.
-  //
-  // block: 'nearest'라 이미 보이면 아무것도 하지 않고, 넘칠 때만 필요한 만큼 민다.
-  useEffect(() => {
-    if (!open || !userToggled.current) return;
-    bodyRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-  }, [open]);
-
-  return (
-    // data-rules-open은 상태를 밖에서 알아볼 표식으로 남겨 둔다 — 예전에는 이 속성을
-    // :has()로 읽어 카드를 2열로 넓히거나 확대를 1로 내렸다. 되살릴 때 컴포넌트를
-    // 다시 고치지 않아도 된다.
-    <div className="lobby-rules border border-board-line rounded-lg" data-rules-open={open || undefined}>
-      <button
-        type="button"
-        onClick={() => {
-          userToggled.current = true;
-          setOpen(o => !o);
-        }}
-        className="w-full flex items-center justify-between px-3 py-2 text-sm font-semibold text-gray-600"
-      >
-        <span><UiIcon name="iconCog" /> 게임 규칙 (방장이 정해요)</span>
-        <span className="text-gray-400">{open ? '접기 ▲' : '펼치기 ▼'}</span>
-      </button>
-      {open && (
-        // 펼쳐지는 몸통은 흐름 안에 그대로 둔다 — 카드는 스테이지가 허락하는 데까지만
-        // 자라고(globals.css의 .lobby-form-board max-height) 그보다 길면 안쪽이 스크롤한다.
-        // 한때 이 몸통을 절대배치해 카드를 아예 안 자라게 해봤지만, 몸통이 보이는 영역
-        // 밖으로 나가 "펼치기를 눌러도 아무 일도 없는" 화면이 됐다(globals.css .lobby-rules 주석).
-        <div ref={bodyRef} className="lobby-rules-body px-3 pb-2.5 border-t border-gray-100 pt-2 flex flex-col gap-1.5">
-          {/* 선 플레이어 — 숫자 입력이 아니라 3지선다라 격자 위에 한 줄로 둔다 */}
-          {(mode === 'team' || showSkillGrowth) && (
-          <div className="flex flex-col gap-0.5">
-            <label className="text-xs text-gray-500">{showSkillGrowth ? '선 플레이어' : '선 플레이어 (먼저 시작하는 팀)'}</label>
-            {/* 가운데 정렬 — 폰에서는 그림 버튼 폭을 9rem으로 묶어 남는 자리가 생긴다(데스크톱은 버튼이 줄을 다 채워 차이가 없다) */}
-            <div className="flex gap-1.5 items-center justify-center">
-              {FIRST_TEAM_OPTIONS.map(({ value, label, img }) => (
-                <button
-                  key={value}
-                  type="button"
-                  onClick={() => onChange({ ...settings, firstTeam: value })}
-                  aria-pressed={settings.firstTeam === value}
-                  aria-label={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].title : label}
-                  title={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].title : label}
-                  className="pick-image-button"
-                >
-                  <SeatFace kind={value} img={img} label={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].face : undefined} big={showSkillGrowth && value !== 'random'} />
-                </button>
-              ))}
-            </div>
-          </div>
-          )}
-
-        {/* 한 항목씩 세로로 — 예전에는 2열로 눌러 담았지만, 규칙을 펼치면 카드가
-            넘치는 만큼 스크롤하도록 바뀌어(globals.css의 data-rules-open 절) 더는
-            좁은 세로에 억지로 맞출 이유가 없다. 라벨도 잘리지 않는다. */}
-        <div className="grid grid-cols-1 gap-y-1.5">
-          {fields.map(renderRow)}
-          {showSkillGrowth && (
-            <>
-              <div className="flex items-center justify-between gap-1 text-xs" title={GROWTH_TITLE}>
-                <label className="text-gray-500 truncate min-w-0">기술 카드 증가</label>
-                <ModeToggle
-                  options={GROWTH_OPTIONS}
-                  value={settings.skillGrowth ? 'on' : 'off'}
-                  onChange={v => onChange({ ...settings, skillGrowth: v === 'on' })}
-                  label={GROWTH_TITLE}
-                />
-              </div>
-              {settings.skillGrowth && GROWTH_FIELDS.map(renderRow)}
-              {renderRow(DRAW_GROWTH_FIELD)}
-              {renderRow(EXP_GAIN_FIELD)}
-              <div className="flex items-center justify-between gap-1 text-xs" title={COMP_TITLE}>
-                <label className="text-gray-500 truncate min-w-0">후공 보상</label>
-                <ModeToggle options={COMP_OPTIONS} value={settings.secondComp} onChange={v => onChange({ ...settings, secondComp: v })} label={COMP_TITLE} still />
-              </div>
-            </>
-          )}
-          {(showSkillGrowth || mode === 'individual') && (
-              <div className="flex items-center justify-between gap-1 text-xs" title={WIN_MODE_TITLE}>
-                <label className="text-gray-500 truncate min-w-0">승리 방식</label>
-                <ModeToggle options={WIN_MODE_OPTIONS} value={settings.winMode} onChange={v => onChange({ ...settings, winMode: v })} label={WIN_MODE_TITLE} still />
-              </div>
-          )}
-          </div>
-        </div>
-      )}
-      {editing && editingField && (
-        <RuleEditDialog
-          field={editingField}
-          value={settings[editing] * shownScale(editing)}
-          limit={shownLimit(editing, limits)}
-          step={stepOf(editing, limits)}
-          onCancel={() => setEditing(null)}
-          onConfirm={raw => {
-            onChange({ ...settings, [editing]: clampField(editing, raw, limits) });
-            setEditing(null);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
 /**
  * 폰에서 규칙 값 하나를 고치는 창 — 화면을 어둡게 덮고 가운데(가로 폰은 키보드에 가리지 않게 위쪽)에 입력 칸 · −/+ · [확인]을 띄운다.
  * body로 portal한다 — 폼은 transform · zoom이 걸린 상자 안이라 그 안의 fixed는 화면이 아니라 그 상자를 기준으로 잡힌다.
@@ -404,9 +216,7 @@ function RuleEditDialog({
 /**
  * 게임 규칙 입력 묶음(제목 없이 항목만) — 대기실에서 방장이 규칙을 고칠 때 쓴다.
  *
- * 로비 폼의 GameRulesFields와 **일부러 레이아웃이 다르다.** 로비 폼은 배경 위 안전영역
- * 안에 절대배치라 세로로 늘어날 수 없어 2열로 눌러 담아야 하지만, 대기실은 폭도 높이도
- * 여유가 있어 한 항목씩 세로로 두고 전체 이름(title)을 그대로 쓴다.
+ * 한 항목씩 세로로 두고 전체 이름(title)을 그대로 쓴다. 폰은 숫자 칸 대신 값 버튼 — 누르면 입력 창(RuleEditDialog)이 뜬다.
  */
 export function GameRulesInputs({
   settings,
@@ -427,6 +237,9 @@ export function GameRulesInputs({
   /** 카드 강화 판(개인전 강화 방) — "사용 가능한 기술 카드 증가" 묶음을 보인다 */
   showSkillGrowth?: boolean;
 }) {
+  // 폰 — 지금 고치고 있는 항목
+  const [editing, setEditing] = useState<NumKey | null>(null);
+  const editingField = editing ? [...RULE_FIELDS.map(f => (showSkillGrowth ? enhanceField(f) : f)), ...GROWTH_FIELDS, DRAW_GROWTH_FIELD, EXP_GAIN_FIELD].find(f => f.key === editing) : undefined;
   const renderRow = ({ key, title, suffix, hint }: RuleField) => {
     const { min, max } = shownLimit(key, limits);
     return (
@@ -435,6 +248,10 @@ export function GameRulesInputs({
           <label className="text-board-muted whitespace-nowrap">{title}</label>
           {/* 라벨과 입력창 사이를 점선으로 이어 어느 값이 어느 항목인지 눈으로 따라가기 쉽게 한다. */}
           <span className="flex-1 min-w-4 border-b-2 border-dotted border-board-line" />
+          {/* 폰 — 값 버튼이 숫자 칸을 대신한다(12-phone-outside-game.css) */}
+          <button type="button" className="rule-value-button tabular-nums" onClick={() => setEditing(key)} aria-label={`${title} 바꾸기`}>
+            {settings[key] * shownScale(key)}
+          </button>
           <input
             type="number"
             min={min}
@@ -512,6 +329,19 @@ export function GameRulesInputs({
             </div>
         )}
       </div>
+      {editing && editingField && (
+        <RuleEditDialog
+          field={editingField}
+          value={settings[editing] * shownScale(editing)}
+          limit={shownLimit(editing, limits)}
+          step={stepOf(editing, limits)}
+          onCancel={() => setEditing(null)}
+          onConfirm={raw => {
+            onChange({ ...settings, [editing]: clampField(editing, raw, limits) });
+            setEditing(null);
+          }}
+        />
+      )}
     </div>
   );
 }

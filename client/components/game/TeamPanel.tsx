@@ -85,7 +85,7 @@ export function TeamPanel({
       <div className="play-team-scroll relative z-[1] h-full min-h-0 flex flex-col overflow-y-auto">
         <div
           className={`play-team-head font-bold ${teamColor} flex items-center flex-wrap`}
-          style={spectating ? { color: SPECTATOR_TEAM_PALETTE[team].deep } : undefined}
+          style={spectating ? { color: SPECTATOR_TEAM_PALETTE[team].soft } : undefined} // 고동색 판 위라 밝은 쪽 색
         >
           {label}
           {/* 그냥 색 있는 글자로 "우리팀♥"라고 붙여두던 걸, 다른 곳(GameHeader의

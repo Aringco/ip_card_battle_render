@@ -62,7 +62,7 @@
 @media (orientation: landscape) and (max-height: 500px), (orientation: portrait) and (max-width: 767px) {
   /* 터치 대상 — 규칙 숫자 칸은 값만 보이는 버튼으로 바꾸고(누르면 입력 창 — 좁은 열에 −/+와 칸을 함께 넣었더니 글자가 잘리고 버튼이 컸다),
      입력칸 · 주사위 · 뒤로가기는 손가락 크기로 */
-  .lobby-root .input-rule-num { display: none; }
+  .lobby-root .input-rule { display: none; }
   .rule-value-button {
     display: inline-flex;
     align-items: center;
@@ -80,7 +80,7 @@
     touch-action: manipulation;
   }
   .rule-value-button:active { transform: scale(0.95); }
-  .lobby-root .stage-form .input-base:not(.input-rule-num) { min-height: 40px; }
+  .lobby-root .stage-form .input-base:not(.input-rule) { min-height: 40px; }
   .lobby-root .dice-button { width: 2.9rem; }
   .lobby-back > span:first-child { width: 44px; height: 44px; }
   /* 작은 글자의 바닥 12px — 데스크톱 기준 크기(10.8px)가 폰에서는 읽히지 않았다. 글씨 배수(--font-scale)는 그대로 곱한다 */
