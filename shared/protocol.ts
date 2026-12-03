@@ -16,13 +16,14 @@ export type ClientMessage =
   //
   // mode는 방의 종류다 — 생략하면 팀전('team', 옛 클라이언트 호환). 개인전('individual')에서는 teamName/
   // otherTeamName을 쓰지 않고, team은 'player'(플레이어석) 또는 'spectator'만 의미가 있다.
+  // bot이면(2026-12-04 통합 설정창) 개인전 방에 봇 하나(보통)를 함께 앉힌다 — 친구 없이도 곧바로 시작할 수 있게.
   // enhance는 개인전 방에서만 쓴다 — '강화' 방(혼자 놀기 카드 강화의 규칙을 개인전에 얹는다, 2026-10-30). 팀전 방에서는 무시한다.
-  | { type: 'createRoom'; nickname: string; team: Seat; teamName?: string; otherTeamName?: string; settings?: Partial<GameSettings>; mode?: GameMode; enhance?: boolean }
+  | { type: 'createRoom'; nickname: string; team: Seat; teamName?: string; otherTeamName?: string; settings?: Partial<GameSettings>; mode?: GameMode; enhance?: boolean; bot?: boolean }
   | { type: 'joinRoom'; roomId: string; nickname: string; team: Seat; teamName?: string }
   // 혼자 놀기 — lobby면(2026-11-24) 대기실을 연다: 개인전 방에 나 혼자 + 봇 하나(보통)로 시작하고, 방장인 내가 봇을 넣고 빼며 시작한다.
   // lobby가 없으면 예전처럼 컴퓨터 하나(팀전 B)와 곧바로 대전(옛 클라이언트 호환). 시연 이름 짝이면 lobby여도 시연(곧바로 시작). enhance면 '카드 강화' 판
   | { type: 'createSoloRoom'; nickname: string; teamName?: string; settings?: Partial<GameSettings>; enhance?: boolean; lobby?: boolean }
-  // 혼자 놀기 대기실의 봇(방장만 · 시작 전만) — 빼기는 kickPlayer(봇의 memberId)로 한다
+  // 개인전 대기실의 봇(방장만 · 시작 전만) — 사람과 섞여 앉는다. 빼기는 kickPlayer(봇의 memberId)로 한다
   | { type: 'addBot'; level?: BotLevel }
   | { type: 'setBotLevel'; targetMemberId: string; level: BotLevel }
   // ready는 토글이다 — 값을 생략하면 "준비 완료"로 본다(옛 클라이언트 호환).
@@ -36,6 +37,8 @@ export type ClientMessage =
   | { type: 'transferHost'; targetMemberId: string }
   | { type: 'setTeamName'; team: Team; name: string }
   | { type: 'updateSettings'; settings: Partial<GameSettings> }
+  | { type: 'setRoomMode'; mode: GameMode } // 개인전 ↔ 팀전(방 코드는 그대로). 팀전은 사람만이라 봇이 빠진다. 강화 방의 팀전은 아직 없다
+  | { type: 'setNickname'; nickname: string } // 대기실에서 자기 이름 바꾸기(누구나)
   | { type: 'startGame' } // 방장이 직접 시작(모두 준비 완료 + 양 팀에 한 명 이상일 때만)
   | { type: 'chat'; text: string } // 대기실 채팅 — 게임이 시작된 뒤에는 서버가 무시한다
   // 개인전 게임 중 감정표현 — emoteId는 shared/emotes.ts 목록의 id. 목록에 없거나 너무 잦으면(EMOTE_MIN_INTERVAL_MS) 서버가 조용히 버린다
@@ -85,7 +88,7 @@ export type ServerMessage =
       teamNames: Record<Team, string | null>;
       settings: GameSettings;
       hostMemberId: string | null;
-      mode: GameMode; // 방이 살아 있는 동안 바뀌지 않는다
+      mode: GameMode; // 시작 전에는 방장이 바꿀 수 있다(setRoomMode)
       enhance: boolean; // 개인전 '강화' 방인지(규칙 입력 범위 · 대기실 표시) — 이것도 바뀌지 않는다
       solo?: boolean; // 혼자 놀기 대기실(봇 방) — 방 코드 · 초대 · 채팅을 감추고 [봇 추가]를 보인다. 다른 사람은 들어올 수 없다
     }
@@ -117,7 +120,7 @@ export interface LobbyPlayer {
   color?: PlayerColorId; // 개인전 플레이어석에 앉은 사람의 색 — 관전석·팀전에는 없다
   ready: boolean;  // 관전자는 준비할 것이 없으므로 서버가 항상 true로 유지한다
   connected: boolean;
-  bot?: BotLevel;  // 혼자 놀기의 봇이면 그 난이도(사람이면 없다) — 언제나 준비 완료 · 연결됨
+  bot?: BotLevel;  // 봇이면 그 난이도(사람이면 없다) — 언제나 준비 완료 · 연결됨
 }
 
 /**

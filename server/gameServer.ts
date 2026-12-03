@@ -73,6 +73,7 @@ export function createConnectionHandler(roomManager: RoomManager) {
             ws.send(JSON.stringify({ type: 'error', code: 'ROOM_FULL', message: '방을 만들 수 없습니다.' }));
             return;
           }
+          if (msg.bot === true) room.addBot(playerId); // 개인전이 아니면 무시된다
           detachFromPreviousRoom(roomId);
           currentRoomId = roomId;
           currentPlayerId = playerId;
@@ -163,6 +164,18 @@ export function createConnectionHandler(roomManager: RoomManager) {
         case 'setBotLevel': {
           if (!currentRoomId || !currentPlayerId) return;
           roomManager.getRoom(currentRoomId)?.setBotLevel(currentPlayerId, msg.targetMemberId, msg.level);
+          break;
+        }
+
+        case 'setRoomMode': {
+          if (!currentRoomId || !currentPlayerId) return;
+          roomManager.getRoom(currentRoomId)?.setRoomMode(currentPlayerId, msg.mode);
+          break;
+        }
+
+        case 'setNickname': {
+          if (!currentRoomId || !currentPlayerId) return;
+          roomManager.getRoom(currentRoomId)?.setNickname(currentPlayerId, msg.nickname);
           break;
         }
 

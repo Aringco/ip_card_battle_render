@@ -169,7 +169,8 @@ export class Room {
   // seq는 결정 지점마다 오른다 — 늦게 온 지난 지점의 답을 지금 지점에 쓰지 않는다.
   private aiSeq = 0;
   private aiResult: { seq: number; side: SideId; decision: BotDecision | null } | null = null;
-  // 혼자 놀기 대기실(봇 방) — 개인전 방에 사람은 방장 한 명, 나머지는 봇(BotMember). 다른 사람은 들어올 수 없다.
+  // 옛 혼자 놀기 대기실(createSoloRoom lobby — 옛 클라이언트) — 개인전 방에 사람은 방장 한 명뿐이고 다른 사람은 들어올 수 없다.
+  // 지금 화면은 이것을 쓰지 않는다: 개인전 방이면 어디나 봇을 넣을 수 있다(2026-12-04 통합 설정창).
   private soloLobby = false;
   private bots = new Map<string, BotMember>(); // botId → 봇
   private botSeq = 0;
@@ -497,9 +498,9 @@ export class Room {
     return undefined;
   }
 
-  /** 봇 넣기 — 혼자 놀기 대기실의 방장만, 플레이어석이 남아 있을 때만 */
+  /** 봇 넣기 — 개인전 대기실의 방장만, 플레이어석이 남아 있을 때만(팀전 봇은 아직 없다) */
   addBot(playerId: string, level?: BotLevel): void {
-    if (!this.soloLobby || !this.requireHost(playerId)) return;
+    if (this.mode !== 'individual' || !this.requireHost(playerId)) return;
     if (this.teamPlayerIds[PLAYER_SEAT].length >= INDIVIDUAL_MAX_PLAYERS) {
       this.sendTo(playerId, { type: 'error', code: 'ROOM_FULL', message: `플레이어석이 가득 찼어요(최대 ${INDIVIDUAL_MAX_PLAYERS}명).` });
       return;
@@ -511,11 +512,88 @@ export class Room {
 
   /** 봇 난이도 바꾸기 */
   setBotLevel(playerId: string, targetMemberId: string, level: BotLevel): void {
-    if (!this.soloLobby || !this.requireHost(playerId) || !isBotLevel(level)) return;
+    if (!this.requireHost(playerId) || !isBotLevel(level)) return;
     const bot = this.findBotByMemberId(targetMemberId);
     if (!bot || bot.level === level) return;
     bot.level = level;
     this.broadcastLobbyState();
+  }
+
+  /**
+   * 방의 종류 바꾸기 — 개인전 ↔ 팀전(2026-12-04 통합 설정창, 방장만 · 시작 전만). 방을 새로 만들지 않으므로 이미 보낸 코드 · 링크가 그대로 통한다.
+   * 팀전은 사람끼리라 봇이 빠지고, 사람은 앉은 순서대로 두 팀에 번갈아 앉는다. 강화 방의 팀전은 아직 없다(docs/TEAM_ENHANCE_ROADMAP.md).
+   */
+  setRoomMode(playerId: string, mode: GameMode): void {
+    if (!this.requireHost(playerId) || this.soloLobby) return;
+    if ((mode !== 'individual' && mode !== 'team') || mode === this.mode) return;
+    if (mode === 'team' && this.enhance) {
+      this.sendTo(playerId, { type: 'error', code: 'CANNOT_START', message: '강화전 팀전은 준비 중이에요.' });
+      return;
+    }
+    const seated = [...Object.entries(this.teamPlayerIds)]
+      .filter(([seat]) => seat !== SPECTATOR)
+      .flatMap(([, ids]) => ids)
+      .map(id => this.players.get(id))
+      .filter((p): p is PlayerConnection => p !== undefined);
+    this.bots.clear();
+    this.teamPlayerIds.A = [];
+    this.teamPlayerIds.B = [];
+    this.teamPlayerIds[PLAYER_SEAT] = [];
+    this.mode = mode;
+    for (const p of seated) p.color = undefined;
+    seated.forEach((p, i) => {
+      let seat: Seat = mode === 'team' ? (i % 2 === 0 ? 'A' : 'B') : PLAYER_SEAT;
+      if (seat === PLAYER_SEAT && this.teamPlayerIds[PLAYER_SEAT].length >= INDIVIDUAL_MAX_PLAYERS) seat = SPECTATOR;
+      p.team = seat;
+      if (seat === PLAYER_SEAT) p.color = this.firstFreeColor();
+      if (seat === SPECTATOR) p.ready = true;
+      this.teamPlayerIds[seat].push(p.playerId);
+    });
+    if (mode === 'team') {
+      this.assignTeamName('A');
+      this.assignTeamName('B');
+    } else if (this.players.size === 1 && seated.length === 1) {
+      this.createBot(DEFAULT_BOT_LEVEL); // 혼자면 곧바로 시작할 수 있게
+    }
+    this.pushSystem(mode === 'team' ? '팀전 방으로 바꿨어요(봇은 빠져요)' : '개인전 방으로 바꿨어요');
+    this.broadcastLobbyState();
+  }
+
+  /** 대기실에서 자기 이름 바꾸기 — 방이 먼저 만들어지고 이름을 그 안에서 정한다(2026-12-04). 비우면 무작위 */
+  setNickname(playerId: string, nickname: string): void {
+    const p = this.players.get(playerId);
+    if (!p || this.started) return;
+    const next = normalizeNickname(nickname);
+    if (next === p.nickname) return;
+    const taken = [...this.players.values()].some(q => q !== p && q.nickname === next) || [...this.bots.values()].some(b => b.nickname === next);
+    if (taken) {
+      this.sendTo(playerId, { type: 'error', code: 'NICKNAME_TAKEN', message: '이미 사용 중인 닉네임입니다.' });
+      return;
+    }
+    this.pushSystem(`${p.nickname} 님이 이름을 ${next}(으)로 바꿨어요`);
+    p.nickname = next;
+    this.broadcastLobbyState();
+  }
+
+  /**
+   * 시연 — 통합 설정창에는 혼자 놀기 폼이 없으므로(2026-12-04), **일반전 팀전 방에 방장 혼자** 이름 짝을 맞춰 두고 시작을 누르면 켜진다
+   * (docs/DEMO_MODE.md). 판은 예전 혼자 놀기(팀전 컴퓨터)와 같다 — 시연 대본이 그 판 위에 짜여 있다. 켜졌으면 true.
+   */
+  private startDemoIfRequested(playerId: string): boolean {
+    const p = this.players.get(playerId);
+    if (!p || this.mode !== 'team' || this.enhance || this.players.size !== 1 || !isTeamSeat(p.team)) return false;
+    const teamName = this.teamNames[p.team];
+    if (!isDemoRequest(p.nickname, teamName ?? undefined)) return false;
+    this.vsComputer = true;
+    this.demo = new DemoDirector();
+    this.settings = clampSettings({ ...this.settings, ...DEMO_SETTINGS });
+    p.team = 'A';
+    this.teamPlayerIds.A = [playerId];
+    this.teamPlayerIds.B = [CPU_PLAYER_ID];
+    this.teamNames = { A: teamName, B: CPU_TEAM_NAME };
+    this.broadcastLobbyState(); // 게임 화면이 내 팀을 대기실 목록에서 읽는다
+    this.tryStartGame();
+    return true;
   }
 
   /** 봇 빼기 — kickPlayer가 봇의 memberId를 받으면 여기로 온다 */
@@ -528,9 +606,9 @@ export class Room {
     this.broadcastLobbyState();
   }
 
-  /** 그 편을 봇이 두는가 — 옛 혼자 놀기(팀전 컴퓨터)는 B, 봇 방은 그 편의 자리 주인이 봇인지 */
+  /** 그 편을 봇이 두는가 — 옛 혼자 놀기(팀전 컴퓨터)는 B, 개인전은 그 편의 자리 주인이 봇인지 */
   private isBotSide(side: SideId): boolean {
-    if (this.soloLobby) {
+    if (this.mode === 'individual') {
       const id = this.sidePlayerIds?.[side]?.[0];
       return id !== undefined && this.bots.has(id);
     }
@@ -775,6 +853,7 @@ export class Room {
   /** 방장이 누르는 시작 버튼. 조건을 못 채우면 이유를 방장에게만 알려준다. */
   startGame(playerId: string): void {
     if (!this.requireHost(playerId)) return;
+    if (this.startDemoIfRequested(playerId)) return;
     const blocked = this.startBlockReason();
     if (blocked) {
       this.sendTo(playerId, { type: 'error', code: 'CANNOT_START', message: blocked });
@@ -907,6 +986,8 @@ export class Room {
       nickname: p.nickname,
       color: p.color ?? this.firstFreeColor(),
     }));
+    // 사람이 나 하나뿐이면 혼자 놀기다 — 일시정지 무제한 · 끊겨도 멈춘 채로(기다리게 할 사람이 없다). 둘부터는 여느 개인전처럼 묻는다.
+    this.vsComputer = this.players.size === 1;
     this.state = initIndividualGame(sides, Math.random, this.settings, this.enhance);
     this.sidePlayerIds = {};
     this.playerSide.clear();
@@ -1204,7 +1285,7 @@ export class Room {
     // ⚠️ 시연 1·2장은 턴을 넘기지 않으므로 상대 차례가 오지 않는다. 그래도 방어적으로
     //    막아 둔다 — 여기서 CPU가 한 수라도 두면 대본이 어긋난다.
     if (this.demo) return;
-    if (!this.vsComputer || !this.state || this.state.phase !== 'playing') return;
+    if ((!this.vsComputer && this.bots.size === 0) || !this.state || this.state.phase !== 'playing') return;
     if (this.computerTimer !== null) return;
     // 지금 봇이 둘 편(옛 혼자 놀기는 B, 봇 방은 자리 주인이 봇인 편) — 없으면 사람 차례다
     const side = this.botSideNow();
@@ -1225,7 +1306,7 @@ export class Room {
     const [minMs, maxMs] = isSkillChoice
       ? [CPU_SKILL_THINK_MIN_MS, CPU_SKILL_THINK_MAX_MS]
       : [CPU_THINK_MIN_MS, CPU_THINK_MAX_MS];
-    const needsGrace = isSkillChoice || this.soloLobby;
+    const needsGrace = isSkillChoice || this.mode === 'individual';
     const graceMs = needsGrace && lastActionEvents ? settleGraceMs(lastActionEvents, !!this.state.enhance) : 0;
 
     const delay = graceMs + minMs + Math.floor(Math.random() * (maxMs - minMs));
@@ -1238,7 +1319,7 @@ export class Room {
    * 쉬움 · 보통은 규칙형이라 묻지 않는다.
    */
   private usesSearch(side: SideId): 'on' | 'shadow' | null {
-    if (this.soloLobby) return this.botLevelOf(side) === 'hard' ? 'on' : null;
+    if (this.mode === 'individual') return this.botLevelOf(side) === 'hard' ? 'on' : null;
     const mode = aiMode();
     return mode === 'off' ? null : mode;
   }
