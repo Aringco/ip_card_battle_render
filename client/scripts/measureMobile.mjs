@@ -8,9 +8,9 @@
 //     node scripts/measureMobile.mjs --save mobile-M3   # 지금 값을 기준값으로 저장
 //     node scripts/measureMobile.mjs --diff mobile-M3   # 기준값과 견주어 달라진 것만
 //     node scripts/measureMobile.mjs --only T2          # 특정 단계만 (T0/T1/T2/T3)
-//     PLAY_URL=http://localhost:3200/ node scripts/...   # 포트 바꾸기(기본 3000)
+//     GAME=enhance-3 node scripts/measureMobile.mjs      # 판의 종류(기본 enhance-2 — scripts/lib/playHarness.mjs의 KINDS)
 //
-// ⚠️ WS 서버(8080)가 떠 있어야 한다 — 방을 실제로 만들어 게임을 시작하기 때문이다.
+// 게임 서버와 화면이 떠 있어야 한다 — PLAY_URL · WS_URL은 scripts/lib/playHarness.mjs 참고. 자리가 움직였는지는 measurePlay.mjs가 본다.
 // ⚠️ 헤드리스 Chrome은 모바일 **크기**만 흉내 낸다. iOS 오디오·Safari 전용 CSS·성능은
 //    이 스크립트로 알 수 없다(MOBILE_ROADMAP.md의 M8).
 //
@@ -26,12 +26,9 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import puppeteer from 'puppeteer-core';
+import { freeze, launch, openGame, pool, toChoice } from './lib/playHarness.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CHROME =
-  process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const URL_BASE = process.env.PLAY_URL ?? 'http://localhost:3000/';
 const SHOT_DIR = path.join(__dirname, '..', 'play-shots-mobile');
 const BASE_DIR = path.join(__dirname, '..', 'play-baselines');
 
@@ -59,7 +56,7 @@ const DEVICES = [
 // 자리(상자)를 재는 대상 — measurePlay.mjs와 같은 셀렉터를 쓴다.
 // ⚠️ 자리 기반 셀렉터(`main > div:nth-child(n)`)를 쓰지 말 것 — 구조가 바뀌면 조용히 null이 된다.
 const TARGETS = [
-  ['액자', '.play-frame'],
+  ['판', '.play-frame-css, .m-board'],
   ['보드', '[data-board-root]'],
   ['카드띠', '.play-cards'],
   ['안내쪽지', '.play-prompt-strip'],
@@ -69,37 +66,6 @@ const args = process.argv.slice(2);
 const saveAs = args.includes('--save') ? args[args.indexOf('--save') + 1] : null;
 const diffWith = args.includes('--diff') ? args[args.indexOf('--diff') + 1] : null;
 const onlyTier = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
-
-/** 로비에서 혼자 놀기로 들어가 실제 플레이 화면까지 간다(measurePlay.mjs와 같은 경로). */
-async function enterGame(page) {
-  await page.goto(URL_BASE, { waitUntil: 'domcontentloaded', timeout: 60000 });
-  await new Promise(r => setTimeout(r, 5000));
-  await page.evaluate(() =>
-    [...document.querySelectorAll('button')]
-      .find(x => (x.textContent || '').includes('혼자 놀기'))
-      ?.click(),
-  );
-  await new Promise(r => setTimeout(r, 1300));
-  // ⚠️ 반드시 **열려 있는 폼 안에서** 찾아야 한다 — 문서 전체에서 찾으면 모드 선택 패널이
-  //    먼저 걸려 폼이 닫힌다(measurePlay.mjs의 같은 주석 참고).
-  await page.evaluate(() => {
-    const form = document.querySelector('.stage-form:not([inert])') ?? document;
-    [...form.querySelectorAll('button.plank-button')]
-      .find(x => (x.textContent || '').includes('컴퓨터와 대전'))
-      ?.click();
-  });
-  await new Promise(r => setTimeout(r, 5000));
-  if (!/\/room\//.test(page.url())) throw new Error(`게임 진입 실패: ${page.url()}`);
-}
-
-/** 장소를 한 번 눌러 "행동 선택" 단계까지 진행시킨다(연출이 끝날 때까지 기다린다). */
-async function advanceToChoice(page) {
-  await page.evaluate(() => {
-    const el = [...document.querySelectorAll('[data-place-key]')].find(e => !e.disabled);
-    el?.click();
-  });
-  await new Promise(r => setTimeout(r, 6500));
-}
 
 async function measure(page) {
   return page.evaluate(targets => {
@@ -212,8 +178,8 @@ async function measure(page) {
     }
 
     const doc = document.documentElement;
-    const beam = document.querySelector('.play-beam');
-    const frame = document.querySelector('.play-frame');
+    const beam = document.querySelector('.enh-top, .m-top');
+    const frame = document.querySelector('.play-frame-css, .m-board');
     out.page = {
       overflowX: doc.scrollWidth - doc.clientWidth,
       overflowY: doc.scrollHeight - doc.clientHeight,
@@ -230,28 +196,29 @@ const results = {};
 const problems = [];
 
 fs.mkdirSync(SHOT_DIR, { recursive: true });
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox'] });
+const browser = await launch();
 
-for (const [tier, name, w, h, dpr] of DEVICES) {
-  if (onlyTier && tier !== onlyTier) continue;
-  const page = await browser.newPage();
-  const consoleErrors = [];
-  page.on('pageerror', e => consoleErrors.push(String(e).slice(0, 160)));
-  await page.setViewport({ width: w, height: h, deviceScaleFactor: dpr, isMobile: true, hasTouch: true });
+await pool(DEVICES.filter(([tier]) => !onlyTier || tier === onlyTier), 3, async ([tier, name, w, h, dpr]) => {
+  let game;
   try {
-    await enterGame(page);
+    game = await openGame(browser, process.env.GAME ?? 'enhance-2', { w, h, dpr, phone: true });
+    const { page } = game;
+    await freeze(page);
     await page.screenshot({ path: path.join(SHOT_DIR, `${tier}-${name}-1-draw.png`) });
     results[`${tier}/${name}/draw`] = await measure(page);
-    await advanceToChoice(page);
+    if (h >= w) return; // 세로 화면은 회전 안내가 덮는다
+    await toChoice(page);
+    await freeze(page);
     await page.screenshot({ path: path.join(SHOT_DIR, `${tier}-${name}-2-choice.png`) });
     results[`${tier}/${name}/choice`] = await measure(page);
   } catch (e) {
     problems.push(`${tier}/${name}: ${e.message}`);
+  } finally {
+    if (game?.errors.length) problems.push(`${tier}/${name} 콘솔: ${game.errors[0]}`);
+    await game?.close();
   }
-  if (consoleErrors.length) problems.push(`${tier}/${name} 콘솔: ${consoleErrors[0]}`);
-  await page.close();
-}
-await browser.close();
+}, ([tier, name]) => problems.push(`${tier}/${name}: 2분 안에 끝나지 않았다`));
+browser.process()?.kill();
 
 // ── 출력 ────────────────────────────────────────────────────────────────────
 for (const [key, m] of Object.entries(results)) {
@@ -331,3 +298,4 @@ console.log(`\n문제 있는 화면: ${bad} / ${Object.keys(results).length - co
   (covered ? `  (회전 안내로 덮인 화면 ${covered}개는 제외)` : ''));
 for (const p of problems) console.log(`  · ${p}`);
 console.log(`스크린샷: ${SHOT_DIR}`);
+process.exit(0);

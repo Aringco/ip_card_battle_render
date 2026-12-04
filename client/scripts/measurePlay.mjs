@@ -1,182 +1,125 @@
-// 플레이 화면 실측 — "가죽만 갈아입혔는지"를 숫자로 확인하는 도구.
+// 게임 화면 측정 — 고치기 전과 후의 화면이 **정말 같은지**를 숫자로 확인한다(2026-12-04 다시 씀 — measureIndividual도 이것으로 합쳤다).
 //
-// 플레이 화면 UI 작업(PLAY_UI_ROADMAP.md)의 제약 2는 **배치를 바꾸지 않는 것**이다.
-// 눈으로는 나무 액자가 예뻐 보이는데 그리드 칸이 3px씩 밀려 있는 상황을 잡아내지
-// 못하므로, 주요 상자의 위치·크기를 매번 같은 방식으로 재서 기준값과 견준다.
+// 판의 종류(1:1 · 개인전 3 · 8명 · 팀전 · 시연, 일반전 · 강화전)와 화면 크기(PC 둘 · 가로 폰 둘)마다 판을 열어
+// **화면의 모든 요소**의 자리 · 크기 · 글자색 · 바탕색 · 글씨 크기 · 층 · 글을 적는다. 눈으로는 3px 밀린 것을 알 수 없다.
 //
-//   사용법
-//     node scripts/measurePlay.mjs                     # 재고 표로 출력
-//     node scripts/measurePlay.mjs --save baseline     # 지금 값을 기준값으로 저장
-//     node scripts/measurePlay.mjs --diff  baseline    # 기준값과 견주어 달라진 것만
-//     PLAY_URL=http://localhost:3200/ node scripts/...  # 포트 바꾸기(기본 3000)
+//   cd client
+//   node scripts/measurePlay.mjs                        넘침 · 콘솔 오류만 확인
+//   node scripts/measurePlay.mjs --save before          지금 화면을 기준값으로(play-baselines/before.json — 커밋하지 않는다)
+//   node scripts/measurePlay.mjs --diff before          기준값과 달라진 것
+//   ONLY=enhance-3 node scripts/measurePlay.mjs …       이름에 그 글자가 든 화면만
 //
-// ⚠️ WS 서버(8080)가 떠 있어야 한다 — 방을 실제로 만들어 게임을 시작하기 때문이다.
-// ⚠️ 헤드리스 Chrome은 webkit 스크롤바를 그리지 않는다. 스크롤 여부는 숫자로만 본다.
-
+// 게임 서버와 화면이 떠 있어야 한다 — PLAY_URL · WS_URL은 scripts/lib/playHarness.mjs 참고.
+// 스크린샷은 play-shots/에 남는다.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import puppeteer from 'puppeteer-core';
+import { KINDS, freeze, launch, openGame, pool, toChoice } from './lib/playHarness.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CHROME =
-  process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const URL_BASE = process.env.PLAY_URL ?? 'http://localhost:3000/';
-const SHOT_DIR = path.join(__dirname, '..', 'play-shots');
-const BASE_DIR = path.join(__dirname, '..', 'play-baselines');
+const here = path.dirname(fileURLToPath(import.meta.url));
+const SHOTS = path.join(here, '..', 'play-shots');
+const BASES = path.join(here, '..', 'play-baselines');
+const arg = name => { const i = process.argv.indexOf(name); return i < 0 ? null : process.argv[i + 1]; };
 
-const VIEWPORTS = [
-  [1920, 1080],
-  [1600, 900],
-  [1366, 768],
+const VIEWS = [
+  { w: 1920, h: 1080 },
+  { w: 1366, h: 768 },
+  { w: 844, h: 390, phone: true },
+  { w: 667, h: 375, phone: true },
 ];
 
-// 재는 대상 — 셀렉터와 사람이 읽을 이름. **액자의 칸**을 우선으로 골랐다.
-// 배치가 밀리면 여기 숫자가 먼저 움직인다.
-//
-// ⚠️ `main > div:nth-child(n)` 같은 **자리 기반 셀렉터를 쓰지 말 것.** 예전에 그렇게
-// 뒀다가, 통짜 액자로 바꾸며 자식 순서가 달라지자 네 칸이 조용히 "(없음)"이 됐다 —
-// 스크립트는 "문제: 없음"이라고 계속 말했다. 지금은 전부 클래스/데이터 속성으로 짚는다.
-const TARGETS = [
-  ['header', 'header'],
-  ['액자', '.play-frame'],
-  ['보드', '[data-board-root]'],
-  ['팀패널A', '[data-rabbit-target="A"]'],
-  ['팀패널B', '[data-rabbit-target="B"]'],
-  ['장소-오두막', '[data-place-key="house"]'],
-  ['장소-강가', '[data-place-key="river_road"]'],
-  ['카드띠', '.play-cards'],
-  ['체력판A', '.play-cell-hp-a'],
-  ['체력판B', '.play-cell-hp-b'],
-  ['안내쪽지', '.play-prompt-strip'],
-];
+/** 판마다 · 잴 때마다 달라지는 것 — 안쪽은 재지 않는다(상자 자신은 잰다). 카드 필드의 카드 · 흐르는 시간 · 날리는 잎 */
+const RANDOM_INSIDE = '.stack-area, .play-timer-bar, .m-emotes';
+/** 잠깐 떴다 사라지는 알림 — 재는 순간에 따라 있거나 없다 */
+const PASSING = '.turn-announce-banner';
+/** 행동 선택 — 뽑은 카드에 따라 경험치 숫자 · 막대가 다르다 */
+const RANDOM_AFTER_DRAW = `${RANDOM_INSIDE}, .exp-row, .m-rail, .m-sheets`;
 
-const args = process.argv.slice(2);
-const saveAs = args.includes('--save') ? args[args.indexOf('--save') + 1] : null;
-const diffWith = args.includes('--diff') ? args[args.indexOf('--diff') + 1] : null;
-
-/** 로비에서 혼자 놀기로 들어가 실제 플레이 화면까지 간다. */
-async function enterGame(page) {
-  await page.goto(URL_BASE, { waitUntil: 'networkidle0' });
-  await new Promise(r => setTimeout(r, 2200));
-  await page.evaluate(() =>
-    [...document.querySelectorAll('button')]
-      .find(x => (x.textContent || '').includes('혼자 놀기'))
-      ?.click(),
-  );
-  await new Promise(r => setTimeout(r, 1100));
-  // 혼자 놀기는 두 갈래다(2026-10-28) — 일반 모드를 골라야 폼이 열린다
-  await page.evaluate(() => document.querySelector('.stage-col-solo-normal > .stage-panel')?.click());
-  await new Promise(r => setTimeout(r, 1100));
-  // ⚠️ 반드시 **열려 있는 폼 안에서** 찾아야 한다. 문서 전체에서 텍스트로 찾으면
-  // "컴퓨터와 대전 — 지금 바로…"라고 적힌 **모드 선택 패널**이 먼저 걸려, 폼이
-  // 닫히고 게임이 시작되지 않는다(실제로 한 번 이 함정에 빠졌다).
-  await page.evaluate(() => {
-    const form = document.querySelector('.stage-form:not([inert])') ?? document;
-    [...form.querySelectorAll('button.plank-button')]
-      .find(x => (x.textContent || '').includes('컴퓨터와 대전'))
-      ?.click();
-  });
-  await new Promise(r => setTimeout(r, 4500));
-  if (!/\/room\//.test(page.url())) throw new Error(`게임 진입 실패: ${page.url()}`);
+/** 화면의 모든 요소를 한 줄씩 — 이름(태그.클래스#번호) → 자리 · 모양 · 글 */
+function snapshot(skip, passing) {
+  const out = {};
+  const seen = {};
+  for (const el of document.body.querySelectorAll('*')) {
+    if (['SCRIPT', 'STYLE', 'NEXT-ROUTE-ANNOUNCER'].includes(el.tagName) || el.parentElement.closest(skip) || el.closest(`defs, ${passing}`)) continue;
+    const b = el.getBoundingClientRect();
+    if (b.width < 1 || b.height < 1) continue;
+    const base = `${el.tagName.toLowerCase()}${el.classList[0] ? `.${el.classList[0]}` : ''}`;
+    const key = `${base}#${(seen[base] = (seen[base] ?? -1) + 1)}`;
+    const c = getComputedStyle(el);
+    const text = el.matches('.play-timer-sec') ? '' : [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(' ').trim();
+    out[key] = [
+      [b.left, b.top, b.width, b.height].map(Math.round).join(','),
+      [c.color, c.backgroundColor, c.fontSize, c.fontWeight, c.zIndex, c.opacity, c.visibility].join(' '),
+      text,
+    ];
+  }
+  const d = document.documentElement;
+  return { items: out, overflow: [d.scrollWidth - d.clientWidth, d.scrollHeight - d.clientHeight] };
 }
 
-/** 장소를 한 번 클릭해 "행동 선택" 단계까지 진행시킨다(연출이 끝날 때까지 기다린다). */
-async function advanceToChoice(page) {
-  const place = await page.evaluate(() => {
-    const el = [...document.querySelectorAll('[data-place-key]')].find(e => !e.disabled);
-    el?.click();
-    return el?.getAttribute('data-place-key') ?? null;
-  });
-  await new Promise(r => setTimeout(r, 6000));
-  return place;
-}
-
-async function measure(page) {
-  return page.evaluate(targets => {
-    const out = {};
-    for (const [name, sel] of targets) {
-      const el = document.querySelector(sel);
-      if (!el) { out[name] = null; continue; }
-      const b = el.getBoundingClientRect();
-      out[name] = { x: Math.round(b.left), y: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height) };
-    }
-    const doc = document.documentElement;
-    out['_page'] = {
-      overflowX: doc.scrollWidth - doc.clientWidth,
-      overflowY: doc.scrollHeight - doc.clientHeight,
-    };
-    return out;
-  }, TARGETS);
-}
+const jobs = Object.keys(KINDS)
+  .flatMap(kind => VIEWS.map(view => ({ kind, view, name: `${kind}@${view.w}x${view.h}` })))
+  .filter(j => !(j.kind === 'demo' && j.view.phone)) // 시연은 PC 화면뿐이다
+  .filter(j => !process.env.ONLY || j.name.includes(process.env.ONLY));
 
 const results = {};
 const problems = [];
-
-fs.mkdirSync(SHOT_DIR, { recursive: true });
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new', args: ['--no-sandbox'] });
-
-for (const [w, h] of VIEWPORTS) {
-  const page = await browser.newPage();
-  const consoleErrors = [];
-  page.on('pageerror', e => consoleErrors.push(String(e).slice(0, 160)));
-  await page.setViewport({ width: w, height: h });
+fs.mkdirSync(SHOTS, { recursive: true });
+const browser = await launch();
+await pool(jobs, 3, async ({ kind, view, name }) => {
+  const from = Date.now();
+  let tries = 0;
+  let game;
   try {
-    await enterGame(page);
-    // ① 장소 선택 단계
-    await page.screenshot({ path: path.join(SHOT_DIR, `${w}x${h}-1-draw.png`) });
-    results[`${w}x${h}/draw`] = await measure(page);
-    // ② 행동 선택 단계
-    await advanceToChoice(page);
-    await page.screenshot({ path: path.join(SHOT_DIR, `${w}x${h}-2-choice.png`) });
-    results[`${w}x${h}/choice`] = await measure(page);
-  } catch (e) {
-    problems.push(`${w}x${h}: ${e.message}`);
-  }
-  if (consoleErrors.length) problems.push(`${w}x${h} 콘솔: ${consoleErrors[0]}`);
-  await page.close();
-}
-await browser.close();
-
-// ── 출력 ────────────────────────────────────────────────────────────────
-for (const [key, m] of Object.entries(results)) {
-  console.log(`\n── ${key} ` + '─'.repeat(Math.max(0, 44 - key.length)));
-  for (const [name] of TARGETS) {
-    const v = m[name];
-    console.log(`  ${name.padEnd(12)} ${v ? `x${String(v.x).padStart(5)} y${String(v.y).padStart(5)}  ${String(v.w).padStart(5)}×${String(v.h).padStart(4)}` : '(없음)'}`);
-  }
-  const p = m['_page'];
-  if (p.overflowX || p.overflowY) {
-    console.log(`  ⚠️ 페이지 넘침  가로 ${p.overflowX} / 세로 ${p.overflowY}`);
-    problems.push(`${key}: 페이지 넘침 ${p.overflowX}/${p.overflowY}`);
-  }
-}
-
-if (saveAs) {
-  fs.mkdirSync(BASE_DIR, { recursive: true });
-  const f = path.join(BASE_DIR, `${saveAs}.json`);
-  fs.writeFileSync(f, JSON.stringify(results, null, 1), 'utf8');
-  console.log(`\n기준값 저장: ${f}`);
-}
-
-if (diffWith) {
-  const f = path.join(BASE_DIR, `${diffWith}.json`);
-  const base = JSON.parse(fs.readFileSync(f, 'utf8'));
-  let moved = 0;
-  console.log(`\n── 기준값(${diffWith})과의 차이 ──────────────────────`);
-  for (const [key, m] of Object.entries(results)) {
-    for (const [name] of TARGETS) {
-      const a = base[key]?.[name], b = m[name];
-      if (!a || !b) continue;
-      const d = ['x', 'y', 'w', 'h'].filter(k => a[k] !== b[k]);
-      if (!d.length) continue;
-      moved++;
-      console.log(`  ${key} ${name}: ` + d.map(k => `${k} ${a[k]}→${b[k]}`).join('  '));
+    game = await openGame(browser, kind, view);
+    const take = async (label, skip) => {
+      await freeze(game.page);
+      const shot = await game.page.evaluate(snapshot, skip, PASSING);
+      results[label] = shot.items;
+      if (shot.overflow.some(v => v > 0)) problems.push(`${label}: 페이지가 넘친다 ${shot.overflow}`);
+      await game.page.screenshot({ path: path.join(SHOTS, `${label}.png`) });
+    };
+    await take(name, RANDOM_INSIDE);
+    if (KINDS[kind].enhance && KINDS[kind].players <= 3) {
+      for (let i = 0; !(await toChoice(game.page)) && i < 12; i++) {
+        tries++;
+        await game.close();
+        game = await openGame(browser, kind, view);
+      }
+      await take(`${name}+행동`, RANDOM_AFTER_DRAW);
     }
+  } catch (e) {
+    problems.push(`${name}: ${e.message}`);
   }
-  console.log(moved === 0 ? '  움직인 상자 없음 ✅' : `  움직인 상자 ${moved}개 — 의도한 것인지 확인할 것`);
+  for (const e of new Set(game?.errors)) problems.push(`${name} 콘솔: ${e}`);
+  await game?.close();
+  if (process.env.TIMES) console.log(`${name} ${Math.round((Date.now() - from) / 100) / 10}초${tries ? ` · 다시 ${tries}번` : ''}`);
+}, ({ name }) => problems.push(`${name}: 2분 안에 끝나지 않았다`));
+browser.process()?.kill();
+console.log(`화면 ${Object.keys(results).length}개를 쟀다`);
+
+if (arg('--save')) {
+  fs.mkdirSync(BASES, { recursive: true });
+  fs.writeFileSync(path.join(BASES, `${arg('--save')}.json`), JSON.stringify(results));
+  console.log(`기준값 저장: play-baselines/${arg('--save')}.json`);
 }
 
-console.log(`\n문제: ${problems.length === 0 ? '없음' : ''}`);
-for (const p of problems) console.log(`  · ${p}`);
-console.log(`스크린샷: ${SHOT_DIR}`);
+let changed = 0;
+if (arg('--diff')) {
+  const base = JSON.parse(fs.readFileSync(path.join(BASES, `${arg('--diff')}.json`), 'utf8'));
+  for (const label of Object.keys(results).sort()) {
+    const [a, b] = [base[label], results[label]];
+    if (!a) { problems.push(`${label}: 기준값에 없는 화면`); continue; }
+    const lines = [];
+    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+      if (!a[key] || !b[key]) { lines.push(`${key} ${a[key] ? '사라짐' : '생김'}`); continue; }
+      const d = ['자리', '모양', '글'].flatMap((what, i) => (a[key][i] === b[key][i] ? [] : [`${what} ${a[key][i]} → ${b[key][i]}`]));
+      if (d.length) lines.push(`${key} ${d.join(' · ')}`);
+    }
+    changed += lines.length;
+    if (lines.length) console.log(`\n${label} — ${lines.length}곳\n  ${lines.slice(0, 8).join('\n  ')}${lines.length > 8 ? `\n  … ${lines.length - 8}곳 더` : ''}`);
+  }
+  console.log(changed ? `\n달라진 곳 ${changed}곳` : '달라진 곳 없음');
+}
+console.log(problems.length ? `\n문제 ${problems.length}건\n  ${problems.join('\n  ')}` : '문제 없음');
+process.exit(changed || problems.length ? 1 : 0);

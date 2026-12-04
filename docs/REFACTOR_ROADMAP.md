@@ -83,10 +83,9 @@ NEXT_PUBLIC_WS_URL=ws://localhost:8091 NEXT_DIST_DIR=.next-verify npx next build
 NEXT_DIST_DIR=.next-verify npx next start -p 3200
 # 터미널 3 — 재기
 cd client
-PLAY_URL=http://localhost:3200/ node scripts/measurePlay.mjs --diff refactor-base
-PLAY_URL=http://localhost:3200/ node scripts/measureMobile.mjs --diff refactor-base-mobile
-PLAY_URL=http://localhost:3200/ node scripts/measureIndividual.mjs        # 기준값 저장 기능 없음 — 출력을 docs 밖 임시 파일에 남겨 견준다
-LOBBY_URL=http://localhost:3200/ node scripts/measureLobby.mjs           # 출력의 1280 · 1366 · 1920 줄을 단계 0 출력과 견준다
+export PLAY_URL=http://localhost:3200 WS_URL=ws://localhost:8091
+node scripts/measurePlay.mjs --diff refactor-base   # "달라진 곳 없음"이어야 한다(PC · 폰 · 판 8종)
+node scripts/measureLobby.mjs http://localhost:3200  # "모두 정상"
 ```
 
 ⚠️ 검증 빌드가 `client/tsconfig.json`에 `.next-verify` 경로를 끼워 넣는다 — **커밋 전에 `git checkout -- client/tsconfig.json`.**
@@ -137,18 +136,12 @@ R1 · R2 · R3은 서버 테스트가 지켜 주므로 먼저 한다. R4 · R6�
 
 ## R0. 기준값 · 작업 브랜치
 
-0. **측정 스크립트부터 고친다**(2026-12-04): `measurePlay` · `measureIndividual` · `measureMobile`은 걷어낸 옛 로비를 눌러 들어가 돌지 않는다.
-   로비를 거치지 않게 바꾼다 — 스크립트가 ws로 방을 만들어 게임을 시작하고(1:1 · 개인전 3 · 5 · 8명 · 팀전 2:2, 일반전 · 강화전), 그 `roomId` · `playerId`를
-   페이지의 sessionStorage(`cardBattle_roomId` · `cardBattle_playerId` · `cardBattle_team`)에 넣고 `/room/<코드>`를 연다. 로비가 또 바뀌어도 깨지지 않는다.
-   `measureIndividual`에도 `--save` · `--diff`를 넣는다. `measureLobby`는 지금도 돈다("모두 정상"이 나와야 한다).
+0. ~~측정 스크립트부터 고친다~~ — 2026-12-04 끝남: `measurePlay`가 로비를 거치지 않고 판을 열어 모든 요소를 견준다(`measureIndividual`은 여기에 합쳤다). 아래 R1~R7의 "measureIndividual · measureMobile로 견준다"는 모두 이 `measurePlay --diff`다.
 1. `git switch -c refactor/main` (main에서 분기, 작업 트리가 깨끗한지 먼저 확인).
 2. §1-1을 돌려 **서버 테스트 개수**를 이 문서 끝 "기록" 표에 적는다.
 3. §1-2의 검증 빌드를 띄우고 기준값을 저장한다.
    ```bash
-   PLAY_URL=http://localhost:3200/ node scripts/measurePlay.mjs --save refactor-base
-   PLAY_URL=http://localhost:3200/ node scripts/measureMobile.mjs --save refactor-base-mobile
-   PLAY_URL=http://localhost:3200/ node scripts/measureIndividual.mjs > /tmp/refactor-base-individual.txt
-   LOBBY_URL=http://localhost:3200/ node scripts/measureLobby.mjs > /tmp/refactor-base-lobby.txt
+   node scripts/measurePlay.mjs --save refactor-base
    ```
    기준값 파일은 `client/play-baselines/`에 생긴다 — **커밋하지 않는다**(로컬 비교용).
 4. 커밋 없음. **브랜치는 `refactor/main` 하나**에 R1부터 단계별 커밋을 쌓는다(2026-11-30 사용자 결정 — 단계마다 브랜치를 새로 만들지 않는다).
@@ -527,6 +520,7 @@ server/room.ts         ← `export * from './room/Room';` 한 줄(가져오는 �
 | --- | --- | --- |
 | 2026-11-30 | 로드맵 작성(`2f864f5` 기준 측정) | — |
 | 2026-12-04 | R0 서버 테스트 개수 | 17묶음 420개(`94cb950`) |
+| 2026-12-04 | R0 측정 스크립트 · 기준값 | 화면 38개, 같은 코드로 5번 재어 달라진 곳 0 |
 
 ## 발견한 것 (리팩토링 중 찾은 버그 · 이상한 점 — 고치지 말고 여기에)
 
