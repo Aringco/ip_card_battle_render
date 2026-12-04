@@ -1,5 +1,7 @@
-import type { Animal, GameSettings, SideId } from './types';
+import type { Animal, GameSettings, SideId, SquadId } from './types';
 import { THRESHOLDS } from './constants';
+import { ACORN_SQUAD_CARDS, squadEffectText } from './acornSquad';
+import type { AcornSquad, SquadEffect } from './acornSquad';
 
 // ─── 도토리 카드(증강) — 카드 강화 판의 도토리 축제(2026-11-06, ACORN_CARDS.md) ─────────────────────────────
 // 축제가 열리면(기본 4턴부터 4턴마다) 판에 남은 모든 사람이 **같은 단계**의 도토리 카드 셋 중 하나를 고른다(15초).
@@ -25,8 +27,8 @@ export const ACORN_DIAMOND_SLOT_CHANCE = 0.1;
 /** 카드 계열 — 네 동물 + 다이아 도토리(공통 · 시안색) */
 export type AcornFamily = Animal | 'diamond';
 /** 적용 범위 — 카드 한정형 · 동물 전체형 · 플레이어 전체형 */
-export type AcornScope = 'card' | 'animal' | 'player';
-export const ACORN_SCOPE_NAME: Record<AcornScope, string> = { card: '카드 한정형', animal: '동물 전체형', player: '플레이어 전체형' };
+export type AcornScope = 'card' | 'animal' | 'player' | 'squad';
+export const ACORN_SCOPE_NAME: Record<AcornScope, string> = { card: '카드 한정형', animal: '동물 전체형', player: '플레이어 전체형', squad: '팀전 전용' };
 
 /** 카드 가운데 · 효과 표시에 그리는 그림(화면 lib/acornIcons.tsx — 같은 이름의 SVG) */
 export type AcornIcon =
@@ -161,7 +163,9 @@ export type AcornEffect =
   /** 고른 뒤 every턴마다(턴이 오를 때) 무작위 카드 경험치 + amount, times번 */
   | { k: 'periodicExp'; every: number; amount: number; times: number }
   /** 고른 뒤 every턴마다 부정 효과 하나 제거, times번 */
-  | { k: 'periodicCleanse'; every: number; times: number };
+  | { k: 'periodicCleanse'; every: number; times: number }
+  /** 팀전 전용 카드의 효과(acornSquad.ts) */
+  | SquadEffect;
 
 export interface AcornCardDef {
   id: string;
@@ -346,7 +350,7 @@ export const ACORN_CARDS: readonly AcornCardDef[] = ACORN_CARDS_BASE.map(c => ({
   fx: c.fx.map(powerUp),
 }));
 
-const BY_ID = new Map(ACORN_CARDS.map(c => [c.id, c]));
+const BY_ID = new Map([...ACORN_CARDS, ...ACORN_SQUAD_CARDS].map(c => [c.id, c]));
 export function acornCard(id: string): AcornCardDef | undefined {
   return BY_ID.get(id);
 }
@@ -390,6 +394,8 @@ export interface AcornSide {
   firstHitTurn: number;
   /** 경험치 %의 소수점 이월 */
   expCarry: number;
+  /** 강화전 팀전 — 팀전 전용 카드가 팀 전원에게 준 능력치(내 카드의 능력치에 더해진다) */
+  team?: Partial<Record<AcornStatKey, number>>;
 }
 
 export interface AcornOffer {
@@ -410,6 +416,14 @@ export interface AcornState {
   sides: Record<SideId, AcornSide>;
   /** 고르는 중인 축제 — 있는 동안 판은 멈춰 있다(장소 · 기술을 받지 않는다) */
   offer: AcornOffer | null;
+  // ─ 강화전 팀전만(팀전 전용 카드) ─
+  squads?: Partial<Record<SquadId, AcornSquad>>;
+  /** 다음 바퀴에 차례 순서를 다시 정한다 · 맨 먼저 둘 팀 · 그 바퀴가 끝나면 되돌릴 순서 */
+  reorder?: boolean;
+  first?: SquadId[];
+  baseOrder?: SideId[];
+  /** 바로 앞에 차례를 마친 사람 */
+  prev?: SideId;
 }
 
 export function emptyAcornSide(): AcornSide {
@@ -421,7 +435,8 @@ export function emptyAcornSide(): AcornSide {
 
 export function cloneAcornState(a: AcornState): AcornState {
   return {
-    festivals: a.festivals,
+    ...a,
+    ...(a.squads ? { squads: structuredClone(a.squads) } : {}),
     sides: Object.fromEntries(
       Object.entries(a.sides).map(([s, v]) => [s, {
         ...v,
@@ -429,6 +444,7 @@ export function cloneAcornState(a: AcornState): AcornState {
         seen: [...v.seen],
         drawCharges: v.drawCharges.map(d => ({ ...d })),
         periodic: v.periodic.map(p => ({ ...p })),
+        ...(v.team ? { team: { ...v.team } } : {}),
       }]),
     ),
     offer: a.offer
@@ -509,8 +525,9 @@ const ZERO_STATS: AcornStats = {
 };
 
 /** 가진 카드의 영구 능력치 합. 확률 · 양 짝(proc · reflect · expProc)은 확률은 더하고 양은 큰 쪽 */
-export function acornStatsOf(side: Pick<AcornSide, 'owned'> | undefined): AcornStats {
+export function acornStatsOf(side: Pick<AcornSide, 'owned' | 'team'> | undefined): AcornStats {
   const s = { ...ZERO_STATS };
+  for (const [k, v] of Object.entries(side?.team ?? {})) s[k as AcornStatKey] += v;
   for (const o of side?.owned ?? []) {
     for (const e of acornEffectsOf(o.id)) {
       if (e.k === 'stat') s[e.stat] += e.v;
@@ -642,6 +659,7 @@ export function acornEffectText(e: AcornEffect): string {
     case 'lowHeal': return `체력이 시작 체력의 30% 이하가 되면 ${e.pct}% 회복 (판에 1회)`;
     case 'periodicExp': return `${e.every}턴마다 무작위 카드 경험치 +${e.amount} (${e.times}회)`;
     case 'periodicCleanse': return `${e.every}턴마다 부정 효과 하나 제거 (${e.times}회)`;
+    default: return squadEffectText(e, (stat, v) => STAT_TEXT[stat](v));
   }
 }
 

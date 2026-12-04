@@ -11,4 +11,5 @@ export * from './drawPlan';
 export * from './timeline';
 export * from './skills';
 export * from './squads';
+export * from './acornSquad';
 export * from './bots';

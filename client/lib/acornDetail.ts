@@ -78,6 +78,24 @@ function detailOf(e: AcornEffect): Omit<AcornDetailLine, 'text'> {
     case 'lowHeal': return { timing: '판에 한 번', note: '체력이 시작 체력의 30% 아래로 내려가는 순간 곧바로 회복한다.' };
     case 'periodicExp':
     case 'periodicCleanse': return { timing: '턴마다', note: '고른 턴부터 센다. 정한 횟수를 다 쓰면 끝난다.' };
+    // 팀전 전용 카드
+    case 'reorder': return { timing: '즉시', note: '지금 바퀴는 그대로 두고, 다음 바퀴가 시작될 때 순서를 새로 뽑는다.' };
+    case 'reverse': return { timing: '즉시', note: '다음 차례부터 거꾸로 흐른다. 누군가 다시 고르면 원래대로 돌아온다.' };
+    case 'teamFirst': return { timing: '다음 한 번', note: '그 바퀴가 끝나면 원래 순서로 돌아온다.' };
+    case 'restAdd': return { timing: '즉시', note: '지금 쉬고 있는 사람에게만 든다. 쉬는 사람이 없으면 아무 일도 없다.' };
+    case 'restAura': return { timing: '영구', note: '쓰러져 쉬든 목표 체력을 채워 쉬든 모두 든다.' };
+    case 'restCut': return { timing: '즉시', note: '쉬는 팀원이 없으면 아무 일도 없다.' };
+    case 'restCutAura':
+    case 'returnShield':
+    case 'teamStat':
+    case 'allyBoost':
+    case 'expShare':
+    case 'chainBoost': return { timing: '영구', note: '판이 끝날 때까지 이어진다.' };
+    case 'gaugeGuard': return { timing: '다음 한 번', note: '휴식은 그대로 한다.' };
+    case 'gaugeBonus': return { timing: '다음 한 번', note: '팀원 누가 채워도 한 번만 든다.' };
+    case 'gaugeHit': return { timing: '즉시', note: '게이지가 한 칸 남은 팀에는 들지 않는다.' };
+    case 'avengeBleed':
+    case 'avengeHeal': return { timing: '조건', note: '팀원이 쓰러질 때마다 든다.' };
   }
 }
 

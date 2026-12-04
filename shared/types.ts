@@ -202,6 +202,10 @@ export interface AcornGains {
   cleansed?: string[];
   purged?: SideId[];
   draws?: number;
+  // 팀전 전용 카드 — 휴식이 바뀐 사람들 · 게이지가 깎인 팀 · 바뀐 차례 순서
+  rest?: Array<{ side: SideId; rest: number }>;
+  gauge?: { squad: SquadId; gauge: number };
+  order?: SideId[];
 }
 
 // 게임 이벤트 (클라이언트 연출 및 시뮬레이션 로그용)
@@ -213,6 +217,7 @@ export type GameEvent =
       team: SideId;
       exp: number;      // 카드 숫자 합 — 이 페어를 정산해 실제로 더해진 경험치
       cardIds: number[];
+      shared?: Record<SideId, number>; // 팀전 전용 카드(크로스 라이선스) — 팀원들도 얻은 경험치
     }
   | { type: 'bonusDraws'; team: SideId; count: number; total?: number } // 실용신양 스킬로 예약해둔 추가 뽑기를 이번 턴에 소모(카드 강화 판: count = 배수 카드 장수, total = 뜻하는 장수)
   | { type: 'festivalDraws'; team: SideId; count: number } // 도토리 축제로 예약해둔 추가 뽑기를 이번 턴에 소모(실용신양과 동일한 방식)
@@ -332,11 +337,13 @@ export type GameEvent =
   // 개인전 — 한 사람의 순위가 정해졌다(승리선 도달·체력 0·항복·마지막 한 명).
   | { type: 'ranked'; team: SideId; rank: number; reason: FinishReason }
   // 강화전 팀전 — 한 사람이 목표 체력을 채우거나(reach) 쓰러져(down) 팀 게이지가 움직였다. 그 사람은 체력이 시작값으로 돌아가고 rest번 쉰다
-  | { type: 'squadGauge'; squad: SquadId; side: SideId; reason: 'reach' | 'down'; gauge: number; rest: number; by?: SideId; hpAfter: Record<SideId, number>; status?: EnhanceStatus }
+  | { type: 'squadGauge'; squad: SquadId; side: SideId; reason: 'reach' | 'down'; gauge: number; rest: number; by?: SideId; guarded?: true; hpAfter: Record<SideId, number>; status?: EnhanceStatus }
   // 채운 사람(by)의 덤 — 쉬던 팀원들의 남은 휴식이 줄었다
   | { type: 'restReduced'; by: SideId; changes: Array<{ side: SideId; rest: number }> }
   // 쉬는 사람의 차례가 와서 건너뛰었다(rest = 남은 휴식)
   | { type: 'restSkipped'; side: SideId; rest: number }
+  // 팀전 전용 카드로 차례 순서가 바뀌었다(바퀴가 시작될 때)
+  | { type: 'orderChanged'; turnOrder: SideId[] }
   | { type: 'squadFinished'; squad: SquadId; rank: number; reason: 'full' | 'wiped' | 'forfeit' | 'last' }
   | { type: 'timeout'; place: Place }
   | { type: 'timeoutChoice'; animal: Animal | null }; // 행동 선택 제한시간 초과 — null이면 고를 행동이 없어 자동 패스

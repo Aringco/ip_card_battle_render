@@ -4,6 +4,7 @@ import type { Animal, CardNum, GameEvent, GameState, Place } from 'shared';
 import { PLACE_ANIMALS } from 'shared';
 import { dealOpeningSharedCards, drawCardAt, randomPlace } from './places';
 import type { RNG } from './places';
+import { shareExp } from './squadCards';
 
 /**
  * 장소 클릭 처리.
@@ -196,6 +197,7 @@ export function settleStacks(state: GameState, rng: RNG = Math.random): GameEven
 
     uncollected.forEach(c => { c.collectedBy = team; });
     state.teams[team].exp[animal] += exp;
+    const shared = state.squads ? shareExp(state, team, animal, exp) : null;
 
     events.push({
       type: 'collect',
@@ -203,6 +205,7 @@ export function settleStacks(state: GameState, rng: RNG = Math.random): GameEven
       team,
       exp,
       cardIds: uncollected.map(c => c.id),
+      ...(shared ? { shared } : {}),
     });
     // (카드 강화의 "짝 효과" — 짝이 맞은 카드의 기술이 그 자리에서 저절로 발동하던 규칙 — 는 2026-10-31 요청으로 걷었다.
     //  짝이 맞는 순간 기술이 터지는 것이 직관적이지 않았다. 강화 판도 짝은 경험치만 올린다.)

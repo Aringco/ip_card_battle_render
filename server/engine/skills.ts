@@ -44,9 +44,11 @@ import {
   capHeal,
   canUseSkill,
   levelOf,
+  squadSkillPct,
 } from 'shared';
 import type { AcornRescue, Animal, GameEvent, GameState, SideId } from 'shared';
 import { acornHit, acornProcExtra, addShield, consumeAcornBoost } from './acorn';
+import { squadCardsOf } from './squadCards';
 
 export { levelOf };
 
@@ -265,7 +267,8 @@ function applyEnhanceEffect(
   // 실용신양의 무작위 경험치가 이 카드의 배수를 바꿀 수 있으므로 효과 전에 한 번 정한다
   const over = enhanceOverMultiplier(animal, me.exp[animal]);
   // 도토리 — 내 기술 효과 %(디자인어 배율 위에 더하는 몫) · 효과 감소(÷N) 덜어 내기. 디자인어 자신에는 안 걸린다(배율과 같은 규칙)
-  const skillF = animal === 'mermaid' ? 1 : acornSkillFactor(state, team);
+  // 강화전 팀전 — 팀전 전용 카드의 아군 지원 · 연계 몫도 같은 자리에 더한다
+  const skillF = animal === 'mermaid' ? 1 : acornSkillFactor(state, team) + squadSkillPct(state, team, to, squadCardsOf(state, team)) / 100;
   const divEff = animal === 'mermaid' ? divisor : acornDivisor(state, team, divisor);
   const amount = (base: number) => enhanceAmount(base, mult * over * skillF, divEff);
   const withProc = (v: number) => {

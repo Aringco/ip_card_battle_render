@@ -23,6 +23,8 @@ import {
 } from 'shared';
 import type { AcornGains, AcornRescue, Animal, GameEvent, GameState, SideId } from 'shared';
 import type { RNG } from './places';
+import { applySquadEffect, squadOffer, squadReroll } from './squadCards';
+import type { SquadChoice } from './squadCards';
 
 // 도토리 카드(증강)의 엔진 쪽 — 축제 열기 · 고르기 · 고른 순간의 효과 · 피해/회복 계산의 도토리 몫.
 // 카드 목록과 화면과 함께 쓰는 계산은 shared/acorn.ts, 설계는 ACORN_CARDS.md.
@@ -51,7 +53,7 @@ export function openAcornFestivalIfDue(state: GameState, rng: RNG): GameEvent[] 
   for (const side of state.turnOrder) {
     if (state.teams[side]?.finish) continue;
     const a = (acorn.sides[side] ??= emptyAcornSide());
-    const ids = drawAcornOptions(a, tier, rng);
+    const ids = state.squads ? squadOffer(state, side, tier, options, rng) : drawAcornOptions(a, tier, rng);
     if (ids.length === 0) continue;
     for (const id of ids) if (!a.seen.includes(id)) a.seen.push(id);
     options[side] = ids;
@@ -64,7 +66,7 @@ export function openAcornFestivalIfDue(state: GameState, rng: RNG): GameEvent[] 
 }
 
 /** 고르기 — 후보에 없는 카드 · 이미 고른 편이면 무시(빈 배열). 모두 고르면 고르기를 닫는다(closed) */
-export function pickAcorn(state: GameState, side: SideId, id: string, rng: RNG, auto = false): GameEvent[] {
+export function pickAcorn(state: GameState, side: SideId, id: string, rng: RNG, auto = false, choice: SquadChoice = {}): GameEvent[] {
   const acorn = state.enhance?.acorn;
   const offer = acorn?.offer;
   if (!acorn || !offer || state.phase !== 'playing') return [];
@@ -74,7 +76,7 @@ export function pickAcorn(state: GameState, side: SideId, id: string, rng: RNG, 
   offer.picked[side] = id;
   const a = (acorn.sides[side] ??= emptyAcornSide());
   a.owned.push({ id, tier: offer.tier, turn: state.turn });
-  const gains = applyAcornNow(state, side, id, offer.tier, rng);
+  const gains = applyAcornNow(state, side, id, offer.tier, rng, choice);
   const closed = Object.values(offer.picked).every(p => p !== null);
   if (closed) acorn.offer = null;
   return [{
@@ -99,7 +101,7 @@ export function rerollAcorn(state: GameState, side: SideId, slot: number, rng: R
   const used = (offer.rerolled[side] ??= opts.map(() => false));
   if (used[slot]) return [];
   const a = (acorn.sides[side] ??= emptyAcornSide());
-  const [id] = drawAcornOptions(a, offer.tier, rng, 1, opts);
+  const id = state.squads ? squadReroll(state, side, offer.tier, opts, offer.options, rng) : drawAcornOptions(a, offer.tier, rng, 1, opts)[0];
   if (id === undefined) return [];
   opts[slot] = id;
   used[slot] = true;
@@ -131,7 +133,7 @@ export function dropFromAcornOffer(state: GameState, side: SideId): void {
 }
 
 /** 고른 순간 드는 것(경험치 · 쿨타임 · 회복 · 보호막 · 정화 · 충전 · 조건 발동 등록) */
-function applyAcornNow(state: GameState, side: SideId, id: string, tier: 1 | 2 | 3 | 4, rng: RNG): AcornGains {
+function applyAcornNow(state: GameState, side: SideId, id: string, tier: 1 | 2 | 3 | 4, rng: RNG, choice: SquadChoice): AcornGains {
   const enh = state.enhance!;
   const a = acornSideOf(state, side)!;
   const me = state.teams[side];
@@ -232,8 +234,13 @@ function applyAcornNow(state: GameState, side: SideId, id: string, tier: 1 | 2 |
       case 'periodicCleanse':
         a.periodic.push({ kind: 'cleanse', every: e.every, amount: 0, left: e.times, from: state.turn });
         break;
+      case 'stat':
+      case 'proc':
+      case 'reflect':
+      case 'expProc':
+        break; // 영구 능력치는 쓰는 자리에서 acornStatsOf로 읽는다
       default:
-        break; // 영구 능력치(stat · proc · reflect · expProc)는 쓰는 자리에서 acornStatsOf로 읽는다
+        applySquadEffect(state, side, e, choice, gains); // 팀전 전용 카드
     }
   }
   return gains;

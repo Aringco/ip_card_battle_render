@@ -1,6 +1,7 @@
 import { LOSE_HP, activeSides, cloneEnhanceStatus, losesAtZero, squadGaugeOf, squadOf, startHpOf, winsByReach } from 'shared';
 import type { FinishReason, GameEvent, GameState, SideId, SquadId, SquadState } from 'shared';
 import type { RNG } from './places';
+import { avenge, newOrderForRound, restLengthOf, takeGaugeCharge, wakeUp } from './squadCards';
 
 // 강화전 팀전의 승패(docs/TEAM_ENHANCE_ROADMAP.md §3) — 개인전 엔진(한 사람 = 한 편) 위에 팀을 묶는다.
 // 팀원이 목표 체력에 닿으면 팀 게이지 +1, 체력이 0이면 −1이고 그 사람은 체력을 되돌려 판에 남는다(몇 차례 쉰다).
@@ -18,15 +19,21 @@ function shuffle<T>(list: T[], rng: RNG): T[] {
   return list;
 }
 
-/** 시작할 때 — 팀을 묶고 차례 순서를 정한다('team'은 팀끼리 연달아, 'individual'은 모두 섞는다) */
+/** 차례 순서 뽑기 — 'team'은 팀끼리 연달아, 'individual'은 모두 섞는다 */
+export function rollTurnOrder(state: GameState, rng: RNG): SideId[] {
+  const squads = state.squads!;
+  return state.settings.squadOrder === 'team'
+    ? shuffle(squadIds(state), rng).flatMap(id => shuffle([...squads[id]!.sides], rng))
+    : shuffle(squadIds(state).flatMap(id => squads[id]!.sides), rng);
+}
+
+/** 시작할 때 — 팀을 묶고 차례 순서를 정한다 */
 export function attachSquads(state: GameState, members: ReadonlyArray<{ side: SideId; squad: SquadId }>, rng: RNG): void {
   const squads: Partial<Record<SquadId, SquadState>> = {};
   for (const m of members) (squads[m.squad] ??= { sides: [], gauge: 0, gaugeMax: 0 }).sides.push(m.side);
   for (const s of Object.values(squads)) Object.assign(s, squadGaugeOf(state.settings, s.sides.length));
   state.squads = squads;
-  state.turnOrder = state.settings.squadOrder === 'team'
-    ? shuffle(squadIds(state), rng).flatMap(id => shuffle([...squads[id]!.sides], rng))
-    : shuffle(members.map(m => m.side), rng);
+  state.turnOrder = rollTurnOrder(state, rng);
   state.startingTeam = state.turnOrder[0];
   state.activeTeam = state.startingTeam;
 }
@@ -99,13 +106,15 @@ export function resolveSquads(state: GameState, killerOf?: (victim: SideId) => S
     const squad = state.squads![id]!;
     const stats = (t.stats ??= { downs: 0, kills: 0, reaches: 0 });
     let by: SideId | undefined;
+    let guarded = false;
     if (reach) {
       stats.reaches += 1;
-      squad.gauge = Math.min(squad.gaugeMax, squad.gauge + 1);
+      squad.gauge = Math.min(squad.gaugeMax, squad.gauge + (takeGaugeCharge(state, id, 'bonus') ? 2 : 1));
       if (squad.gauge === squad.gaugeMax) full.add(id);
     } else {
       stats.downs += 1;
-      squad.gauge = Math.max(0, squad.gauge - 1);
+      guarded = takeGaugeCharge(state, id, 'guard');
+      if (!guarded) squad.gauge = Math.max(0, squad.gauge - 1);
       if (squad.gauge === 0) out.add(id);
       by = killerOf?.(side);
       if (by !== undefined && squadOf(state, by) !== id) (state.teams[by].stats ??= { downs: 0, kills: 0, reaches: 0 }).kills += 1;
@@ -113,11 +122,13 @@ export function resolveSquads(state: GameState, killerOf?: (victim: SideId) => S
     }
     revive(state, side);
     // 쓰러질 때마다 · 채울 때마다 쉬는 차례가 하나씩 는다
-    t.rest = (t.rest ?? 0) + (reach ? stats.reaches : stats.downs);
     t.restKind = reach ? 'reach' : 'down';
+    t.rest = (t.rest ?? 0) + restLengthOf(state, id, t.restKind, reach ? stats.reaches : stats.downs);
+    if (!reach) avenge(state, id, side, by);
     events.push({
       type: 'squadGauge', squad: id, side, reason: t.restKind, gauge: squad.gauge, rest: t.rest,
       ...(by !== undefined ? { by } : {}),
+      ...(guarded ? { guarded: true as const } : {}),
       hpAfter: Object.fromEntries(Object.keys(state.teams).map(s => [s, state.teams[s].hp])),
       ...(state.enhance ? { status: cloneEnhanceStatus(state.enhance) } : {}),
     });
@@ -126,6 +137,7 @@ export function resolveSquads(state: GameState, killerOf?: (victim: SideId) => S
       const changes = squad.sides
         .filter(s => s !== side && (state.teams[s].rest ?? 0) > 0)
         .map(s => ({ side: s, rest: (state.teams[s].rest = Math.max(0, state.teams[s].rest! - stats.reaches)) }));
+      for (const c of changes) if (c.rest === 0) wakeUp(state, c.side);
       if (changes.length > 0) events.push({ type: 'restReduced', by: side, changes });
     }
   }
@@ -142,17 +154,22 @@ export function forfeitSquad(state: GameState, side: SideId): GameEvent[] {
 }
 
 /** 차례를 다음 사람에게 — 쉬는 사람은 건너뛰며 휴식이 하나 준다. rounds는 그 사이 지나간 바퀴 수(모두 쉬면 여러 바퀴가 돈다) */
-export function passSquadTurn(state: GameState, from: SideId): { next: SideId; rounds: number; events: GameEvent[] } {
+export function passSquadTurn(state: GameState, from: SideId, rng: RNG): { next: SideId; rounds: number; events: GameEvent[] } {
   const events: GameEvent[] = [];
-  const order = state.turnOrder;
+  const n = state.turnOrder.length;
   let rounds = 0;
-  for (let i = order.indexOf(from) + 1; ; i++) {
-    if (i % order.length === 0) rounds += 1;
-    const side = order[i % order.length];
+  for (let i = state.turnOrder.indexOf(from) + 1; ; i++) {
+    if (i % n === 0) {
+      rounds += 1;
+      // 바퀴가 시작될 때 — 팀전 전용 카드가 바꾼 순서를 들인다
+      if (newOrderForRound(state, rng)) events.push({ type: 'orderChanged', turnOrder: [...state.turnOrder] });
+    }
+    const side = state.turnOrder[i % n];
     const t = state.teams[side];
     if (t.finish) continue;
     if ((t.rest ?? 0) <= 0) return { next: side, rounds, events };
     t.rest! -= 1;
+    if (t.rest === 0) wakeUp(state, side);
     events.push({ type: 'restSkipped', side, rest: t.rest! });
   }
 }

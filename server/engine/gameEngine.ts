@@ -7,6 +7,7 @@ import { applySkillChoice, applyPass, eligibleAnimals, levelOf, randomEligibleSk
 import { randomPlace } from './places';
 import { acornOfferOpen, autoPickAcorns, dropFromAcornOffer, pickAcorn, rerollAcorn } from './acorn';
 import type { RNG } from './places';
+import type { SquadChoice } from './squadCards';
 
 export { initGame, initIndividualGame, initEnhanceGame } from './turnManager';
 
@@ -221,8 +222,10 @@ export function processAcornPick(
   side: SideId,
   id: string,
   rng: RNG = Math.random,
+  // 팀전 전용 카드가 고르게 하는 적 팀 · 팀원(생략하면 서버가 고른다)
+  choice: SquadChoice = {},
 ): { state: GameState; events: GameEvent[] } {
-  return { state, events: pickAcorn(state, side, id, rng) };
+  return { state, events: pickAcorn(state, side, id, rng, false, choice) };
 }
 
 /** 도토리 카드 리롤 — 엔진의 진입점 ⑤. 그 편의 slot번째 후보를 다시 뽑는다(칸마다 축제에 한 번, 아니면 이벤트 없음). */

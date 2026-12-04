@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 > 깨지는 곳**들이 정리돼 있다. 작업을 시작하기 전 이 파일부터 볼 것.
 >
 > **그 다음 — [`HANDOVER.md`](docs/HANDOVER.md)**
-> 진행 중인 작업(로비 화면 개편)의 현재 상태, 남은 일, 로비를 고칠 때 지켜야 할 절차가 있다.
+> 예전 로비 개편의 기록이다(지금 하는 일은 NEXT_SESSION.md 맨 위).
 > 특히 **로비 폼에 항목을 추가하면 `client/scripts/measureLobby.mjs`로 반드시 다시 재야 한다** —
 > 폼이 `position: absolute`라 스테이지 박스를 밀어낼 수 없어, 조용히 잘리거나 스크롤바가
 > 생기는데 눈으로는 잘 안 보인다.
@@ -160,7 +160,7 @@ npm run build
 
 ### 강화전 팀전(squad) — 개인전 엔진 위에 팀을 묶는다 (`docs/TEAM_ENHANCE_ROADMAP.md`, 2026-12-04 구현 중)
 
-`state.squads`가 있으면 팀전 판이다(없으면 지금 개인전 그대로). 한 사람 = 한 편은 그대로이고 팀은 `server/engine/squads.ts`가 묶는다 — 팀원이 목표 체력에 닿으면 게이지 +1 · 쓰러지면 −1, 그 사람은 체력을 되돌려 남고 몇 차례 쉰다. 순위 판정은 개인전의 `resolveRanks`가 알아서 넘긴다(부르는 쪽은 가르지 않는다). ⚠️ 상대는 `opponentsOf`(**기술로 고를 수 있는** 적 — 쉬는 사람 제외), 쉬는 사람까지 보려면 `enemiesOf`, 아군은 `alliesOf`. 차례 넘김은 `passSquadTurn`이 쉬는 사람을 건너뛴다(모두 쉬면 한 번에 여러 바퀴). 판 길이는 `server/scripts/squadSim.ts`. 방 · 화면은 아직 없다.
+`state.squads`가 있으면 팀전 판이다(없으면 지금 개인전 그대로). 한 사람 = 한 편은 그대로이고 팀은 `server/engine/squads.ts`가 묶는다 — 팀원이 목표 체력에 닿으면 게이지 +1 · 쓰러지면 −1, 그 사람은 체력을 되돌려 남고 몇 차례 쉰다. 순위 판정은 개인전의 `resolveRanks`가 알아서 넘긴다(부르는 쪽은 가르지 않는다). ⚠️ 상대는 `opponentsOf`(**기술로 고를 수 있는** 적 — 쉬는 사람 제외), 쉬는 사람까지 보려면 `enemiesOf`, 아군은 `alliesOf`. 차례 넘김은 `passSquadTurn`이 쉬는 사람을 건너뛴다(모두 쉬면 한 번에 여러 바퀴). 판 길이는 `server/scripts/squadSim.ts`. **팀전 전용 도토리 카드**(`shared/acornSquad.ts` 22장 — 효과는 `server/engine/squadCards.ts`)는 기존 `ACORN_CARDS`와 **따로** 둔다 — 갤러리 북 · 팩에는 팀전이 열릴 때 넣는다. 차례 순서(`turnOrder`)는 이 판에서만 도중에 바뀐다. 방 · 화면은 아직 없다.
 
 ### 혼자 놀기 '카드 강화' — 혼자 놀기 위에 얹은 강화 규칙 (`ENHANCE_MODE.md`)
 

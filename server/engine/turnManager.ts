@@ -170,7 +170,8 @@ export function advanceTurn(state: GameState, rng: RNG = Math.random): GameEvent
   // 위치 비교라 틀리지 않는다. ⚠️ 축제 시작·단계 상승이 이 카운터에 묶여 있다(festivalDrawInfoAt).
   let rounds = state.turnOrder.indexOf(nextTeam) < state.turnOrder.indexOf(currentTeam) ? 1 : 0;
   if (state.squads) {
-    const passed = passSquadTurn(state, currentTeam);
+    const passed = passSquadTurn(state, currentTeam, rng);
+    if (state.enhance?.acorn) state.enhance.acorn.prev = currentTeam;
     events.push(...passed.events);
     nextTeam = passed.next;
     rounds = passed.rounds;
