@@ -17,8 +17,8 @@ const FLIP = /=== '[AB]' \? '[AB]' : '[AB]'/;
 /** [파일(루트 기준), 그 줄에 들어 있어야 하는 문자열, 허용 이유] */
 const ALLOWED: Array<[string, string, string]> = [
   ['server/computerSkills.ts', 'const opponent: Team = team === ', '혼자 놀기 컴퓨터(pickComputerSkill)는 팀전 전용'],
-  ['server/room.ts', "const other = this.teamNames[team === 'A'", '대기실 팀 이름 중복 검사 — 팀전 전용'],
-  ['server/room.ts', "this.assignTeamName(own === 'A'", '방장이 정하는 상대 팀 이름 — 팀전 전용'],
+  ['server/room/Room.ts', "const other = this.teamNames[team === 'A'", '대기실 팀 이름 중복 검사 — 팀전 전용'],
+  ['server/room/Room.ts', "this.assignTeamName(own === 'A'", '방장이 정하는 상대 팀 이름 — 팀전 전용'],
   ['server/demo/director.ts', 'const idle: Team = ', '시연 3장은 팀전 대본'],
   ['server/scripts/balanceAnalysis.ts', 'const opponent: Team = ', '팀전 봇 분석 스크립트'],
   ['server/scripts/balanceAnalysis.ts', 'const loser: Team = ', '팀전 봇 분석 스크립트'],
@@ -26,8 +26,8 @@ const ALLOWED: Array<[string, string, string]> = [
   ['client/hooks/useAnimationQueue.ts', "const loser: SideId = winner === 'A'", '결정타 연출(gameEnd knockout)은 팀전 경로 — 개인전의 gameEnd는 reason이 ranked'],
   ['client/components/lobby/WaitingRoom.tsx', "otherName={teamNames[team === 'A'", '대기실 팀 이름 — 팀전 전용'],
   // 아래 둘은 개인전이 앞에서 따로 처리하고 빠진 뒤(handlePauseRequest·forfeit)의 팀전 경로다.
-  ['server/room.ts', "this.connectedHumansOf(p.team === 'A'", '일시정지를 물을 상대 팀 — 개인전은 askableIndividuals(남은 사람 전원)가 먼저 가져간다'],
-  ['server/room.ts', 'const winner: Team = p.team', '항복한 팀의 상대 = 승자 — 개인전은 forfeitIndividual이 먼저 가져간다'],
+  ['server/room/Room.ts', "this.connectedHumansOf(p.team === 'A'", '일시정지를 물을 상대 팀 — 개인전은 askableIndividuals(남은 사람 전원)가 먼저 가져간다'],
+  ['server/room/Room.ts', 'const winner: Team = p.team', '항복한 팀의 상대 = 승자 — 개인전은 forfeitIndividual이 먼저 가져간다'],
 ];
 
 function walk(dir: string, out: string[] = []): string[] {
