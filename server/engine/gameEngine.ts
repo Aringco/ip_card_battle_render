@@ -1,4 +1,4 @@
-import { needsTarget, opponentsOf } from 'shared';
+import { alliesOf, opponentsOf, squadOf, targetSpec } from 'shared';
 import type { Animal, GameEvent, GameState, Place, SideId } from 'shared';
 import { drawCard } from './drawCard';
 import { advanceTurn, checkKnockout, finishTurn, initGame, judgeHp } from './turnManager';
@@ -55,12 +55,14 @@ export function processSkillChoice(
   animal: Animal,
   // 특허랑이의 대상 — 개인전에서만 쓴다(팀전은 상대가 한 팀뿐이라 무시한다).
   target?: SideId,
+  // 강화전 팀전 — 이로운 효과를 받을 아군(생략하면 나 자신)
+  ally?: SideId,
 ): { state: GameState; events: GameEvent[] } {
   if (state.phase !== 'playing' || state.pendingChoice === null) return { state, events: [] };
   if (acornOfferOpen(state)) return { state, events: [] };
   // 레벨이 0이거나 쿨타임 중인 카드면 무시한다 — 둘 다 eligibleAnimals 한 곳이 판정한다.
   if (!eligibleAnimals(state, state.pendingChoice).includes(animal)) return { state, events: [] };
-  if (state.mode === 'individual') return processIndividualSkill(state, animal, target);
+  if (state.mode === 'individual') return processIndividualSkill(state, animal, target, ally);
 
   if (state.enhance) return processEnhanceSkill(state, animal);
 
@@ -105,18 +107,24 @@ function processIndividualSkill(
   state: GameState,
   animal: Animal,
   target?: SideId,
+  ally?: SideId,
 ): { state: GameState; events: GameEvent[] } {
   const team = state.pendingChoice!;
+  const spec = targetSpec(state, animal, levelOf(state, team, animal));
 
   // 특허랑이(강화 방은 Lv.6+ 디자인어도 — needsTarget)는 대상이 필요하다 — 순위가 정해지지 않은 다른 사람이어야 한다. 아니면 무시(이벤트 없음).
   let victim: SideId | undefined;
-  if (needsTarget(state, animal, levelOf(state, team, animal))) {
-    if (target === undefined || !opponentsOf(state, team).includes(target)) return { state, events: [] };
+  // 강화전 팀전에서 적이 모두 쉬고 있으면 디자인어는 상대 없이 아군 몫만 든다(특허랑이는 canUseSkill이 막는다).
+  const foes = opponentsOf(state, team);
+  if (spec.enemy && !(state.squads && foes.length === 0)) {
+    if (target === undefined || !foes.includes(target)) return { state, events: [] };
     victim = target;
   }
+  const friend = spec.ally ? (ally ?? team) : team;
+  if (friend !== team && !alliesOf(state, team).includes(friend)) return { state, events: [] };
 
-  const events: GameEvent[] = [applySkillChoice(state, team, animal, victim)];
-  events.push(...resolveRanks(state));
+  const events: GameEvent[] = [applySkillChoice(state, team, animal, victim, undefined, friend)];
+  events.push(...resolveRanks(state, down => (down === team ? victim : team)));
   if (state.phase !== 'playing') return { state, events };
 
   state.skillsUsedThisTurn += 1;
@@ -144,8 +152,10 @@ export function processForfeit(
 
   const events = forfeitRank(state, side);
   // 도토리 카드를 고르던 중이면 그 사람을 빼고 센다(남은 사람이 모두 골랐으면 고르기가 닫힌다)
-  dropFromAcornOffer(state, side);
-  if (state.phase === 'playing' && state.activeTeam === side) {
+  // (강화전 팀전의 항복은 팀 전원이 빠진다)
+  const gone = state.squads?.[squadOf(state, side)!]?.sides ?? [side];
+  for (const s of gone) dropFromAcornOffer(state, s);
+  if (state.phase === 'playing' && gone.includes(state.activeTeam)) {
     state.pendingChoice = null;
     events.push(...advanceTurn(state));
   }

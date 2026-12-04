@@ -15,7 +15,7 @@ import {
   enhanceShieldAfterCut,
   enhanceShieldCutOf,
   isAcornFestivalTurn,
-  opponentsOf,
+  enemiesOf,
   rollAcornTier,
   skillLevelFor,
   capHeal,
@@ -203,7 +203,7 @@ function applyAcornNow(state: GameState, side: SideId, id: string, tier: 1 | 2 |
         break;
       }
       case 'purgeMult':
-        for (const foe of opponentsOf(state, side)) {
+        for (const foe of enemiesOf(state, side)) {
           if (state.teams[foe].pendingMultiplier > 1) {
             state.teams[foe].pendingMultiplier = 1;
             (gains.purged ??= []).push(foe);

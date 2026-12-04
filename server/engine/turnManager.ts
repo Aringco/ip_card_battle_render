@@ -10,21 +10,23 @@ import {
   festivalDrawInfoAt,
   maxTurnOf,
   nextActiveSide,
-  opponentsOf,
   dotDue,
   regenHeal,
   startHpOf,
+  squadOf,
+  SQUAD_SECOND_COMP_SCALE,
 } from 'shared';
-import type { GameEvent, GameSettings, GameState, PlayerColorId, SettingsLimits, SideId, Team, TeamState } from 'shared';
+import type { GameEvent, GameSettings, GameState, PlayerColorId, SettingsLimits, SideId, SquadId, Team, TeamState } from 'shared';
 import { dealOpeningSharedCards, initStacks } from './places';
 import type { RNG } from './places';
 import { rankByHpAndEnd, resolveRanks } from './ranking';
+import { attachSquads, passSquadTurn } from './squads';
 import { acornBleed, acornRoundStart, addShield, attachAcorn, openAcornFestivalIfDue } from './acorn';
 import { acornSideOf, acornStatsOf, losesAtZero, winsByReach } from 'shared';
 
 /** 체력이 움직인 뒤의 승패 판정 — 팀전은 즉시 승패(checkKnockout), 개인전은 순위(resolveRanks). */
-export function judgeHp(state: GameState): GameEvent[] {
-  return state.mode === 'individual' ? resolveRanks(state) : checkKnockout(state);
+export function judgeHp(state: GameState, killerOf?: (victim: SideId) => SideId | undefined): GameEvent[] {
+  return state.mode === 'individual' ? resolveRanks(state, killerOf) : checkKnockout(state);
 }
 
 /**
@@ -119,17 +121,19 @@ export function advanceTurn(state: GameState, rng: RNG = Math.random): GameEvent
   const events: GameEvent[] = [];
 
   const currentTeam = state.activeTeam;
-  const nextTeam = nextActiveSide(state, currentTeam);
+  let nextTeam = nextActiveSide(state, currentTeam);
   // 다음 차례가 없다는 건 판에 남은 편이 없다는 뜻 — 개인전에서 순위 판정(ranking.ts)이 먼저
   // 판을 끝내므로 정상 경로에서는 오지 않지만, 방어적으로 아무것도 하지 않는다.
+  // (강화전 팀전은 누가 쉬는지를 지속 효과까지 든 뒤에 보므로 아래에서 다시 정한다)
   if (nextTeam === null) return events;
 
   // 카드 강화 — 방금 차례를 마친 편의 지속 효과(출혈 → 회복). **기술을 모두 쓴 뒤**, 차례가 넘어가기 전이다(2026-10-30 요청 —
   // 그 전에는 다음 차례가 **시작될 때** 들어, 상대가 기술을 쓰고 넘긴 순간 내 출혈이 내 차례를 열기도 전에 나를 0으로 만들었다).
   // 체력이 움직이므로 그 자리에서 승패를 보고, 끝났으면 차례를 넘기지 않는다. 순위가 정해진 사람(개인전 항복)은 건너뛴다.
   if (state.enhance && !state.teams[currentTeam].finish) {
+    const bleeder = state.enhance.bleed[currentTeam]?.by;
     events.push(...tickEnhanceStatus(state, currentTeam));
-    events.push(...judgeHp(state));
+    events.push(...judgeHp(state, () => bleeder));
     if (state.phase !== 'playing') return events;
   }
 
@@ -164,10 +168,16 @@ export function advanceTurn(state: GameState, rng: RNG = Math.random): GameEvent
   // 끝까지 돌아 처음으로 되돌아온 것이다. 팀전([선, 후])에서는 후공 팀이 마친 순간과 정확히 같고
   // (선 플레이어를 바꿔도 turnOrder가 함께 바뀐다), 개인전에서는 순위가 정해진 사람을 건너뛰어도
   // 위치 비교라 틀리지 않는다. ⚠️ 축제 시작·단계 상승이 이 카운터에 묶여 있다(festivalDrawInfoAt).
-  const roundCompleted = state.turnOrder.indexOf(nextTeam) < state.turnOrder.indexOf(currentTeam);
+  let rounds = state.turnOrder.indexOf(nextTeam) < state.turnOrder.indexOf(currentTeam) ? 1 : 0;
+  if (state.squads) {
+    const passed = passSquadTurn(state, currentTeam);
+    events.push(...passed.events);
+    nextTeam = passed.next;
+    rounds = passed.rounds;
+  }
 
-  // 한 라운드가 끝난 경우 → 턴 카운터 증가
-  if (roundCompleted) {
+  // 한 라운드가 끝난 경우 → 턴 카운터 증가(강화전 팀전에서 모두 쉬면 한 번에 여러 바퀴가 지난다)
+  for (; rounds > 0; rounds--) {
     state.turn++;
     // 카드 강화 판 — 방 규칙의 턴마다 한 차례에 쓰는 기술이 하나씩 는다(기본 15턴 · 최대 3장). 턴이 오르는 이 한 곳에서만 정한다.
     if (state.enhance) state.skillsPerTurn = enhanceSkillsOf(state);
@@ -361,7 +371,8 @@ export function initGame(
  * - 시작 공유 카드는 팀전과 똑같이 깐다.
  */
 export function initIndividualGame(
-  players: Array<{ side: SideId; nickname: string; color: PlayerColorId }>,
+  // squad가 있으면 강화전 팀전이다(모두 있거나 모두 없거나)
+  players: Array<{ side: SideId; nickname: string; color: PlayerColorId; squad?: SquadId }>,
   rng: RNG = Math.random,
   settings?: Partial<GameSettings>,
   /** 개인전 '강화' 방(2026-10-30) — 혼자 놀기 카드 강화의 규칙을 그대로 얹는다(attachEnhance). 목표 점수 상한도 그 판의 것(2500)이다. */
@@ -413,6 +424,8 @@ export function initIndividualGame(
     ranks: {},
   };
   if (enhance) {
+    const grouped = players.flatMap(p => (p.squad ? [{ side: p.side, squad: p.squad }] : []));
+    if (grouped.length === players.length) attachSquads(state, grouped, rng);
     attachEnhance(state);
     state.skillsPerTurn = enhanceSkillsOf(state);
     openAcornFestivalIfDue(state, rng);
@@ -464,8 +477,12 @@ function attachEnhance(state: GameState): void {
     usedThisTurn: [],
   };
   // 후공 보상 — 차례 순서대로 늦은 자리가 시작 경험치를 더 받는다(선은 0)
+  // 강화전 팀전의 '팀 순서'는 같은 팀이 연달아 두므로 **팀의 자리**로 세고, 앞 팀이 유리한 만큼 더 준다
+  const squadSeats = state.squads && state.settings.squadOrder === 'team' ? [...new Set(state.turnOrder.map(s => squadOf(state, s)))] : null;
   state.turnOrder.forEach((side, seat) => {
-    const bonus = enhanceSecondCompExp(state.settings.secondComp, seat, state.turnOrder.length);
+    const bonus = squadSeats
+      ? enhanceSecondCompExp(state.settings.secondComp, squadSeats.indexOf(squadOf(state, side)), squadSeats.length, SQUAD_SECOND_COMP_SCALE)
+      : enhanceSecondCompExp(state.settings.secondComp, seat, state.turnOrder.length);
     for (const a of Object.keys(bonus) as Array<keyof typeof bonus>) state.teams[side].exp[a] += bonus[a];
   });
   attachAcorn(state);

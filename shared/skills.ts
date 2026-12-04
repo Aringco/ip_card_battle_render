@@ -1,7 +1,7 @@
 import type { Animal, GameState, SideId } from './types';
 import type { EnhanceDot } from './enhance';
 import { enhanceCooldownLeft, enhanceHealAfterCut, enhanceHealCutOf, skillLevelFor } from './enhance';
-import { capHeal } from './sides';
+import { capHeal, opponentsOf } from './sides';
 
 // 서버(엔진)와 화면이 **똑같이** 판단해야 하는 기술 규칙 — 양쪽에 따로 적으면 화면에는 쓸 수 있다고 나오는데 서버가 거절한다.
 
@@ -11,7 +11,9 @@ export function levelOf(state: Pick<GameState, 'teams' | 'enhance'>, side: SideI
 }
 
 /** 지금 이 카드를 쓸 수 있는가 — 레벨 · 카드 강화 쿨타임. 서버의 고를 수 있는 기술 · 화면의 기술 카드 · "고를 게 없으면 자동 패스"가 모두 이것이다. */
-export function canUseSkill(state: Pick<GameState, 'teams' | 'enhance'>, side: SideId, animal: Animal): boolean {
+export function canUseSkill(state: GameState, side: SideId, animal: Animal): boolean {
+  // 강화전 팀전 — 적이 모두 쉬고 있으면 특허랑이를 쓸 곳이 없다
+  if (state.squads && animal === 'tiger' && opponentsOf(state, side).length === 0) return false;
   return levelOf(state, side, animal) > 0 && enhanceCooldownLeft(state, side, animal) === 0;
 }
 

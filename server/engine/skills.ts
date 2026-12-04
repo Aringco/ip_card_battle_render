@@ -86,14 +86,17 @@ export function applySkillChoice(
   target?: SideId,
   // 카드 강화 판의 무작위(실용신양 Lv.6+의 "무작위 카드 경험치")에만 쓴다 — 일반 판에는 무작위가 없다.
   rng: () => number = Math.random,
+  // 강화전 팀전 — 이로운 효과를 받을 아군(부르는 쪽이 검증한 값). 없으면 나 자신
+  ally: SideId = team,
 ): GameEvent {
-  const opponent = target ?? opponentsOf(state, team)[0];
+  // 강화전 팀전은 고른 상대에게만 든다(적이 모두 쉬면 디자인어가 상대 없이 온다)
+  const opponent = target ?? (state.squads ? undefined : opponentsOf(state, team)[0]);
   const me = state.teams[team];
   const foe = opponent === undefined ? undefined : state.teams[opponent];
   const level = levelOf(state, team, animal);
 
   // 카드 강화 판은 효과 공식이 다르고 경험치를 깎지 않는다 — 따로 계산한다.
-  if (state.enhance) return applyEnhanceSkill(state, team, animal, level, opponent, rng, target);
+  if (state.enhance) return applyEnhanceSkill(state, team, animal, level, opponent, rng, target, ally);
 
   if (level <= 0) {
     return {
@@ -198,6 +201,8 @@ function applyEnhanceEffect(
   divisor: number,
   opponent: SideId | undefined,
   rng: () => number,
+  /** 이로운 효과(배율 · 추가 뽑기 · 회복 …)를 받는 사람 — 강화전 팀전에서만 나(team)와 다를 수 있다 */
+  to: SideId,
 ): Pick<
   Extract<GameEvent, { type: 'skillApplied' }>,
   | 'myHpDelta'
@@ -228,6 +233,7 @@ function applyEnhanceEffect(
 > {
   const enh = state.enhance!;
   const me = state.teams[team];
+  const ben = state.teams[to];
   let foe = opponent === undefined ? undefined : state.teams[opponent];
   let myHpDelta = 0;
   let oppHpDelta = 0;
@@ -290,6 +296,7 @@ function applyEnhanceEffect(
     if (kind === 'bleed') {
       d.bonusPct = Math.max(d.turns > 0 ? (d.bonusPct ?? 0) : 0, myAcorn.bleed);
       d.flat = Math.max(d.turns > 0 ? (d.flat ?? 0) : 0, myAcorn.bleedFlat);
+      if (state.squads) d.by = team;
     }
     const added = Math.max(0, Math.min(turns, cap - d.turns));
     d.turns += added;
@@ -303,7 +310,7 @@ function applyEnhanceEffect(
   };
 
   if (animal === 'mermaid') {
-    me.pendingMultiplier = enhanceMermaidAfter(me.pendingMultiplier, level, over);
+    ben.pendingMultiplier = enhanceMermaidAfter(ben.pendingMultiplier, level, over);
     if (enhanceMermaidOppDivide(level) > 1 && foe) {
       const before = foe.pendingMultiplier;
       foe.pendingMultiplier = enhanceOppMultiplierAfter(before, level);
@@ -321,24 +328,24 @@ function applyEnhanceEffect(
     const evade = enhanceMermaidEvadePct(level);
     if (evade > 0) {
       enh.evade ??= {};
-      enh.evade[team] = Math.max(enh.evade[team] ?? 0, evade);
-      evadeAdded = enh.evade[team];
+      enh.evade[to] = Math.max(enh.evade[to] ?? 0, evade);
+      evadeAdded = enh.evade[to];
     }
   } else if (animal === 'sheep') {
     extraDrawsQueued = withProc(amount(enhanceValue('sheep', level)));
     // 쌓는다 — 짝 효과로 이미 예약된 몫을 기술이 지우면 안 된다(일반 판은 덮어쓴다)
-    me.pendingExtraDraws += extraDrawsQueued;
+    ben.pendingExtraDraws += extraDrawsQueued;
     // 경험치(배율 무관) — Lv.6+는 그 한 번에 중첩 배수를 곱한다
     const stack = enhanceSheepExpStack(level);
     const bonus = enhanceSheepExp(level) * stack;
     if (bonus > 0) {
       const target = pick(ANIMALS);
-      me.exp[target] += bonus;
+      ben.exp[target] += bonus;
       randomExp = { animal: target, amount: bonus, ...(stack > 1 ? { stack } : {}) };
     }
     // 쿨타임 감소(배율 무관) — 실용신양 자신은 빠진다(Max의 초기화로 같은 차례에 자기를 또 쓰게 되면 안 된다)
     const cdCut = enhanceSheepCooldownCut(level);
-    const cds = enh.cooldowns[team];
+    const cds = enh.cooldowns[to];
     const cooling = cds ? ANIMALS.filter(a => a !== 'sheep' && cds[a] > 0) : [];
     for (let n = enhanceSheepCooldownCards(level); cdCut > 0 && n > 0 && cooling.length > 0; n--) {
       const target = cooling.splice(Math.floor(rng() * cooling.length), 1)[0];
@@ -349,7 +356,7 @@ function applyEnhanceEffect(
   } else if (animal === 'rabbit') {
     const healBase = amount(enhanceValue('rabbit', level));
     const raw = withProc(healBase);
-    const cut = enhanceHealCutOf(state, team);
+    const cut = enhanceHealCutOf(state, to);
     myHpDelta = enhanceHealAfterCut(raw, cut);
     if (cut > 0 && raw > 0) healCutUsed = cut;
     // 회복량의 일부를 보호막으로 — 카드 자신의 몫(50%, enhanceRabbitShieldPct) + 도토리 카드의 몫.
@@ -357,32 +364,32 @@ function applyEnhanceEffect(
     const shieldPct = enhanceRabbitShieldPct(level) + myAcorn.healShield;
     if (shieldPct > 0) {
       // 상대 특허랑이의 도토리 카드가 건 보호막 획득 감소는 addShield 안에서 든다 — 연출 문구용으로 그 %만 남긴다
-      const sCut = enhanceShieldCutOf(state, team);
+      const sCut = enhanceShieldCutOf(state, to);
       if (sCut > 0 && raw > 0) shieldCutUsed = sCut;
-      shieldAdded = addShield(state, team, Math.round((raw * shieldPct) / 100));
+      shieldAdded = addShield(state, to, Math.round((raw * shieldPct) / 100));
     }
     // 부정한 효과 줄이기(배율 무관) — 나에게 걸린 것 중 무작위 하나(효과 감소 ÷N · 출혈). 걸린 것이 없으면 아무 일도 없다.
     const cleanseTurns = enhanceRabbitCleanse(level);
     const bad: Array<'bleed' | 'divisor'> = [];
-    if ((enh.bleed[team]?.turns ?? 0) > 0) bad.push('bleed');
-    if ((enh.divisors[team] ?? 1) > 1) bad.push('divisor');
+    if ((enh.bleed[to]?.turns ?? 0) > 0) bad.push('bleed');
+    if ((enh.divisors[to] ?? 1) > 1) bad.push('divisor');
     if (cleanseTurns > 0 && bad.length > 0) {
       const kind = pick(bad);
       if (kind === 'bleed') {
-        const b = enh.bleed[team];
+        const b = enh.bleed[to];
         const before = b.turns;
         b.turns = Math.max(0, before - cleanseTurns);
         b.fresh = Math.min(b.fresh ?? 0, b.turns);
         if (b.turns === 0) b.amount = 0;
         cleanse = { kind, before, after: b.turns };
       } else {
-        const before = Math.max(1, enh.divisorTurns[team] ?? 0);
-        enh.divisorTurns[team] = Math.max(0, before - cleanseTurns);
-        if (enh.divisorTurns[team] === 0) enh.divisors[team] = 1;
-        cleanse = { kind, before, after: enh.divisorTurns[team] };
+        const before = Math.max(1, enh.divisorTurns[to] ?? 0);
+        enh.divisorTurns[to] = Math.max(0, before - cleanseTurns);
+        if (enh.divisorTurns[to] === 0) enh.divisors[to] = 1;
+        cleanse = { kind, before, after: enh.divisorTurns[to] };
       }
     }
-    regenAdded = addDot(team, 'regen', enhanceRabbitRegenTurns(level) + myAcorn.regenTurns, healBase);
+    regenAdded = addDot(to, 'regen', enhanceRabbitRegenTurns(level) + myAcorn.regenTurns, healBase);
   } else {
     if (foe && opponent !== undefined) {
       // 도토리 — 공격 피해 %(조건부는 이 공격 전의 상대 상태로) → 대상의 피해 감소 · 보호막 · 쓰러짐 방지 · 반사(acornHit)
@@ -429,8 +436,8 @@ function applyEnhanceEffect(
 
   if (foe && !hpApplied) foe.hp = Math.max(0, foe.hp + oppHpDelta);
   // 섬멸전은 목표 체력까지만 찬다 — 이벤트의 myHpDelta도 실제로 오른 양으로(화면의 체력 가림이 그 양을 뺀다)
-  myHpDelta = capHeal(state, me.hp, myHpDelta);
-  me.hp += myHpDelta;
+  myHpDelta = capHeal(state, ben.hp, myHpDelta);
+  ben.hp += myHpDelta;
   me.skillStats[animal].totalHpGained += myHpDelta;
   if (animal !== 'mermaid') consumeAcornBoost(state, team);
   me.skillStats[animal].totalExtraDraws += extraDrawsQueued;
@@ -479,6 +486,8 @@ function applyEnhanceSkill(
   rng: () => number,
   /** 부르는 쪽이 고른 대상(개인전) — 없으면 팀전의 하나뿐인 상대가 opponent로 온다 */
   target?: SideId,
+  /** 강화전 팀전 — 이로운 효과를 받는 아군 */
+  ally: SideId = team,
 ): GameEvent {
   const me = state.teams[team];
   const enh = state.enhance!;
@@ -489,7 +498,7 @@ function applyEnhanceSkill(
   // Lv.Max 뒤에 쌓아 올린 별도 배수(×2 · ×3 …)는 **쓰면 ×1로 돌아간다**(2026-10-30 요청 — 실용신양 ×4에서 쓰면 ×1). 효과에는 지금 배수를 그대로 곱하고,
   // 그 몫의 경험치((배수 − 1) × 임계값)를 효과 **뒤에** 깎는다 — 다음 배수까지 쌓던 나머지와, 실용신양이 이 카드에 방금 더한 레벨은 남는다.
   const overSpent = (enhanceOverMultiplier(animal, me.exp[animal]) - 1) * THRESHOLDS[animal];
-  const effect = applyEnhanceEffect(state, team, animal, level, multiplierUsed, divisorUsed, opponent, rng);
+  const effect = applyEnhanceEffect(state, team, animal, level, multiplierUsed, divisorUsed, opponent, rng, ally);
   me.exp[animal] -= overSpent;
   if (animal !== 'mermaid') me.pendingMultiplier = 1;
 
@@ -523,11 +532,12 @@ function applyEnhanceSkill(
     level,
     expSpent: overSpent,
     multiplierUsed,
-    multiplierAfter: me.pendingMultiplier,
+    multiplierAfter: (animal === 'mermaid' ? state.teams[ally] : me).pendingMultiplier,
     ...effect,
     hpAfter: hpSnapshot(state),
     // 대상 — 특허랑이, 그리고 개인전에서는 상대를 고른 디자인어(Lv.6+ — 화면이 상대 배율을 깎는 자리를 이 값으로 찾는다)
     ...((animal === 'tiger' || (animal === 'mermaid' && target !== undefined)) && opponent !== undefined ? { target: opponent } : {}),
+    ...(ally !== team ? { ally } : {}),
     ...(divisorUsed > 1 ? { divisorUsed } : {}),
     ...(cdProc ? { cdProc: true as const } : {}),
     ...(expProc > 0 ? { expProc } : {}),

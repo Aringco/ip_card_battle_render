@@ -1,5 +1,6 @@
 import { LOSE_HP, activeSides, losesAtZero, winsByReach } from 'shared';
 import type { FinishReason, GameEvent, GameState, SideId } from 'shared';
+import { forfeitSquad, resolveSquads } from './squads';
 
 // 개인전(순위전)의 순위 판정 — INDIVIDUAL_MODE_ROADMAP.md §2-4와 부록 D가 규칙의 전부다.
 //
@@ -56,8 +57,9 @@ export function settleIfFinished(state: GameState): GameEvent[] {
  * 기술 하나를 적용한 직후 부른다. 승리선에 닿은 사람과 체력이 0이 된 사람의 순위를 기록하고,
  * 판이 끝났으면 gameEnd까지 이벤트로 돌려준다. 승리 쪽을 먼저 기록한다.
  */
-export function resolveRanks(state: GameState): GameEvent[] {
+export function resolveRanks(state: GameState, killerOf?: (victim: SideId) => SideId | undefined): GameEvent[] {
   if (state.mode !== 'individual' || state.phase !== 'playing') return [];
+  if (state.squads) return resolveSquads(state, killerOf); // 강화전 팀전 — 사람이 아니라 팀이 순위를 받는다
 
   const events: GameEvent[] = [];
   const winHp = state.settings.targetScore * 2;
@@ -120,6 +122,7 @@ export function forfeitRank(state: GameState, side: SideId): GameEvent[] {
   if (state.mode !== 'individual' || state.phase !== 'playing') return [];
   const t = state.teams[side];
   if (!t || t.finish) return [];
+  if (state.squads) return forfeitSquad(state, side);
 
   const rank = state.turnOrder.length - countByReason(state, 'out', 'forfeit');
   return [record(state, side, rank, 'forfeit'), ...settleIfFinished(state)];

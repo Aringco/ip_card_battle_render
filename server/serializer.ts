@@ -72,6 +72,7 @@ export function serializeState(
     skillsPerTurn: state.skillsPerTurn,
     skillsUsedThisTurn: state.skillsUsedThisTurn,
     ranks: { ...state.ranks },
+    ...(state.squads ? { squads: structuredClone(state.squads) } : {}),
     // 카드 강화 판만 — 쿨타임은 편마다 새 객체로 복사한다(엔진이 계속 고쳐 쓰는 객체를 그대로 넘기지 않는다).
     ...(state.enhance
       ? {
@@ -111,6 +112,9 @@ function serializeTeam(t: TeamState): TeamState {
     // 개인전만 채워지는 필드 — 팀전 직렬화의 모양이 예전과 똑같도록 있을 때만 싣는다.
     ...(t.color !== undefined ? { color: t.color } : {}),
     ...(t.finish !== undefined ? { finish: { ...t.finish } } : {}),
+    // 강화전 팀전
+    ...(t.rest !== undefined ? { rest: t.rest, restKind: t.restKind } : {}),
+    ...(t.stats !== undefined ? { stats: { ...t.stats } } : {}),
   };
 }
 

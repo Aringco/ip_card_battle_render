@@ -91,8 +91,8 @@ export const ENHANCE_SECOND_COMP_EXP: Record<Exclude<SecondComp, 'off'>, Record<
   weak: { sheep: 3, rabbit: 3, mermaid: 5, tiger: 5 },
   strong: { sheep: 5, rabbit: 5, mermaid: 8, tiger: 8 },
 };
-export function enhanceSecondCompExp(comp: SecondComp, seat: number, seats: number): Record<Animal, number> {
-  const k = comp === 'off' || seats < 2 ? 0 : seat / (seats - 1);
+export function enhanceSecondCompExp(comp: SecondComp, seat: number, seats: number, scale = 1): Record<Animal, number> {
+  const k = comp === 'off' || seats < 2 ? 0 : (seat / (seats - 1)) * scale;
   const base = comp === 'off' ? ENHANCE_SECOND_COMP_EXP.strong : ENHANCE_SECOND_COMP_EXP[comp];
   return { sheep: Math.round(base.sheep * k), rabbit: Math.round(base.rabbit * k), mermaid: Math.round(base.mermaid * k), tiger: Math.round(base.tiger * k) };
 }
@@ -404,6 +404,8 @@ export interface EnhanceDot {
   /** 출혈만 — 건 쪽의 도토리 카드가 더한 피해 %와 고정 피해(다시 걸리면 큰 쪽). 한 턴의 양(amount)에 이미 들어 있다 */
   bonusPct?: number;
   flat?: number;
+  /** 출혈만 — 건 사람(강화전 팀전의 "쓰러뜨린 횟수") */
+  by?: SideId;
 }
 
 /** 회복 효율 감소(상대 특허랑이 Lv.6+) — 남은 그 편의 차례 수와 깎는 비율(%) */
@@ -497,6 +499,7 @@ export const ENHANCE_SETTINGS: GameSettings = {
   expGainMult: 2,
   secondComp: 'strong',
   winMode: 'normal',
+  squadOrder: 'team',
 };
 
 /**

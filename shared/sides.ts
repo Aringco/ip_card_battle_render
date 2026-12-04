@@ -1,4 +1,4 @@
-import type { Animal, GameState, SideId } from './types';
+import type { Animal, GameState, SideId, SquadId } from './types';
 import { MAX_TURN } from './constants';
 import { enhanceMermaidOppDivide } from './enhance';
 
@@ -20,9 +20,33 @@ export function activeSides(state: GameState): SideId[] {
   return state.turnOrder.filter(side => !state.teams[side]?.finish);
 }
 
-/** side를 뺀 나머지 활성 편들. 팀전이면 언제나 [반대편] 하나다. */
+/** 그 사람의 팀 — 강화전 팀전이 아니면 undefined */
+export function squadOf(state: Pick<GameState, 'squads'>, side: SideId): SquadId | undefined {
+  if (!state.squads) return undefined;
+  return (Object.keys(state.squads) as SquadId[]).find(id => state.squads![id]!.sides.includes(side));
+}
+
+/** 지금 쉬는 사람인가(강화전 팀전). 자기 차례에 채우거나 쓰러진 사람은 그 차례를 마친 뒤부터 쉰다. */
+export function isResting(state: Pick<GameState, 'teams' | 'activeTeam'>, side: SideId): boolean {
+  return (state.teams[side]?.rest ?? 0) > 0 && side !== state.activeTeam;
+}
+
+/** 적 — 다른 팀의 판에 남은 사람(쉬는 사람도). 강화전 팀전이 아니면 side를 뺀 나머지 활성 편이고, 팀전이면 언제나 [반대편] 하나다. */
+export function enemiesOf(state: GameState, side: SideId): SideId[] {
+  const mine = squadOf(state, side);
+  return activeSides(state).filter(s => s !== side && (mine === undefined || squadOf(state, s) !== mine));
+}
+
+/** **기술의 대상으로 고를 수 있는** 적 — 쉬는 사람은 빠진다 */
 export function opponentsOf(state: GameState, side: SideId): SideId[] {
-  return activeSides(state).filter(s => s !== side);
+  return enemiesOf(state, side).filter(s => !isResting(state, s));
+}
+
+/** 이로운 기술의 대상으로 고를 수 있는 아군(나 포함, 쉬는 사람은 빠진다). 강화전 팀전이 아니면 나뿐이다. */
+export function alliesOf(state: GameState, side: SideId): SideId[] {
+  const mine = squadOf(state, side);
+  if (mine === undefined) return [side];
+  return activeSides(state).filter(s => squadOf(state, s) === mine && !isResting(state, s));
 }
 
 /**
@@ -49,6 +73,11 @@ export function needsTarget(state: Pick<GameState, 'mode' | 'enhance'>, animal: 
   if (state.mode !== 'individual') return false;
   if (animal === 'tiger') return true;
   return animal === 'mermaid' && !!state.enhance && enhanceMermaidOppDivide(level) > 1;
+}
+
+/** 이 기술이 고르게 하는 것 — 강화전 팀전: 실용신양 · 상표토끼 · 디자인어는 아군, 특허랑이 · Lv.6+ 디자인어는 상대. 그 밖의 판은 needsTarget 그대로 */
+export function targetSpec(state: Pick<GameState, 'mode' | 'enhance' | 'squads'>, animal: Animal, level: number): { ally: boolean; enemy: boolean } {
+  return { ally: !!state.squads && animal !== 'tiger', enemy: needsTarget(state, animal, level) };
 }
 
 /**

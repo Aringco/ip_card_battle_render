@@ -20,6 +20,16 @@ export type GameMode = 'team' | 'individual';
 /** 개인전에서 순위가 정해진 이유. 'forfeit'은 항복·나가기, 'last'는 끝까지 남은 한 명. */
 export type FinishReason = 'win' | 'out' | 'forfeit' | 'turnLimit' | 'last';
 
+/** 강화전 팀전의 팀(docs/TEAM_ENHANCE_ROADMAP.md) — 사람 한 명의 상태가 TeamState라 팀 묶음은 squad로 부른다. 색은 팀마다 고정(SQUADS) */
+export type SquadId = 's1' | 's2' | 's3' | 's4';
+export interface SquadState {
+  sides: SideId[];
+  /** 팀 게이지 — 팀원이 목표 체력에 닿으면 +1, 체력이 0이면 −1. 가득 차면 1위부터, 0이면 꼴찌부터 순위가 정해진다 */
+  gauge: number;
+  gaugeMax: number;
+  finish?: { rank: number; reason: 'full' | 'wiped' | 'forfeit' | 'last' };
+}
+
 // ─── 자리(Seat) — 두 팀 + 관전석 ──────────────────────────────────────────────
 // 로비에서 고를 수 있는 자리는 "팀 1 / 팀 2 / 관전자" 셋이다. 관전자는 게임 진행에
 // 아무 영향도 주지 않고 구경만 하는 자리라, 게임 엔진(GameState/TeamState)에는 아예
@@ -91,6 +101,11 @@ export interface TeamState {
   // 개인전만 — 순위가 정해지면 채운다. 채워진 편은 판에서 빠진다(차례가 오지 않고, 특허랑이의
   // 대상이 될 수 없고, 체력이 더 이상 변하지 않는다).
   finish?: { rank: number; reason: FinishReason };
+  // 강화전 팀전만 — 쉬어야 할 자기 차례 수와 그 까닭(쓰러짐 · 목표 체력 채움). 쉬는 동안에는 누구도 이 사람을 기술의 대상으로 고를 수 없다.
+  rest?: number;
+  restKind?: 'down' | 'reach';
+  /** 강화전 팀전만 — 쓰러진 횟수 · 상대를 쓰러뜨린 횟수 · 목표 체력을 채운 횟수(휴식 길이의 기준이자 결과 화면의 통계) */
+  stats?: { downs: number; kills: number; reaches: number };
 }
 
 // 방장이 방 생성 시 정하는 게임 규칙 — 기본값은 shared/constants.ts의 DEFAULT_* 참조.
@@ -121,6 +136,8 @@ export interface GameSettings {
   secondComp: SecondComp;
   // 카드 강화 판 — 승리 방식(2026-11-17): 기본 · 섬멸전(체력 0으로만 끝) · 번영전(승리선 도달로만 끝). 일반 판은 읽지 않는다(shared/sides.ts winsByReach)
   winMode: WinMode;
+  /** 강화전 팀전의 차례 순서 — 'team' 같은 팀이 연달아 · 'individual' 모두 섞는다. 어느 쪽이든 시작할 때 무작위다 */
+  squadOrder: 'team' | 'individual';
 }
 
 /** 후공 보상 세기 — 끔 · 약 · 강 */
@@ -162,6 +179,8 @@ export interface GameState {
   skillsPerTurn: number;
   skillsUsedThisTurn: number; // 이번 차례에 지금까지 쓴 기술 수 — 차례가 넘어갈 때 0으로
   ranks: Record<SideId, number>; // 개인전 — 정해진 순위만. 팀전은 {}
+  // 강화전 팀전에서만 — 있으면 개인전 판(한 사람 = 한 편) 위에 팀이 묶여 있다
+  squads?: Partial<Record<SquadId, SquadState>>;
 
   // 혼자 놀기 '카드 강화'에서만 — 있으면 레벨·기술 효과·쿨타임이 강화 규칙(shared/enhance.ts)을 따르고, 카드 숫자는 모두 1이다.
   // 레벨은 skillLevelFor로 구한다(엔진과 화면이 같은 함수). ENHANCE_MODE.md.
@@ -211,6 +230,8 @@ export type GameEvent =
       hpAfter: Record<SideId, number>; // 적용 직후 모든 편의 체력
       // 특허랑이의 대상(개인전). 팀전은 비워 둔다 — 화면은 "상대"를 스스로 계산하지 않고 이 값을 읽는다.
       target?: SideId;
+      // 강화전 팀전 — 이로운 효과를 받은 아군(나 자신이면 비운다). myHpDelta · extraDrawsQueued · multiplierAfter(디자인어)가 그 사람의 것이다
+      ally?: SideId;
       // 카드 강화 — 고른 기술이 아니라 **짝이 맞아 저절로 발동한** 효과다(정산 직후, collect 바로 뒤에 실린다).
       pair?: true;
       // 카드 강화 — 실용신양: 무작위로 고른 내 카드에 더해진 경험치(배율 무관 — Lv.6+의 경험치 중첩 배수는 곱한 뒤). stack은 그 배수(×2 이상일 때만)
@@ -310,5 +331,12 @@ export type GameEvent =
   | { type: 'gameEnd'; winner: SideId | 'draw'; reason: 'knockout' | 'turnLimit' | 'forfeit' | 'ranked' }
   // 개인전 — 한 사람의 순위가 정해졌다(승리선 도달·체력 0·항복·마지막 한 명).
   | { type: 'ranked'; team: SideId; rank: number; reason: FinishReason }
+  // 강화전 팀전 — 한 사람이 목표 체력을 채우거나(reach) 쓰러져(down) 팀 게이지가 움직였다. 그 사람은 체력이 시작값으로 돌아가고 rest번 쉰다
+  | { type: 'squadGauge'; squad: SquadId; side: SideId; reason: 'reach' | 'down'; gauge: number; rest: number; by?: SideId; hpAfter: Record<SideId, number>; status?: EnhanceStatus }
+  // 채운 사람(by)의 덤 — 쉬던 팀원들의 남은 휴식이 줄었다
+  | { type: 'restReduced'; by: SideId; changes: Array<{ side: SideId; rest: number }> }
+  // 쉬는 사람의 차례가 와서 건너뛰었다(rest = 남은 휴식)
+  | { type: 'restSkipped'; side: SideId; rest: number }
+  | { type: 'squadFinished'; squad: SquadId; rank: number; reason: 'full' | 'wiped' | 'forfeit' | 'last' }
   | { type: 'timeout'; place: Place }
   | { type: 'timeoutChoice'; animal: Animal | null }; // 행동 선택 제한시간 초과 — null이면 고를 행동이 없어 자동 패스
