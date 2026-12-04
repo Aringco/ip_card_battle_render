@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Seat } from 'shared';
 import { ENHANCE_SETTINGS, isPlayingSeat, randomNickname } from 'shared';
@@ -17,6 +17,8 @@ import { BackButton } from '@/components/lobby/BackButton';
 import { JoinRoomForm } from '@/components/lobby/JoinRoomForm';
 import { WaitingRoom } from '@/components/lobby/WaitingRoom';
 import { PHONE_LANDSCAPE_QUERY, PHONE_PORTRAIT_QUERY } from '@/lib/mobileLayout';
+import { getPreloadProgress } from '@/lib/preload';
+import { releaseBook } from '@/components/cards/cardsTransition';
 
 // 방을 만들거나 저장된 방으로 돌아가기를 기다리는 한계 — 넘으면 카드 고르기로 돌아간다
 const ROOM_WAIT_MS = 8000;
@@ -43,8 +45,13 @@ export default function LobbyPage() {
 
   // 효과음·이미지 프리로드가 끝나기 전에는 로딩 화면을 덮어둔다.
   // (게임 도중 그때그때 받으면 첫 효과음이 안 들리거나 카드 이미지가 늦게 뜬다)
-  const [assetsReady, setAssetsReady] = useState(false);
+  // 이미 다 받았으면(갤러리 북 · 게임에서 돌아옴) 로딩 화면이 한순간도 스치지 않게 처음부터 건너뛴다
+  const [assetsReady, setAssetsReady] = useState(() => getPreloadProgress().done);
   const handleAssetsReady = useCallback(() => setAssetsReady(true), []);
+  // 갤러리 북에서 돌아왔으면 닫힌 책을 오른쪽으로 내보낸다(덱이 왼쪽에서 들어오는 것과 같은 순간 — cardsTransition.ts)
+  useLayoutEffect(releaseBook, []);
+  // 덱이 나간 뒤 빈 화면에서 기다리지 않게 갤러리 북을 미리 받아 둔다(개발 모드에서는 동작하지 않는다)
+  useEffect(() => { router.prefetch('/cards'); }, [router]);
 
   // 지금 실제로 보이는 높이(--vvh) — 폰에서 키보드가 올라오면 레이아웃 높이는 그대로인 채 보이는 영역만 줄어든다. 폰 배치의 폼 ·
   // 대기실은 이 높이에 맞춰 줄어들어 초점 받은 입력칸이 키보드 위에 남는다(globals.css "게임 밖 화면 — 폰"). 데스크톱은 이 값을 읽지 않는다.

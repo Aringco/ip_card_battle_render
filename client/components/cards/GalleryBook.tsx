@@ -8,6 +8,8 @@ import { AcornCard, CardBack } from '@/components/game/acorn/AcornCard';
 import { acornCardDetail, splitNumbers } from '@/lib/acornDetail';
 import { PLAY_ASSETS } from '@/lib/playAssets';
 import { playSoundClip } from '@/lib/sounds';
+import { BookCover } from './BookCover';
+import { useCardsPhase } from './cardsTransition';
 
 // 넘기는 소리(public/sounds/page.mp3)는 앞 0.62초가 거의 조용하다(0.72초에 가장 크다) — 처음부터 틀면 종이가 넘어간 뒤에 소리가 났다.
 // 이 지점부터 튼다(2026-11-28 요청 — 0.5초 빠르게). 파일을 바꾸면 다시 잴 것.
@@ -126,6 +128,9 @@ export function GalleryBook() {
   const L = useBookLayout(stageRef);
   const perPage = (L?.rows ?? 2) * COLS;
   const owned = useMemo(() => col?.owned ?? {}, [col]);
+  // 로비에서 들어오고 나갈 때 — 표지가 책등을 축으로 펼쳐지고 닫힌다(아래 book-flip). 그동안은 누르지 못한다
+  const { phase, onOpened, onClosed } = useCardsPhase();
+  const boxRef = useRef<HTMLDivElement>(null);
 
   // 쪽 — 묶음마다 오른쪽 쪽(짝수 번호)에서 시작한다. 앞에 비는 왼쪽 쪽은 그 묶음의 표지
   const { pages, tabLeaf, startSpread } = useMemo(() => {
@@ -161,6 +166,13 @@ export function GalleryBook() {
     setSpread(0);
     setCfg(spreads > 1 ? { dir: 1, from: 0, to: 1 } : null);
   }, [perPage, spreads]);
+
+  // 나가는 길 — 넘기던 종이 · 크게 보기는 그 자리에서 거둔다
+  useEffect(() => {
+    if (phase !== 'exit') return;
+    setZoom(null);
+    setCfg(null);
+  }, [phase]);
 
   // ── 접힘 상태(매 프레임) ──
   const frontRef = useRef<HTMLDivElement>(null);
@@ -460,19 +472,21 @@ export function GalleryBook() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (phase !== 'open') return;
       if (zoom) { if (e.key === 'Escape') setZoom(null); return; }
       if (e.key === 'ArrowRight' || e.key === 'PageDown') jump(spread + 1);
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') jump(spread - 1);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [jump, spread, zoom]);
+  }, [jump, spread, zoom, phase]);
 
   const total = ACORN_CARDS.length;
   const have = ACORN_CARDS.filter(c => owned[c.id]).length;
 
   // 어느 쪽을 어느 층에 — 앞으로: 밑 왼쪽 = 지금 왼쪽, 밑 오른쪽 = 다음 오른쪽, 넘어가는 앞면 = 지금 오른쪽, 뒷면 = 다음 왼쪽
-  const c = cfg && cfg.from === spread ? cfg : null;
+  // 펼쳐지고 닫히는 동안에는 넘길 종이를 그리지 않는다 — 카드 수십 장을 한꺼번에 그리느라 책이 들어오기 전에 0.5초쯤 멈췄다
+  const c = phase === 'open' && cfg && cfg.from === spread ? cfg : null;
   const underL = c && c.dir === -1 ? leftOf(c.to) : leftOf(spread);
   const underR = c && c.dir === 1 ? rightOf(c.to) : rightOf(spread);
   const frontPage = c ? (c.dir === 1 ? rightOf(spread) : leftOf(spread)) : null;
@@ -484,15 +498,23 @@ export function GalleryBook() {
   const H = L?.H ?? 0;
   const famCount = (f: GalleryFamily) => { const list = cardsOfFamily(f); return { n: list.filter(x => owned[x.id]).length, total: list.length }; };
   const tabProps = (f: GalleryFamily) => ({ family: f, index: GALLERY_FAMILIES.indexOf(f), count: famCount(f), W, ready: !!col, onJump: () => jump(startSpread[f]) });
+  /** 넘긴 종이의 꼬리표(왼쪽에 선다) — 표지와 함께 닫힌다 */
+  const leftTabs = [...tabLeaf.entries()].filter(([j]) => j < spread).map(([, f]) => f);
 
   return (
     <section className="book">
       <div className="book-stage" ref={stageRef}>
         {L && (
           <div
+            className="book-box"
+            ref={boxRef}
+            data-phase={phase === 'open' ? undefined : phase}
+            style={{ width: 2 * W, height: TAB_H + H, ['--page-w' as string]: `${W}px`, ['--tab-h' as string]: `${TAB_H}px` } as React.CSSProperties}
+          >
+          <div
             className="book-spread"
             ref={bookRef}
-            style={{ width: 2 * W, height: TAB_H + H, ['--page-w' as string]: `${W}px`, ['--tab-h' as string]: `${TAB_H}px` } as React.CSSProperties}
+            inert={phase !== 'open'}
             data-small={L.cw < 80 ? '' : undefined}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -504,7 +526,8 @@ export function GalleryBook() {
             <div className="book-leather" aria-hidden="true" />
             {/* 밑에 깔린 두 쪽 */}
             <div className="book-leaf" data-layer="under" style={{ transform: 'translate(0px, 0px)' }}>
-              <PageFace page={underL} side="left" L={L} owned={owned} onZoom={setZoom} have={have} total={total} ready={!!col} famCount={famCount} />
+              {/* 펼치고 닫는 동안 왼쪽 쪽은 표지의 뒷면(아래 book-flip)이 그린다 */}
+              {phase === 'open' && <PageFace page={underL} side="left" L={L} owned={owned} onZoom={setZoom} have={have} total={total} ready={!!col} famCount={famCount} />}
             </div>
             <div className="book-leaf" data-layer="under" style={{ transform: `translate(${W}px, 0px)` }}>
               <PageFace page={underR} side="right" L={L} owned={owned} onZoom={setZoom} have={have} total={total} ready={!!col} famCount={famCount} />
@@ -567,6 +590,35 @@ export function GalleryBook() {
               </defs>
               <polygon ref={fx.curl} fill="url(#bookCurlG)" />
             </svg>
+          </div>
+          {/* 표지 한 장 — 앞면은 표지, 뒷면은 지금 왼쪽 쪽(가죽 · 꼬리표까지 펼친 책과 같은 그림)이라 다 펼쳐지면 그대로 왼쪽 쪽이 된다 */}
+          {phase !== 'open' && (
+            <div
+              className="book-flip"
+              inert
+              onAnimationStart={e => { if (e.target === e.currentTarget) playPageSound(); }}
+              onAnimationEnd={e => {
+                if (e.target !== e.currentTarget) return;
+                if (phase === 'enter') onOpened();
+                else onClosed(boxRef.current);
+              }}
+            >
+              <div className="book-flip-back">
+                <div className="book-half">
+                  <div className="book-leather" />
+                  <div className="book-leaf">
+                    <PageFace page={leftOf(spread)} side="left" L={L} owned={owned} onZoom={setZoom} have={have} total={total} ready={!!col} famCount={famCount} />
+                  </div>
+                  {leftTabs.map(f => <div key={f} className="book-tabrow"><Tab {...tabProps(f)} side="left" /></div>)}
+                  <div className="book-spine" style={{ top: TAB_H, height: H }} />
+                </div>
+              </div>
+              <div className="book-flip-front">
+                {leftTabs.map(f => <div key={f} className="book-tabrow"><Tab {...tabProps(f)} side="right" back /></div>)}
+                <BookCover />
+              </div>
+            </div>
+          )}
           </div>
         )}
       </div>

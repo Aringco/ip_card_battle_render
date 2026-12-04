@@ -125,18 +125,19 @@
   0%, 100% { opacity: 0.75; }
   50%      { opacity: 1; }
 }
-/* 'chosen'에서 덱은 옅어진다 — 고른 카드가 옮겨 오고 도토리 카드가 나오는 동안(opening) · 왼쪽 카드가 덱으로 들어가는 동안(closing)만 보인다.
-   도토리 카드로 떠날 때(leaving)는 나머지 카드가 들어간 뒤 옅어진다 */
+/* 'chosen'에서 덱은 옅어진다 — 고른 카드가 옮겨 오고 도토리 카드가 나오는 동안(opening) · 왼쪽 카드가 덱으로 들어가는 동안(closing · leaving)만 보인다 */
 .title-menu[data-scene='chosen'] .title-deck { opacity: 0; pointer-events: none; }
-.title-menu[data-scene='chosen']:is([data-phase='opening'], [data-phase='closing']) .title-deck { opacity: 1; }
-.title-menu[data-phase='leaving'] .title-deck { opacity: 0; transition: opacity 0.4s ease 0.45s; }
-/* 도토리 카드에서 돌아옴 — 덱이 옅게 나타난 뒤 드로우(TitleMenu의 enterDelay) */
-/* ⚠️ 끝 값을 붙들지 않는다(backwards) — 붙들면 'chosen'의 "덱은 옅어진다"(opacity 0)를 애니메이션이 덮어 덱이 남았다 */
-.title-menu[data-enter] .title-deck { animation: titleDeckFadeIn 0.45s ease-out backwards; }
-@keyframes titleDeckFadeIn {
-  from { opacity: 0; scale: 0.9; }
-  to   { opacity: 1; scale: 1; }
+.title-menu[data-scene='chosen']:is([data-phase='opening'], [data-phase='closing'], [data-phase='leaving']) .title-deck { opacity: 1; }
+/* 도토리 카드(갤러리 북)로 떠나고 돌아올 때 — 덱은 왼쪽으로 나가고 들어오며(OpeningLayer의 slideDeckOut · slideDeckIn),
+   로고 · 설정창 · 안내 글자 · 방의 어둠은 걷히고 다시 나타난다. 갤러리 북의 바탕 그림이 로비와 같은 자리라 이것만 걷히면 이어져 보인다 */
+.lobby-root:has(.title-menu[data-phase='leaving']) :is(.lobby-hero-slot, .flow-window, .lobby-back, .lobby-settings-hint) {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
 }
+.lobby-table:has(.title-menu[data-phase='leaving'])::after { opacity: 0 !important; }
+.lobby-root:has(.title-menu[data-enter]) .lobby-hero-logo { animation: lobbyChromeIn 0.6s ease-out 0.15s backwards; }
+@keyframes lobbyChromeIn { from { opacity: 0; } }
 
 /* ── 펼친 카드의 자리 ── */
 .title-slots {
@@ -330,7 +331,6 @@
 @media (prefers-reduced-motion: reduce) {
   .title-deck,
   .title-menu[data-intro] .title-deck:not([data-opened]),
-  .title-menu[data-enter] .title-deck,
   .title-deck-hint,
   .opening-fade { animation: none; }
   .opening-fade { display: none; }

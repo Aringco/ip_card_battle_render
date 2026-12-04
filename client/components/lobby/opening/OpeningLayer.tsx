@@ -219,39 +219,43 @@ export function flipFrom(el: HTMLElement, from: DOMRect, onDone: () => void): JS
   });
 }
 
+/** 덱이 화면 왼쪽 밖에 있을 때의 가로 이동량 */
+const offLeft = (el: HTMLElement) => -(el.getBoundingClientRect().right + 40);
+
 /**
- * 도토리 카드가 책처럼 열린다(2026-11-30 요청) — 카드가 화면 가운데로 커지며 오고, 앞면(표지)이 왼쪽 변을 축으로 펼쳐지며 사라진 뒤
- * 갤러리 북(/cards)으로 넘어간다(onDone). 카드 상자는 옮기기 · 키우기, 앞면만 돌린다(카드 상자의 transform 원점을 바꾸면 위치가 튄다).
+ * 도토리 카드(갤러리 북)로 떠날 때 — 카드를 모은 덱이 왼쪽으로 밀려 나가며 옅어진다(2026-12-04 요청).
+ * 끝나도 되돌리지 않는다: 곧바로 주소가 바뀌므로, 걷으면 덱이 제자리에 한 번 번쩍인다.
  */
-export function openBook(card: HTMLElement, onDone: () => void): void {
+export function slideDeckOut(el: HTMLElement, onDone: () => void): void {
   if (prefersReducedMotion()) {
     onDone();
     return;
   }
-  const r = card.getBoundingClientRect();
-  const scale = Math.min((window.innerHeight * 0.62) / r.height, (window.innerWidth * 0.5) / r.width, 2.6);
-  card.style.zIndex = '60';
-  animate(card, {
-    x: window.innerWidth / 2 - (r.left + r.width / 2),
-    y: window.innerHeight / 2 - (r.top + r.height / 2),
-    scale,
-    rotate: 0,
-    duration: 560,
-    ease: 'inOutCubic',
+  el.style.transition = 'none'; // 덱의 opacity에는 CSS transition이 있어 프레임마다 뒤처진다
+  animate(el, { x: offLeft(el), opacity: 0, duration: 420, ease: 'inQuad', onComplete: onDone });
+}
+
+/** 갤러리 북에서 돌아올 때 — 책이 오른쪽으로 나가는 동안 덱이 왼쪽에서 제자리로 들어온다. 다 오면 카드를 드로우한다 */
+export function slideDeckIn(el: HTMLElement, onDone: () => void): JSAnimation | null {
+  const clear = () => {
+    el.style.transform = '';
+    el.style.opacity = '';
+    el.style.transition = '';
+  };
+  if (prefersReducedMotion()) {
+    onDone();
+    return null;
+  }
+  el.style.transition = 'none';
+  utils.set(el, { x: offLeft(el), opacity: 0 });
+  return animate(el, {
+    x: 0,
+    opacity: 1,
+    duration: 760,
+    ease: 'outCubic',
     onComplete: () => {
-      const cover = card.querySelector<HTMLElement>('.title-face-front');
-      if (!cover) {
-        onDone();
-        return;
-      }
-      cover.style.transformOrigin = 'left center';
-      animate(cover, {
-        rotateY: -168,
-        opacity: [1, 0],
-        duration: 620,
-        ease: 'inCubic',
-        onComplete: onDone,
-      });
+      clear();
+      onDone();
     },
   });
 }

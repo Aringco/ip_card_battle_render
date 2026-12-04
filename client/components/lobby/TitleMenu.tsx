@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import type { JSAnimation } from 'animejs';
 import { CardBack } from '@/components/game/acorn/AcornCard';
 import { LOBBY_ASSETS } from '@/lib/lobbyAssets';
+import { markFromLobby } from '@/components/cards/cardsTransition';
 import { OpeningDeck } from './opening/OpeningDeck';
 import {
   cancelFlipSounds,
@@ -13,12 +14,13 @@ import {
   flipFrom,
   markOpeningSeen,
   moveDeck,
-  openBook,
   openingSeen,
   playCardFlip,
   prefersReducedMotion,
   returnToDeck,
   setCardsReturn,
+  slideDeckIn,
+  slideDeckOut,
   startLobbyBgm,
   takeCardsReturn,
 } from './opening/OpeningLayer';
@@ -32,7 +34,8 @@ import { sceneOf, type LobbyKind, type Scene, type Stage } from './stages';
  *   'kind'   — [게임 시작] → 세 장이 덱으로 → [일반전] · [강화전] · [방 참가]
  *   'chosen' — 고른 카드는 덱에 들어가지 않고 **크기 그대로** 화면 왼쪽으로 옮겨 가고(강화전이면 [도토리 카드]가 그 옆에 드로우된다),
  *              오른쪽에 방 설정창 · 참가 폼(page.tsx). 덱은 그 카드 밑으로 가 옅어진다
- *   [도토리 카드] — 나머지 카드가 덱으로 들어가고 덱이 옅어진 뒤 카드가 책처럼 열리며 갤러리 북(/cards). 돌아오면 덱이 나타나며 그 장면의 카드를 다시 드로우
+ *   [도토리 카드] — 카드가 모두 덱에 얹히고(누른 카드가 맨 위) 덱이 왼쪽으로 나간 뒤 갤러리 북(/cards — 책이 오른쪽에서 들어와 펼쳐진다).
+ *              돌아오면 책이 오른쪽으로 나가고 덱이 왼쪽에서 들어와 그 장면의 카드를 다시 드로우(components/cards/cardsTransition.ts)
  *
  * 장면은 로비 단계(stage)를 따른다 — title · kind는 그대로, room · join은 'chosen'. 단계가 바뀌면 이 컴포넌트가 들어가기 → 나오기를 잇는다.
  * ⚠️ 장면 상태는 page.tsx가 들고 있다 — 화면 배치(안전영역 ↔ 화면 전체)가 **장면과 같은 커밋에** 바뀌어야 카드의 출발 · 도착 자리를 바르게 잰다.
@@ -84,13 +87,13 @@ export function TitleMenu({
   const [glow] = useState(deckGlow);
   const [ret] = useState(takeCardsReturn);
   const [phase, setPhase] = useState<Phase>(() => {
-    if (ret) return 'opening'; // 도토리 카드에서 돌아옴 — 덱이 나타나며 드로우
+    if (ret) return 'opening'; // 도토리 카드에서 돌아옴 — 덱이 왼쪽에서 들어와 드로우
     if (target === 'title') return openingSeen() ? 'open' : 'closed';
     return 'open';
   });
   // 어둠에서 밝아지는 첫 장면 — 이 페이지에서 처음 덱을 보는 때만(초대 링크 · ?opening=skip으로 'title'을 건너뛰면 없다)
   const [intro, setIntro] = useState(() => target === 'title' && !ret && !openingSeen() && !prefersReducedMotion());
-  // 돌아온 장면 — 덱이 옅게 나타난 뒤 드로우(아래 opening)
+  // 돌아온 장면 — 덱이 왼쪽에서 들어온 뒤 드로우(아래 opening)
   const entering = useRef(!!ret);
   // 오프닝이 없으면 곧바로 배경 음악(있으면 어둠이 걷힐 때 — onAnimationEnd)
   useEffect(() => {
@@ -145,16 +148,20 @@ export function TitleMenu({
         if (focusAfterOpen.current) startRef.current?.focus({ preventScroll: true });
         focusAfterOpen.current = false;
       });
-      const enterDelay = entering.current && !prefersReducedMotion() ? 380 : 0;
-      entering.current = false;
       const from = deckFrom.current;
       deckFrom.current = null;
       const glide = () => { if (btn && from) anims.push(moveDeck(btn, from, () => {})); };
       if (!deck || cards.length === 0) finish();
-      else if (fromClosed.current) {
+      else if (entering.current && btn) {
+        // 다 들어온 뒤에 깃발을 내린다 — 개발 모드가 첫 이펙트를 두 번 돌려도 다시 들어오게
+        anims.push(slideDeckIn(btn, done(() => {
+          entering.current = false;
+          anims.push(drawFromDeck(cards, deck, finish));
+        })));
+      } else if (fromClosed.current) {
         // 덱: 가운데 → 왼쪽(오프닝 처음), 다 오면 세 장 드로우
         fromClosed.current = false;
-        const draw = done(() => anims.push(drawFromDeck(cards, deck, finish, enterDelay)));
+        const draw = done(() => anims.push(drawFromDeck(cards, deck, finish)));
         if (btn && from) anims.push(moveDeck(btn, from, draw));
         else draw();
       } else if (scene === 'chosen' && chosenFrom.current) {
@@ -173,7 +180,7 @@ export function TitleMenu({
       } else {
         // 장면이 바뀌면 덱도 새 자리로 미끄러진다 — 카드는 덱이 떠나는 자리에서 나온다
         glide();
-        anims.push(drawFromDeck(cards, deck, finish, enterDelay));
+        anims.push(drawFromDeck(cards, deck, finish));
       }
     } else if (phase === 'closing') {
       const next = targetRef.current;
@@ -224,20 +231,24 @@ export function TitleMenu({
     setPhase('opening');
   };
 
-  // 도토리 카드 — 나머지 카드가 덱으로 들어가고 덱이 옅어진 뒤(CSS — leaving) 카드가 책처럼 열리며 갤러리 북으로
+  // 도토리 카드 — 카드가 모두 덱에 얹히고(누른 카드가 마지막에 맨 위로) 덱이 왼쪽으로 나간 뒤 갤러리 북으로
   const leaveToCards = (acornEl: HTMLDivElement | null) => {
     if (phase !== 'open' || !acornEl) return;
     playCardFlip();
     setPhase('leaving');
     const deck = deckRef.current;
+    const btn = deckBtnRef.current;
+    const go = () => {
+      setCardsReturn({ stage, kind });
+      markFromLobby();
+      onOpenCards();
+    };
+    if (!deck || !btn) return go();
+    const slot = acornEl.closest<HTMLElement>('.title-slot');
+    if (slot) slot.style.zIndex = '3'; // 가운데 카드(z 2)보다 위로 얹힌다
     const others = cardsOf(scene).filter(c => c !== acornEl);
-    const go = () =>
-      openBook(acornEl, () => {
-        setCardsReturn({ stage, kind });
-        onOpenCards();
-      });
-    if (deck && others.length > 0) returnToDeck(others, deck, go);
-    else go();
+    // 거둬들이기는 배열의 끝에서부터다. 왼쪽 카드 장면(chosen)은 감춰 둔 덱이 먼저 다시 보인다(CSS — leaving)
+    returnToDeck([acornEl, ...others], deck, () => slideDeckOut(btn, go), scene === 'chosen' && !prefersReducedMotion() ? 300 : 0);
   };
 
   const press = (key: string, el: HTMLDivElement | null) => {
