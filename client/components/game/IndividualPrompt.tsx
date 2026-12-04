@@ -22,7 +22,10 @@ export function IndividualPrompt({
   turnDeadline,
   paused,
   settling = false,
+  part = 'both',
 }: {
+  /** PC는 시간 게이지('timer' — 위 띠)와 문구('text' — 두 체력 막대 사이)를 따로 그린다(2026-12-04 요청). 모바일은 한 덩어리 */
+  part?: 'timer' | 'text' | 'both';
   gameState: ClientGameState;
   mySide: SideId | null;
   displayedActiveTeam: SideId;
@@ -66,6 +69,13 @@ export function IndividualPrompt({
   }
 
   if (text === null) return null;
+  if (part === 'timer') {
+    return showTimer ? (
+      <div className="play-timer-window" data-part="timer">
+        <TurnTimer deadline={turnDeadline} paused={paused} totalMs={gameState.turnTotalMs} />
+      </div>
+    ) : null;
+  }
 
   // 첫 라운드에는 차례 순서가 어떻게 정해졌는지와 첫 차례가 누구인지를 알린다. 강화 방은 선 플레이어 [앞] · [뒤] · 무작위(2026-11-29 —
   // 서버 initIndividualGame), 일반 개인전은 언제나 무작위.
@@ -82,8 +92,8 @@ export function IndividualPrompt({
 
   return (
     <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-      <div className="play-timer-window">
-        {showTimer && <TurnTimer deadline={turnDeadline} paused={paused} totalMs={gameState.turnTotalMs} />}
+      <div className="play-timer-window" data-part={part}>
+        {showTimer && part === 'both' && <TurnTimer deadline={turnDeadline} paused={paused} totalMs={gameState.turnTotalMs} />}
         <span className="play-timer-text">
           {firstNote && <span className="play-timer-note">{firstNote}</span>}
           <span style={urgent ? { color: '#b45309' } : undefined}>{text}</span>

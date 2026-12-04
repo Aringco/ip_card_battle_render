@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react';
 import type { Animal, ClientGameState, Place, SideId } from 'shared';
-import { ANIMALS, emoteById } from 'shared';
+import { ANIMALS, emoteById, playerColorHex } from 'shared';
 import type { AnimationState, PlayerEmoticon } from '@/hooks/useAnimationQueue';
 import type { ReceivedEmote } from '@/hooks/useWebSocket';
 import { canUseSkill, withDisplayedExp, withDisplayedHp, withDisplayedTeams } from '@/lib/skills';
@@ -139,9 +139,16 @@ export function GameLayout({
   // 그래야 "카드 도착 → 경험치 반영 → 레벨업"이라는 순서가 화면에서도 지켜진다.
   // 배율·추가 뽑기는 연출 전 값으로(기술 효과가 재생되는 순간에 바뀐다 — useAnimationQueue의 displayedTeamPatch)
   const viewState = withDisplayedTeams(gameState, animState.displayedTeamPatch, animState.displayedStatus);
-  // 도토리 카드가 있는 판(강화전)인가 — 일반전은 더미 칸 없이 기술 카드 띠가 아래 줄을 다 쓴다(2026-12-04 — 일반전도 강화전과 같은 판)
+  // 도토리 카드가 있는 판(강화전)인가 — 일반전도 강화전과 같은 판이고 더미 자리만 비어 있다(2026-12-04)
   const hasAcorn = !!gameState.enhance?.acorn;
   const hpState = withDisplayedHp(viewState, animState.displayedHp);
+  // 체력 막대의 색 — 1:1(사람마다 고른 색이 있다)은 개인전 3명+와 같이 내 막대는 초록 · 상대는 그 사람 색. 팀전은 기본색(초록 · 붉은색)이고,
+  // 관전자는 "내 쪽"이 없으므로 두 팀 모두 중립색(민트 · 핑크)이다
+  const barColor = (side: 'A' | 'B') => {
+    const picked = gameState.teams[side].color;
+    if (picked) return side === myTeam ? undefined : playerColorHex(picked);
+    return spectating ? SPECTATOR_TEAM_PALETTE[side].base : undefined;
+  };
   const skillPreviewGameState = withDisplayedExp(viewState, skillPreviewTeam, animState.displayedExp[skillPreviewTeam]);
 
   // 감정표현 — 카드 강화 판만(2026-11-25). 버튼은 화면 왼쪽 아래(.emote-fab), 풍선은 그 편의 팀 칸 옆에 꼬리 달린 풍선으로 뜬다.
@@ -173,6 +180,27 @@ export function GameLayout({
     return () => clearTimeout(t);
   }, [noEligible, paused, noActionMs, onPassSkill, gameState.demo]);
 
+  // 시간 게이지(위 띠)와 문구(두 체력 막대 사이)가 같은 판단을 쓴다
+  const promptProps = {
+    myTeam,
+    playerId,
+    displayedActiveTeam: animState.displayedActiveTeam,
+    displayedActivePlayerIndex: animState.displayedActivePlayerIndex,
+    memberIds: gameState.memberIds,
+    isMyDrawTurn,
+    interactive: isMyChoiceTurn,
+    noEligible,
+    turnDeadline,
+    turnTotalMs: gameState.turnTotalMs,
+    paused,
+    turn: gameState.turn,
+    skillsPerTurn: gameState.skillsPerTurn,
+    skillsUsedThisTurn: gameState.skillsUsedThisTurn,
+    startingTeam: gameState.startingTeam,
+    startingTeamReason: gameState.startingTeamReason,
+    teamNames: gameState.teamNames,
+  };
+
   return (
     <div
       // ⚠️ 높이는 `--app-h`(지금 보이는 높이, px — layout.tsx · lib/fullscreen.ts)다(2026-11-01). dvh도 문서 스크롤을
@@ -200,6 +228,7 @@ export function GameLayout({
         displayedActiveTeam={animState.displayedActiveTeam}
         displayedActivePlayerIndex={animState.displayedActivePlayerIndex}
         isSettling={animState.isSettling}
+        timer={gameState.demo ? undefined : <ActionPrompt {...promptProps} part="timer" />}
       />
 
       {/* ⚠️ 흐름에 끼우지 않고 **띄운다.** 액자는 "100vh − 상단 바"로 제 높이를 잡는데,
@@ -215,7 +244,6 @@ export function GameLayout({
             칸 자리는 17-enhance-pc.css의 grid 한 곳에 있다. 시연은 가운데 줄 아래에 설명 자막 줄이 하나 더 선다(data-demo) */}
         <div
           className="play-frame-css enh-frame has-board-frame"
-          data-no-acorn={hasAcorn ? undefined : ''}
           data-demo={gameState.demo ? '' : undefined}
         >
           {/* 판 액자 — 부푼 변 · 원기둥 테 · 음영(SVG, reference/web-game-ui-notes). 테 두께는 CSS --enh-rim(판 폭 0.013)과 같다 */}
@@ -286,10 +314,9 @@ export function GameLayout({
           )}
           {/* 가운데 줄 — 내 체력 | 상태 이상 | (타이머) | 상태 이상 | 상대 체력(2026-11-28 요청 — 모바일과 같은 체력 막대.
               그 전에는 이 양 끝이 도토리 카드 배지 줄이었고, 체력은 아래 구슬이었다) */}
-          {/* 관전자는 "내 쪽"이 없으므로 두 막대 모두 팀 색(민트 · 핑크)이다 */}
           <div className="enh-mid">
-            <div className="enh-hp" data-side="left"><MobileHpBar team="A" side="left" gameState={hpState} animState={animState} mine={myTeam === 'A'} color={spectating ? SPECTATOR_TEAM_PALETTE.A.base : undefined} /></div>
-            <div className="enh-hp" data-side="right"><MobileHpBar team="B" side="right" gameState={hpState} animState={animState} mine={myTeam === 'B'} color={spectating ? SPECTATOR_TEAM_PALETTE.B.base : undefined} /></div>
+            <div className="enh-hp" data-side="left"><MobileHpBar team="A" side="left" gameState={hpState} animState={animState} mine={myTeam === 'A'} color={barColor('A')} /></div>
+            <div className="enh-hp" data-side="right"><MobileHpBar team="B" side="right" gameState={hpState} animState={animState} mine={myTeam === 'B'} color={barColor('B')} /></div>
             {/* 출혈 · 지속 회복은 강화전에만 있다 */}
             {gameState.enhance && <div className="enh-dots"><MobileDotHub gameState={hpState} left="A" right="B" /></div>}
           </div>
@@ -301,25 +328,7 @@ export function GameLayout({
               // 시연에는 턴 타이머가 없다(서버가 아예 걸지 않는다) — 그 자리를 설명 자막이 쓴다.
               <DemoCaption demo={gameState.demo} paused={paused} onContinue={onDemoContinue} />
             ) : (
-            <ActionPrompt
-              myTeam={myTeam}
-              playerId={playerId}
-              displayedActiveTeam={animState.displayedActiveTeam}
-              displayedActivePlayerIndex={animState.displayedActivePlayerIndex}
-              memberIds={gameState.memberIds}
-              isMyDrawTurn={isMyDrawTurn}
-              interactive={isMyChoiceTurn}
-              noEligible={noEligible}
-              turnDeadline={turnDeadline}
-              turnTotalMs={gameState.turnTotalMs}
-              paused={paused}
-              turn={gameState.turn}
-              skillsPerTurn={gameState.skillsPerTurn}
-              skillsUsedThisTurn={gameState.skillsUsedThisTurn}
-              startingTeam={gameState.startingTeam}
-              startingTeamReason={gameState.startingTeamReason}
-              teamNames={gameState.teamNames}
-            />
+            <ActionPrompt {...promptProps} part="text" />
             )}
           </div>
         </div>

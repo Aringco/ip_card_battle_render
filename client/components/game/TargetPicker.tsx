@@ -9,6 +9,7 @@ import { PlayerCard, TargetPreviewTag } from './PlayerCard';
 import { SelfPanel } from './SelfPanel';
 import { AcornSummaryTip } from './acorn/AcornSummaryTip';
 import { TipHpLine } from './TipHpLine';
+import { TurnTimer } from './TurnTimer';
 
 /** 상대를 고르는 기술 — 특허랑이(언제나)와 디자인어(개인전 강화 방 Lv.6+ — shared의 needsTarget) */
 export type TargetSkill = 'tiger' | 'mermaid';
@@ -17,19 +18,6 @@ const TEXT: Record<TargetSkill, { aria: string; title: string; sub: string }> = 
   tiger: { aria: '특허랑이로 노릴 상대 고르기', title: '누구에게서 빼앗을까요?', sub: '🐯 특허랑이가 상대의 체력을 빼앗아 와요' },
   mermaid: { aria: '디자인어로 노릴 상대 고르기', title: '누구의 배율을 깎을까요?', sub: '🧜‍♀️ 디자인어가 상대의 배율을 나눠요(Lv.Max는 효과까지)' },
 };
-
-/** 마감 시각까지 남은 초(올림) — 멈춰 있으면 그대로 둔다. */
-function useSecondsLeft(deadline: number, paused: boolean): number {
-  const [left, setLeft] = useState(() => Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
-  useEffect(() => {
-    if (paused) return;
-    const tick = () => setLeft(Math.max(0, Math.ceil((deadline - Date.now()) / 1000)));
-    tick();
-    const id = setInterval(tick, 250);
-    return () => clearInterval(id);
-  }, [deadline, paused]);
-  return left;
-}
 
 /** 고른 기술 카드 — 1.3배로 키워 화면 아래 가운데에 **위쪽 20%만** 보이게 걸쳐 둔다(2026-11-29 요청) */
 const LIFT_SCALE = 1.3;
@@ -160,7 +148,7 @@ export function TargetPicker({
   targets: SideId[];
   /** 이번 기술로 끝낼 수 있는 상대 — "마무리" */
   lethalTargets?: SideId[];
-  turnDeadline?: number;
+  turnDeadline: number;
   paused: boolean;
   /** 고른 기술 카드(.holo-cell) — 복제해 화면 아래 가운데로 들어 올린다 */
   sourceCell?: HTMLElement | null;
@@ -173,7 +161,6 @@ export function TargetPicker({
   animState?: AnimationState;
   mySide?: SideId | null;
 }) {
-  const secondsLeft = useSecondsLeft(turnDeadline ?? 0, paused || turnDeadline === undefined);
   const layer = useRef<HTMLDivElement>(null);
   const [centered, setCentered] = useState(false);
   const peekH = useSkillLift(layer, sourceCell, centered, () => setCentered(true));
@@ -257,11 +244,12 @@ export function TargetPicker({
         <p className="tpick-title">{TEXT[animal].title}</p>
         <p className="tpick-sub">
           {TEXT[animal].sub}
-          {turnDeadline !== undefined && (
-            <> · 남은 시간 <strong className="tabular-nums">{secondsLeft}</strong>초</>
-          )}
           {mode === 'focus' ? <> · {aimed ? '한 번 더 누르면 확정' : '상대 카드를 누르세요'}</> : <> · 가리킨 상대를 누르면 확정</>}
         </p>
+        {/* 판의 타이머가 이 막에 가린다 — 같은 게이지를 여기에도(2026-12-04 요청) */}
+        <div className="play-timer-window tpick-timer" data-part="timer">
+          <TurnTimer deadline={turnDeadline} paused={paused} totalMs={gameState.turnTotalMs} />
+        </div>
       </div>
       <div
         ref={rowRef}

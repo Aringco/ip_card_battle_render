@@ -443,6 +443,7 @@ export function MobileIndividualLayout({
           animal={picking}
           targets={targets}
           lethalTargets={mySide && picking === 'tiger' ? finishingMove(skillPreviewGameState, mySide, 'tiger').targets : []}
+          turnDeadline={turnDeadline}
           paused={paused}
           mode="focus"
           animState={animState}

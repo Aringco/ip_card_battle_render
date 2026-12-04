@@ -23,9 +23,9 @@ export function ColorPicker({
   onSelect: (color: PlayerColorId) => void;
 }) {
   return (
-    <div className="mt-3 pt-3 border-t border-board-line/60">
+    <div className="mt-3 pt-3 border-t border-board-line/60 text-center">
       <p className="text-base text-board-muted mb-1.5">내 색깔 (다른 사람과 겹칠 수 없어요)</p>
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="내 색깔 고르기">
+      <div className="flex flex-wrap justify-center gap-1.5" role="group" aria-label="내 색깔 고르기">
         {PLAYER_COLORS.map(c => {
           const owner = players.find(p => p.color === c.id && p.memberId !== myMemberId);
           const mine = c.id === myColor;

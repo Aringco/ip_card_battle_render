@@ -236,6 +236,19 @@ export function IndividualLayout({
     ? { frame: 'play-frame-css enh-frame ind-enh has-board-frame', me: 'play-cell play-cell-exp-a', board: 'play-cell play-cell-board', opp: 'play-cell play-cell-exp-b', hp: 'play-cell play-cell-hp-a', cards: 'play-cards' }
     : { frame: 'play-frame-css has-board-frame', me: 'ind-cell ind-cell-me', board: 'ind-cell ind-cell-board', opp: 'ind-cell ind-cell-opp', hp: 'ind-cell ind-cell-hp', cards: 'ind-cards' };
 
+  // 시간 게이지(위 띠)와 문구(두 체력 막대 사이)가 같은 판단을 쓴다
+  const promptProps = {
+    gameState,
+    mySide,
+    displayedActiveTeam: activeSide,
+    isMyDrawTurn,
+    interactive: isMyChoiceTurn,
+    noEligible,
+    turnDeadline,
+    paused,
+    settling: animState.isSettling,
+  };
+
   return (
     <div
       className={`h-[var(--app-h,100dvh)] play-bg flex flex-col relative overflow-hidden ${isShaking ? 'shake-combo' : ''}`}
@@ -258,6 +271,7 @@ export function IndividualLayout({
           left={focusSide}
           right={rightSide}
           nameOf={side => sideName(gameState, side)}
+          timer={<IndividualPrompt {...promptProps} part="timer" />}
         />
       ) : (
         <IndividualHeader
@@ -277,7 +291,7 @@ export function IndividualLayout({
       <main className="flex-1 min-h-0 relative flex items-center">
         {/* 프레임은 그림이 아니라 CSS다 — 갈색 나무와 크림 베이지(`.play-frame-css`, globals.css).
             칸의 자리는 CSS grid가 정한다. */}
-        <div className={cls.frame} data-no-acorn={hasAcorn ? undefined : ''}>
+        <div className={cls.frame}>
           {/* 판 액자(SVG). 강화 판은 1:1과 같은 테 두께(판 폭 0.013), 일반 개인전 판은 판이 1.1배 넓어 그만큼 줄인다(0.012 — 안여백 0.0185 안에 든다) */}
           <BoardFrame rimRatio={enhPc ? 0.013 : 0.012} />
           <div
@@ -357,7 +371,7 @@ export function IndividualLayout({
             ) : null}
           </div>
 
-          {/* 도토리 카드 더미(강화 방 — 1:1과 같다, 2026-11-28 요청). 일반 개인전은 칸 없이 기술 카드 띠가 그 줄을 다 쓴다(data-no-acorn) */}
+          {/* 도토리 카드 더미(강화 방 — 1:1과 같다, 2026-11-28 요청). 일반 개인전은 그 자리가 비어 있다 */}
           {hasAcorn && <div className={cls.hp}>
             {enhPc ? (
               <AcornDeck gameState={hpViewState} side={focusSide} label={mySide !== null ? '나' : sideName(gameState, focusSide)} />
@@ -446,17 +460,7 @@ export function IndividualLayout({
           />
 
           <div className="play-prompt-strip">
-            <IndividualPrompt
-              gameState={gameState}
-              mySide={mySide}
-              displayedActiveTeam={activeSide}
-              isMyDrawTurn={isMyDrawTurn}
-              interactive={isMyChoiceTurn}
-              noEligible={noEligible}
-              turnDeadline={turnDeadline}
-              paused={paused}
-              settling={animState.isSettling}
-            />
+            <IndividualPrompt {...promptProps} part="text" />
           </div>
         </div>
       </main>

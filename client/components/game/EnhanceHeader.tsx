@@ -1,5 +1,6 @@
 'use client';
 
+import type { ReactNode } from 'react';
 import type { ClientGameState, SideId } from 'shared';
 import { festivalDrawInfoAt, maxTurnOf } from 'shared';
 import { PLAY_ASSETS } from '@/lib/playAssets';
@@ -22,7 +23,10 @@ export function EnhanceHeader({
   left = 'A',
   right = 'B',
   nameOf,
+  timer,
 }: {
+  /** 가운데 차례 표시 아래의 시간 게이지(2026-12-04 — ActionPrompt · IndividualPrompt의 part='timer'). 시연은 타이머가 없어 넘기지 않는다 */
+  timer?: ReactNode;
   gameState: ClientGameState;
   myTeam: SideId | null;
   displayedActiveTeam: SideId;
@@ -59,9 +63,13 @@ export function EnhanceHeader({
           <span className="enh-step" data-phase="choice" data-on={isChoicePhase || undefined}>행동 선택</span>
         </span>
       </div>
-      <div className="enh-top-center" data-tone={tone}>
-        <b>{whose}</b>
-        {tone !== 'neutral' && <span className="enh-top-nick">{nickname}</span>}
+      <div className="enh-top-mid">
+        <div className="enh-top-center" data-tone={tone}>
+          <b>{whose}</b>
+          {tone !== 'neutral' && <span className="enh-top-nick">{nickname}</span>}
+        </div>
+        {/* 자리는 게이지가 없을 때(상대 차례 · 연출 중)도 남긴다 — 차례 표시가 위아래로 움직이지 않게 */}
+        {timer !== undefined && <div className="enh-top-timer">{timer}</div>}
       </div>
       <div className="enh-top-side enh-top-right">
         <span className="m-pause-slot" aria-hidden />

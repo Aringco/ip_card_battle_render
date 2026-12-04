@@ -8,7 +8,7 @@ const require = createRequire(import.meta.url);
 const puppeteer = require('puppeteer-core');
 const URL_ = process.argv[2] ?? 'http://localhost:3000';
 const CHROME = process.env.CHROME_PATH ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const SIZES = [[1280, 720], [1280, 900], [1366, 768], [1600, 900], [1920, 1080], [844, 390], [667, 375], [390, 844]]
+const SIZES = [[1024, 600], [1024, 768], [1280, 720], [1280, 900], [1366, 768], [1600, 900], [1920, 1080], [844, 390], [667, 375], [390, 844]]
   .filter(([w, h]) => !process.env.MOBILE_ONLY || w < 1000 || h < 500);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 

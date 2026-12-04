@@ -31,7 +31,10 @@ export function ActionPrompt({
   teamNames,
   skillsPerTurn = 1,
   skillsUsedThisTurn = 0,
+  part = 'both',
 }: {
+  /** PC는 시간 게이지('timer' — 위 띠)와 문구('text' — 두 체력 막대 사이)를 따로 그린다(2026-12-04 요청). 모바일은 한 덩어리 */
+  part?: 'timer' | 'text' | 'both';
   myTeam: SideId | null;
   playerId: string | null;
   displayedActiveTeam: SideId;
@@ -86,6 +89,13 @@ export function ActionPrompt({
   }
 
   if (text === null) return null;
+  if (part === 'timer') {
+    return showTimer ? (
+      <div className="play-timer-window" data-part="timer">
+        <TurnTimer deadline={turnDeadline} paused={paused} totalMs={turnTotalMs} />
+      </div>
+    ) : null;
+  }
 
   // 아직 첫 라운드(양 팀 모두 한 번씩도 안 둔 시점)면, 어느 팀이 왜 먼저 시작하는지를
   // 이 상시 노출 안내문 위에 함께 보여준다 — 화면 중앙에 잠깐(3.4초)만 떴다 사라지는
@@ -101,8 +111,8 @@ export function ActionPrompt({
       {/* 타이머 **창** 하나에 넷(모래시계 · 막대 · 남은 초 · 문구)을 다 담는다.
           예전에는 양피지 쪽지(label_small) 위에 게이지를 따로 얹었는데, 창 하나로 묶으니
           "지금 몇 초 남았고 무엇을 해야 하는지"가 한 덩어리로 읽힌다. */}
-      <div className="play-timer-window">
-        {showTimer && (
+      <div className="play-timer-window" data-part={part}>
+        {showTimer && part === 'both' && (
           // 막대 폭(=100%)은 방 설정값을 클라이언트가 다시 계산하지 않고 서버가 알려주는
           // turnTotalMs를 그대로 쓴다 — 실용신양·도토리 축제 예약 뽑기로 늘어난 시간이나
           // 행동할 게 없을 때의 짧은 시간까지 서버가 이미 반영해 보내주므로, 여기서

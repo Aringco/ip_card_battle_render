@@ -589,11 +589,9 @@ export function SkillChoiceBar({
         // 접혔다 — 어디서 접힐지는 글자 수에 달려 있어 그때그때 달랐다.
         const effectParts: string[] = [];
         if (preview.extraDraws > 0) effectParts.push(`다음 턴 카드 +${preview.extraDraws}회`);
-        // 상표토끼의 부가 능력 — 보호막(회복량의 50%, 체력이 가득 차 회복이 0이어도 생긴다 — 2026-11-30). 줄을 늘리지 않게 체력 줄에 붙인다
-        // (Lv.6+ 상표토끼는 이미 세 줄이다 — 카드에 그 이상은 글자가 줄어든다)
-        const shieldPart = preview.shieldAdd ? `보호막 +${preview.shieldAdd}` : '';
-        if (preview.myHpDelta > 0) effectParts.push(`내 체력 ${preview.oppHpIsMax ? '최대 ' : ''}+${preview.myHpDelta}${shieldPart ? ` · ${shieldPart}` : ''}`);
-        else if (shieldPart) effectParts.push(shieldPart);
+        if (preview.myHpDelta > 0) effectParts.push(`내 체력 ${preview.oppHpIsMax ? '최대 ' : ''}+${preview.myHpDelta}`);
+        // 상표토끼의 보호막(회복량의 50% — 체력이 가득 차 회복이 0이어도 생긴다). 따로 드는 효과라 제 줄에 쓴다(2026-12-04 요청)
+        if (preview.shieldAdd) effectParts.push(`보호막 +${preview.shieldAdd}`);
         if (preview.oppHpDelta < 0) effectParts.push(`상대 체력 ${preview.oppHpIsMax ? '최대 ' : ''}${preview.oppHpDelta}`);
         if (animal === 'mermaid') effectParts.push(`다음 행동 ×${preview.multiplierAfter}`);
         // 카드 강화의 덧붙는 효과 — 연출 캡션(useAnimationQueue Pass 1.6)과 같은 문구
@@ -724,7 +722,7 @@ export function SkillChoiceBar({
                 className={`skill-effect-label skill-outline-text absolute z-10 text-lg font-bold ${
                   eligible ? 'text-amber-300' : 'text-white'
                 }`}
-                style={emVar('label-em', effectLabel)}
+                style={{ ...emVar('label-em', effectLabel), ['--label-lines' as string]: effectLabel.split('\n').length }}
               >
                 {effectLabel}
               </span>

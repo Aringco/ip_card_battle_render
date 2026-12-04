@@ -25,11 +25,7 @@ const ENHANCE_FIRST_LABEL: Record<GameSettings['firstTeam'], { face?: string; ti
   random: { title: '무작위 — 시작할 때 섞는다' },
 };
 
-// 라벨이 둘인 이유 — 같은 항목을 두 곳에서 다른 폭으로 그린다.
-//   label: 로비 폼(GameRulesFields)의 2열 격자용 축약 이름. 스테이지 박스가 좁아
-//          긴 이름을 쓰면 잘리거나 폼에 스크롤바가 생긴다(LOBBY_REDESIGN.md §12).
-//   title: 대기실(GameRulesInputs)처럼 폭이 넉넉한 곳에서 쓰는 전체 이름. 로비 폼에서는
-//          같은 문자열이 title 속성(툴팁)으로 붙어 축약된 이름의 뜻을 보충한다.
+// label — 줄에 보이는 짧은 이름, title — 툴팁과 폰 입력 창(RuleEditDialog)에 쓰는 전체 설명.
 // 숫자 항목만 — firstTeam(3지선다)·skillGrowth(켜기/끄기)는 SETTINGS_LIMITS에 min/max가 없어 따로 그린다.
 type NumKey = keyof typeof SETTINGS_LIMITS;
 interface RuleField {
@@ -216,7 +212,8 @@ function RuleEditDialog({
 /**
  * 게임 규칙 입력 묶음(제목 없이 항목만) — 대기실에서 방장이 규칙을 고칠 때 쓴다.
  *
- * 한 항목씩 세로로 두고 전체 이름(title)을 그대로 쓴다. 폰은 숫자 칸 대신 값 버튼 — 누르면 입력 창(RuleEditDialog)이 뜬다.
+ * 예전 강화전 혼자 놀기 설정 창의 모양이다(2026-12-04 요청) — 왼쪽 짧은 이름(label) · 오른쪽 넓은 숫자 칸 · 단위, 자세한 설명(title)은 툴팁.
+ * 크기는 모두 --rule-fs의 배수(23-opening.css .rules-sheet). 폰은 숫자 칸 대신 값 버튼 — 누르면 입력 창(RuleEditDialog)이 뜬다.
  */
 export function GameRulesInputs({
   settings,
@@ -240,20 +237,19 @@ export function GameRulesInputs({
   // 폰 — 지금 고치고 있는 항목
   const [editing, setEditing] = useState<NumKey | null>(null);
   const editingField = editing ? [...RULE_FIELDS.map(f => (showSkillGrowth ? enhanceField(f) : f)), ...GROWTH_FIELDS, DRAW_GROWTH_FIELD, EXP_GAIN_FIELD].find(f => f.key === editing) : undefined;
-  const renderRow = ({ key, title, suffix, hint }: RuleField) => {
+  const renderRow = ({ key, label, title, suffix, hint }: RuleField) => {
     const { min, max } = shownLimit(key, limits);
     return (
-      <div key={key} className="flex flex-col gap-0.5">
-        <div className="flex items-center gap-2 text-lg">
-          <label className="text-board-muted whitespace-nowrap">{title}</label>
-          {/* 라벨과 입력창 사이를 점선으로 이어 어느 값이 어느 항목인지 눈으로 따라가기 쉽게 한다. */}
-          <span className="flex-1 min-w-4 border-b-2 border-dotted border-board-line" />
+      <div key={key} title={title}>
+        <div className="rules-row">
+          <label>{label}</label>
           {/* 폰 — 값 버튼이 숫자 칸을 대신한다(12-phone-outside-game.css) */}
           <button type="button" className="rule-value-button tabular-nums" onClick={() => setEditing(key)} aria-label={`${title} 바꾸기`}>
             {settings[key] * shownScale(key)}
           </button>
           <input
             type="number"
+            aria-label={title}
             min={min}
             max={max}
             step={stepOf(key, limits)}
@@ -263,72 +259,64 @@ export function GameRulesInputs({
               onChange({ ...settings, [key]: Number.isFinite(v) ? v : DEFAULT_SETTINGS[key] });
             }}
             onBlur={e => onChange({ ...settings, [key]: clampField(key, e.target.value, limits) })}
-            className="input-base input-rule"
+            className="input-base input-compact input-rule"
           />
-          <span className="text-board-muted min-w-8 shrink-0 whitespace-nowrap">{suffix}</span>
+          <span className="rules-suffix">{suffix}</span>
         </div>
-        {hint && <p className="text-sm text-board-muted text-right">{hint}</p>}
+        {hint && <p className="rules-hint">{hint}</p>}
       </div>
     );
   };
   return (
-    <div className="flex flex-col gap-3">
+    <div className="rules-sheet">
       {(mode === 'team' || showSkillGrowth) && (
-      <div className="flex flex-col gap-1">
-        <label className="text-lg text-board-muted">{showSkillGrowth ? '선 플레이어' : '선 플레이어(먼저 시작하는 팀)'}</label>
-        {/* 폭은 globals.css의 .first-team-row가 정한다 — 버튼을 24%로 묶고 양끝에 붙인다.
-            (한때 max-w-md로 줄을 통째로 좁혔는데, 버튼이 116px까지 작아져 되돌렸다) */}
-        <div className="first-team-row">
-          {/* 로비 폼과 같은 그림 버튼을 쓴다 — 같은 것을 고르는 자리라 모양도 같아야 한다.
-              글씨가 그림 안에 있으므로 라벨은 aria-label로만 싣는다. */}
-          {FIRST_TEAM_OPTIONS.map(({ value, label, img }) => (
-            <button
-              key={value}
-              type="button"
-              onClick={() => onChange({ ...settings, firstTeam: value })}
-              aria-pressed={settings.firstTeam === value}
-              aria-label={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].title : label}
-              title={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].title : label}
-              className="pick-image-button"
-            >
-              <SeatFace kind={value} img={img} label={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].face : undefined} big={showSkillGrowth && value !== 'random'} />
-            </button>
-          ))}
+        <div>
+          <p className="rules-label">{showSkillGrowth ? '선 플레이어' : '선 플레이어 (먼저 시작하는 팀)'}</p>
+          {/* 자리 선택과 같은 그림 버튼 — 글씨가 그림 안에 있으므로 라벨은 aria-label로만 싣는다 */}
+          <div className="first-team-row">
+            {FIRST_TEAM_OPTIONS.map(({ value, label, img }) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => onChange({ ...settings, firstTeam: value })}
+                aria-pressed={settings.firstTeam === value}
+                aria-label={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].title : label}
+                title={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].title : label}
+                className="pick-image-button"
+              >
+                <SeatFace kind={value} img={img} label={showSkillGrowth ? ENHANCE_FIRST_LABEL[value].face : undefined} big={showSkillGrowth && value !== 'random'} />
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
       )}
-      <div className="flex flex-col gap-3">
-        {RULE_FIELDS.filter(f => !(showSkillGrowth && ENHANCE_HIDDEN.includes(f.key)) && !(hidePause && PAUSE_KEYS.includes(f.key))).map(f => (showSkillGrowth ? enhanceField(f) : f)).map(renderRow)}
-        {showSkillGrowth && (
-          <>
-            <div className="flex items-center gap-2 text-lg">
-              <label className="text-board-muted whitespace-nowrap">{GROWTH_TITLE}</label>
-              <span className="flex-1 min-w-4 border-b-2 border-dotted border-board-line" />
-              <ModeToggle
-                options={GROWTH_OPTIONS}
-                value={settings.skillGrowth ? 'on' : 'off'}
-                onChange={v => onChange({ ...settings, skillGrowth: v === 'on' })}
-                label={GROWTH_TITLE}
-              />
-            </div>
-            {settings.skillGrowth && GROWTH_FIELDS.map(renderRow)}
-            {renderRow(DRAW_GROWTH_FIELD)}
-            {renderRow(EXP_GAIN_FIELD)}
-            <div className="flex items-center gap-2 text-lg">
-              <label className="text-board-muted whitespace-nowrap">{COMP_TITLE}</label>
-              <span className="flex-1 min-w-4 border-b-2 border-dotted border-board-line" />
-              <ModeToggle options={COMP_OPTIONS} value={settings.secondComp} onChange={v => onChange({ ...settings, secondComp: v })} label={COMP_TITLE} still />
-            </div>
-          </>
-        )}
-        {(showSkillGrowth || mode === 'individual') && (
-            <div className="flex items-center gap-2 text-lg">
-              <label className="text-board-muted whitespace-nowrap">승리 방식</label>
-              <span className="flex-1 min-w-4 border-b-2 border-dotted border-board-line" />
-              <ModeToggle options={WIN_MODE_OPTIONS} value={settings.winMode} onChange={v => onChange({ ...settings, winMode: v })} label={WIN_MODE_TITLE} still />
-            </div>
-        )}
-      </div>
+      {RULE_FIELDS.filter(f => !(showSkillGrowth && ENHANCE_HIDDEN.includes(f.key)) && !(hidePause && PAUSE_KEYS.includes(f.key))).map(f => (showSkillGrowth ? enhanceField(f) : f)).map(renderRow)}
+      {showSkillGrowth && (
+        <>
+          <div className="rules-row" title={GROWTH_TITLE}>
+            <label>기술 카드 증가</label>
+            <ModeToggle
+              options={GROWTH_OPTIONS}
+              value={settings.skillGrowth ? 'on' : 'off'}
+              onChange={v => onChange({ ...settings, skillGrowth: v === 'on' })}
+              label={GROWTH_TITLE}
+            />
+          </div>
+          {settings.skillGrowth && GROWTH_FIELDS.map(renderRow)}
+          {renderRow(DRAW_GROWTH_FIELD)}
+          {renderRow(EXP_GAIN_FIELD)}
+          <div className="rules-row" title={COMP_TITLE}>
+            <label>후공 보상</label>
+            <ModeToggle options={COMP_OPTIONS} value={settings.secondComp} onChange={v => onChange({ ...settings, secondComp: v })} label={COMP_TITLE} still />
+          </div>
+        </>
+      )}
+      {(showSkillGrowth || mode === 'individual') && (
+        <div className="rules-row" title={WIN_MODE_TITLE}>
+          <label>승리 방식</label>
+          <ModeToggle options={WIN_MODE_OPTIONS} value={settings.winMode} onChange={v => onChange({ ...settings, winMode: v })} label={WIN_MODE_TITLE} still />
+        </div>
+      )}
       {editing && editingField && (
         <RuleEditDialog
           field={editingField}

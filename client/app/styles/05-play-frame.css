@@ -585,7 +585,8 @@
   right: var(--card-pad);
   white-space: pre;
   text-align: right;
-  font-size: min(1.125rem * var(--font-scale), calc(var(--fit-w) / var(--label-em, 8)));
+  /* 줄이 많으면(레벨이 오른 강화전 카드는 네 줄 이상) 줄 수만큼 줄인다 — 작은 화면에서 마지막 줄이 아래 카드 이름을 덮었다(2026-12-04) */
+  font-size: min(1.125rem * var(--font-scale), calc(var(--fit-w) / var(--label-em, 8)), calc(40cqw / var(--label-lines, 1)));
 }
 /* 자막 상자 — 아래 테두리에서 살짝 띄우고, 좌우는 --card-pad로 통일한다
    (JSX의 p-3에서 세로만 남기고 가로를 여기서 덮어쓴다) */

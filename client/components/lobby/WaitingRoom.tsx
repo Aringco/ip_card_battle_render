@@ -394,7 +394,7 @@ function TeamColumn({
       />
 
       {players.length === 0 ? (
-        <p className="text-base text-board-muted mt-2">아직 아무도 없어요</p>
+        <p className="text-base text-board-muted mt-2 text-center">아직 아무도 없어요</p>
       ) : (
         <div className="flex flex-col gap-1 mt-2">
           {players.map(p => (
@@ -438,7 +438,7 @@ function SpectatorRow({
     <div className={`board-panel px-4 py-3 border ${SEAT_META[SPECTATOR].border}`}>
       {/* 아무도 없을 때는 한 줄로만 남긴다 — 대기실은 이미 길어서(팀·채팅·규칙) 빈 칸이
           자리를 크게 차지하면 정작 자주 누르는 버튼이 스크롤 밖으로 밀린다. */}
-      <div className="flex items-baseline gap-2 flex-wrap">
+      <div className="flex items-baseline justify-center gap-2 flex-wrap text-center">
         <p className="font-semibold text-board-ink text-lg">
           {seatLabel(SPECTATOR)}
           {players.length > 0 && ` (${players.length}명)`}
@@ -500,7 +500,7 @@ function IndividualRoster({
   const iAmPlayer = me !== null && me.team === PLAYER_SEAT;
   return (
     <div className={`board-panel p-4 min-h-[140px] border ${SEAT_META[PLAYER_SEAT].border}`}>
-      <div className="flex items-baseline gap-2 flex-wrap">
+      <div className="flex items-baseline justify-center gap-2 flex-wrap text-center">
         <p className="font-semibold text-board-ink text-lg">
           {SEAT_META[PLAYER_SEAT].badge} 플레이어 ({players.length}/{INDIVIDUAL_MAX_PLAYERS}명)
         </p>
@@ -510,7 +510,7 @@ function IndividualRoster({
       </div>
 
       {players.length === 0 ? (
-        <p className="text-base text-board-muted mt-2">아직 아무도 없어요</p>
+        <p className="text-base text-board-muted mt-2 text-center">아직 아무도 없어요</p>
       ) : (
         <div className="flex flex-col gap-1 mt-2">
           {players.map(p => (
@@ -537,12 +537,12 @@ function IndividualRoster({
           <button
             type="button"
             onClick={() => onAddBot()}
-            className="wood-button text-base px-4 py-2 mt-2 self-start"
+            className="wood-button text-base px-4 py-2 mt-3 block mx-auto"
           >
             🤖 + 봇 추가
           </button>
         ) : (
-          <p className="text-base text-board-muted mt-2">자리가 가득 찼어요(최대 {INDIVIDUAL_MAX_PLAYERS}명).</p>
+          <p className="text-base text-board-muted mt-2 text-center">자리가 가득 찼어요(최대 {INDIVIDUAL_MAX_PLAYERS}명).</p>
         )
       )}
 
@@ -629,7 +629,7 @@ function TeamNameRow({
   }
 
   return (
-    <div className="flex items-center gap-2">
+    <div className="flex items-center justify-center gap-2">
       <p className="font-semibold text-board-ink text-lg truncate">
         {meta.badge} {name ?? `${meta.label} (미정)`}
       </p>
@@ -880,7 +880,7 @@ function HostRulesPanel({
       <button
         type="button"
         onClick={() => setOpen(o => !o)}
-        className="w-full flex items-center justify-between px-4 py-3 text-lg font-semibold text-board-ink"
+        className="w-full flex items-center justify-center gap-4 px-4 py-3 text-lg font-semibold text-board-ink"
       >
         <span><UiIcon name="iconCog" /> 게임 규칙 바꾸기</span>
         <span className="text-board-muted">{open ? '접기 ▲' : '펼치기 ▼'}</span>
@@ -889,7 +889,7 @@ function HostRulesPanel({
       {open ? (
         <div className="px-4 pb-4 border-t border-board-line/60 pt-3 flex flex-col gap-3">
           <GameRulesInputs settings={draft} onChange={setDraft} mode={mode} limits={enhance ? ENHANCE_SETTINGS_LIMITS : undefined} showSkillGrowth={enhance} hidePause={alone} />
-          <div className="flex gap-2">
+          <div className="rules-foot">
             <PlankButton
               onClick={() => onApply(draft)}
               disabled={!dirty}
@@ -905,7 +905,7 @@ function HostRulesPanel({
               되돌리기
             </button>
           </div>
-          <p className="text-sm text-board-muted">
+          <p className="rules-note">
             적용하면 대기실의 모든 참가자에게 바뀐 규칙이 바로 보여요.
           </p>
         </div>

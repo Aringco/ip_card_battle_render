@@ -202,6 +202,21 @@ html:has(.ofan[data-open]) .place-guide-hand { visibility: hidden; }
 .tpick-head { flex: none; text-align: center; color: #fdf4e3; }
 .tpick-title { font-size: calc(var(--ui-fs, 16px) * 1.9); font-weight: 900; text-shadow: 0 2px 6px rgba(0, 0, 0, 0.6); }
 .tpick-sub { font-size: calc(var(--ui-fs, 16px) * 1.05); opacity: 0.9; }
+/* 남은 시간 게이지 — 판의 타이머와 같은 것(모바일의 두 줄 배치 .m-layout .play-timer-window를 이 안에서는 쓰지 않는다) */
+.tpick .tpick-timer.play-timer-window {
+  --timer-h: calc(var(--ui-fs, 16px) * 2);
+  display: flex;
+  top: 0;
+  width: min(60vw, calc(var(--ui-fs, 16px) * 26));
+  height: var(--timer-h);
+  min-width: 0;
+  margin: 0.4em auto 0;
+  padding-inline: calc(var(--timer-h) * 0.4);
+  border: 1.5px solid #211505;
+  background: linear-gradient(180deg, #fff6df 0%, #fbe9c2 55%, #f2d9a6 100%);
+}
+.tpick .tpick-timer::before { display: none; }
+.tpick .tpick-timer > * { margin: 0; }
 .tpick-row {
   /* 정보 카드 폭 — 화면 폭의 70% 안에 n장(2026-11-28 앞 요청의 70%를 이어받는다), 한 장 최대 300px */
   --w: min(300px, calc((70vw - (var(--n, 3) - 1) * 16px) / var(--n, 3)));
@@ -365,9 +380,11 @@ html:has(.ofan[data-open]) .place-guide-hand { visibility: hidden; }
 /* 도토리 카드 더미 — 빈 더미도 눌러 보기 창을 연다 */
 button.acorn-deck-empty { background: none; cursor: pointer; font: inherit; color: inherit; }
 
-/* 판의 내 정보 카드 · 상대 정보 카드 칸 — 안여백 5%(2026-11-29 요청 — 2%에서 늘렸다). 개인전 강화 판만(1:1 판의 같은 칸은 그대로) */
-.ind-enh > .play-cell-exp-a,
-.ind-enh > .play-cell-exp-b { padding: 5%; }
+/* 판의 내 정보 카드 · 상대 정보 카드 칸 — 안여백 5%(2026-11-29 요청 — 2%에서 늘렸다). 1:1 · 팀전 판도 같다(2026-12-04) */
+.enh-frame > .play-cell-exp-a,
+.enh-frame > .play-cell-exp-b { padding: 5%; }
+/* 팀전은 팀원 목록이 함께 들어가 동물 줄이 눌린다 — 칸 여백을 줄여 카드를 키운다 */
+.enh-frame > :is(.play-cell-exp-a, .play-cell-exp-b):has(.play-team-member) { padding: 2%; }
 
 /* ── 대상 고르기(PC 강화 판) — 판의 정보 카드와 같은 카드(SelfPanel, 내 정보 카드와 같은 크기 --w · --ch). 많으면 펼치기처럼 겹친다 ── */
 /* 한 줄 — 겹치는 폭(--ml)은 TargetPicker가 정한다(네 장 폭 안 — 여러 장이면 반쯤 가린다) */
@@ -492,6 +509,8 @@ body:has(.m-layout) .acorn-sum-tip { pointer-events: auto; } /* 손가락으로 
 .ofan-cell:has(> .play-panel-body.panel-hit-shake) { animation: panelHitShake 0.6s ease-in-out; }
 .pcard-frame:has(> .play-panel-body.panel-recoil-a),
 .ofan-cell:has(> .play-panel-body.panel-recoil-a) { animation: panelRecoilA 0.5s ease-in-out; }
+.pcard-frame:has(> .play-panel-body.panel-recoil-b) { animation: panelRecoilB 0.5s ease-in-out; }
+.pcard-frame > .play-panel-body.panel-recoil-b,
 .pcard-frame > .play-panel-body.panel-hit-shake,
 .ofan-cell > .play-panel-body.panel-hit-shake,
 .pcard-frame > .play-panel-body.panel-recoil-a,
@@ -499,7 +518,7 @@ body:has(.m-layout) .acorn-sum-tip { pointer-events: auto; } /* 손가락으로 
 @media (prefers-reduced-motion: reduce) {
   .pcard-frame:has(> .play-panel-body.panel-hit-shake),
   .ofan-cell:has(> .play-panel-body.panel-hit-shake),
-  .pcard-frame:has(> .play-panel-body.panel-recoil-a),
+  .pcard-frame:has(> .play-panel-body:is(.panel-recoil-a, .panel-recoil-b)),
   .ofan-cell:has(> .play-panel-body.panel-recoil-a) { animation: none; }
 }
 
@@ -721,8 +740,8 @@ body:has(.m-layout) .acorn-sum-tip { pointer-events: auto; } /* 손가락으로 
 .ofan-pc-self { grid-column: me-start / board-end; grid-row: me-start / me-end; }
 .ofan-pc-self .ofan-panel { clip-path: inset(0 100% 0 0 round var(--cell-r, 14px)); }
 
-/* ── 일반 개인전(도토리 카드 없음) — 아래 줄의 도토리 카드 더미 칸이 없으므로 기술 카드 띠가 그 줄을 다 쓴다 ── */
-.enh-frame[data-no-acorn] > .play-cards { grid-column: hpa-start / hpb-end; margin-inline: 0; }
+/* 일반전(도토리 카드 없음)의 기술 카드 띠는 강화전과 같은 폭이고, 도토리 카드 더미 자리는 판의 색 그대로 비워 둔다(2026-12-04 요청 —
+   그 전에는 띠가 아래 줄을 다 썼다). 칸을 그리지 않으면 저절로 그렇게 된다 */
 
 /* ── 펼친 정보 카드가 언제나 앞 — 큰 배수 카드(×5~ — .big-slam, body에 portal · z 96)가 판 위로 떠올라 펼친 판을 덮었다(2026-11-29 요청).
    판이 흔들리는 동안(.shake-combo — transform)은 판 전체가 쌓임 맥락이 되어 펼친 판의 z-index가 그 안에 갇힌다. 펼친 동안은 판(카드 필드)이
