@@ -156,9 +156,13 @@ body:has(.enh-top) .pause-fab {
 /* 문구 창은 제 칸을 넘지 않는다 — 긴 문구(첫 턴 안내)는 한 줄에서 말줄임(양옆 칸을 덮지 않게) */
 .enh-frame .play-timer-window { --timer-h: var(--enh-bar-h); min-width: 0; width: 100%; max-width: 100%; top: 0; padding-inline: calc(var(--timer-h) * 0.4); }
 /* 문구만(시간은 위 띠 — 2026-12-04). 첫 턴 안내가 함께 서면 두 줄이라 작게 */
-.enh-frame .play-timer-text { flex: 1 1 0; text-align: center; font-size: calc(var(--timer-h) * 0.38 * var(--font-scale) / 1.12); }
+.enh-frame .play-timer-text { flex: 1 1 0; text-align: center; font-size: max(10px, calc(var(--timer-h) * 0.38 * var(--font-scale) / 1.12)); }
 .enh-frame .play-timer-text:has(.play-timer-note),
-.enh-frame .play-timer-note { font-size: calc(var(--timer-h) * 0.3 * var(--font-scale) / 1.12); line-height: 1.2; }
+.enh-frame .play-timer-note { font-size: max(10px, calc(var(--timer-h) * 0.3 * var(--font-scale) / 1.12)); line-height: 1.2; }
+/* 작은 창(09-responsive-tiers와 같은 조건)은 줄이 낮아 두 줄이 들어가지 않는다 — 첫 턴 안내를 지운다 */
+@media (max-width: 1105px), (max-height: 626px) {
+  .enh-frame .play-timer-note { display: none; }
+}
 .enh-frame .play-timer-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 내 정보 · 상대 정보 — 고동색 바탕 · 크림 경험치 줄(2026-11-28 요청 — 그 전에는 숲 색 바탕 · 옅은 이끼 줄). 차례 · 단계 같은 상태 색(초록 · 주황 · 붉은)은 그대로 */
