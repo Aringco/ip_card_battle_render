@@ -135,6 +135,10 @@ export async function openGame(browser, kind, view) {
   try {
     await page.waitForSelector('[data-place-key]', { timeout: 60_000 });
     if (kind !== 'demo' && view.h < view.w) await page.waitForSelector('.play-timer-bar', { timeout: 20_000 });
+    // 폰의 "장소 선택" 알림 — 떴다가 칩으로 앉는다. 끝난 뒤에 재야 늘 같은 화면이다
+    if (await page.waitForSelector('.m-phase-hero', { timeout: view.phone ? 1500 : 1 }).catch(() => null)) {
+      await page.waitForFunction(() => !document.querySelector('.m-phase-hero'), { timeout: 5000 });
+    }
   } catch (e) {
     await close();
     throw e;
@@ -148,7 +152,7 @@ export async function openGame(browser, kind, view) {
 export async function toChoice(page) {
   await page.evaluate(() => document.querySelector('[data-place-key]:not([disabled])').click());
   await page.waitForFunction(() => document.querySelector('.play-cards-grid button:not([disabled]), .m-cards button:not([disabled])'), { timeout: 40_000 });
-  await sleep(1500); // 짝이 맞았으면 레벨업까지
+  await sleep(1800); // 짝이 맞았으면 레벨업까지 · 폰의 "행동 선택" 알림(1.2초)까지
   return page.$$eval('.enh-title-lv', e => e.every(x => x.textContent.trim() === 'Lv.1'));
 }
 

@@ -9,4 +9,5 @@ export * from './acorn';
 export * from './finisher';
 export * from './drawPlan';
 export * from './timeline';
+export * from './skills';
 export * from './bots';

@@ -6,13 +6,13 @@ import {
   INDIVIDUAL_TWO_SKILLS_FROM,
   clampSettings,
   cloneEnhanceStatus,
-  enhanceHealAfterCut,
   enhanceHealCutOf,
   festivalDrawInfoAt,
   maxTurnOf,
   nextActiveSide,
   opponentsOf,
-  capHeal,
+  dotDue,
+  regenHeal,
   startHpOf,
 } from 'shared';
 import type { GameEvent, GameSettings, GameState, PlayerColorId, SettingsLimits, SideId, Team, TeamState } from 'shared';
@@ -234,7 +234,7 @@ function tickEnhanceStatus(state: GameState, side: SideId): GameEvent[] {
   const hpAfter = () => Object.fromEntries(Object.keys(state.teams).map(s => [s, state.teams[s].hp]));
 
   const bleed = enh.bleed[side];
-  if (bleed && bleed.turns - (bleed.fresh ?? 0) > 0) {
+  if (dotDue(bleed)) {
     // 도토리 — 출혈 무효 · 받는 출혈 감소 · 보호막 · 쓰러짐 방지(engine/acorn.ts의 acornBleed)
     const hit = acornBleed(state, side, bleed.amount);
     const amount = hit.lost;
@@ -252,10 +252,10 @@ function tickEnhanceStatus(state: GameState, side: SideId): GameEvent[] {
   if (bleed) bleed.fresh = 0;
 
   const regen = enh.regen[side];
-  if (regen && regen.turns - (regen.fresh ?? 0) > 0) {
+  if (dotDue(regen)) {
     const cut = enhanceHealCutOf(state, side);
-    // 섬멸전은 목표 체력까지만(capHeal) — 이벤트의 양도 실제로 오른 만큼
-    const amount = capHeal(state, team.hp, enhanceHealAfterCut(regen.amount, cut));
+    // 섬멸전은 목표 체력까지만 — 이벤트의 양도 실제로 오른 만큼
+    const amount = regenHeal(state, side, regen, team.hp);
     team.hp += amount;
     regen.turns -= 1;
     if (regen.turns === 0) regen.amount = 0;

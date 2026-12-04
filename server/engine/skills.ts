@@ -3,7 +3,6 @@ import {
   THRESHOLDS,
   cloneEnhanceStatus,
   enhanceCooldown,
-  enhanceCooldownLeft,
   enhanceMermaidAfter,
   enhanceAmount,
   enhanceHealAfterCut,
@@ -34,7 +33,6 @@ import {
   ENHANCE_HEAL_CUT_TURNS,
   enhanceValue,
   opponentsOf,
-  skillLevelFor,
   ACORN_CAPS,
   acornAttackPct,
   acornBleedAmount,
@@ -44,17 +42,13 @@ import {
   acornSideOf,
   acornStatsOf,
   capHeal,
+  canUseSkill,
+  levelOf,
 } from 'shared';
 import type { AcornRescue, Animal, GameEvent, GameState, SideId } from 'shared';
 import { acornHit, acornProcExtra, addShield, consumeAcornBoost } from './acorn';
 
-/**
- * 레벨 = floor(누적 경험치 / 임계값). 임계값은 동물마다 다르다(양·토끼 10, 인어·호랑이 20).
- * 카드 강화 판은 1 + floor(경험치 / 임계값)이고 Lv.5에서 멈춘다(shared/enhance.ts — 화면도 같은 skillLevelFor를 쓴다).
- */
-export function levelOf(state: GameState, team: SideId, animal: Animal): number {
-  return skillLevelFor(!!state.enhance, animal, state.teams[team].exp[animal]);
-}
+export { levelOf };
 
 /**
  * 레벨이 1 이상이라 지금 고를 수 있는 동물 목록.
@@ -64,7 +58,7 @@ export function levelOf(state: GameState, team: SideId, animal: Animal): number 
  *    그래서 여기서 건다(다른 곳에 걸면 그 경로 중 하나가 잠금을 모른다).
  */
 export function eligibleAnimals(state: GameState, team: SideId): Animal[] {
-  return ANIMALS.filter(a => levelOf(state, team, a) > 0 && enhanceCooldownLeft(state, team, a) === 0);
+  return ANIMALS.filter(a => canUseSkill(state, team, a));
 }
 
 /**

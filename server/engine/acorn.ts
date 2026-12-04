@@ -5,6 +5,7 @@ import {
   acornHpPct,
   acornLevelExp,
   acornSideOf,
+  acornBleedTaken,
   acornStatsOf,
   cloneEnhanceStatus,
   drawAcornOptions,
@@ -370,7 +371,7 @@ export function acornBleed(state: GameState, side: SideId, amount: number): {
     return { lost: 0, absorbed: 0, blocked: true, rescue: [] };
   }
   // 보호막은 출혈을 막지 못한다(2026-11-07) — 출혈은 곧바로 체력을 깎는다
-  const dmg = Math.round(amount * (1 - Math.min(ACORN_CAPS.bleedGuard, acornStatsOf(a).bleedGuard) / 100));
+  const dmg = acornBleedTaken(state, side, amount);
   const absorbed = 0;
   const lost = Math.min(dmg, Math.max(0, team.hp));
   team.hp -= lost;

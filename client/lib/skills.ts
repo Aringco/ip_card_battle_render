@@ -1,6 +1,8 @@
 // 턴 종료 행동 선택의 "예상 효과" 미리보기 — 서버 engine/skills.ts와 동일한
 // 공식을 클라이언트에서 그대로 복제한다(상태를 바꾸지 않는 순수 계산).
 import {
+  canUseSkill,
+  levelOf,
   enhanceOppMultiplierAfter,
   enhanceCooldownLeft,
   enhanceCooldownShown,
@@ -101,9 +103,7 @@ export function withDisplayedTeams(
   return { ...gameState, teams, enhance };
 }
 
-export function levelOf(gameState: ClientGameState, team: SideId, animal: Animal): number {
-  return skillLevelFor(!!gameState.enhance, animal, gameState.teams[team].exp[animal]);
-}
+export { canUseSkill, levelOf };
 
 /** 카드 강화 판 — 이 카드를 앞으로 못 쓰는 내 차례 수(0이면 지금 쓸 수 있다). 다른 판은 언제나 0. */
 export function cooldownOf(gameState: ClientGameState, team: SideId, animal: Animal): number {
@@ -116,14 +116,6 @@ export function cooldownOf(gameState: ClientGameState, team: SideId, animal: Ani
  */
 export function cooldownShownOf(gameState: ClientGameState, team: SideId, animal: Animal): number {
   return enhanceCooldownShown(gameState, team, animal);
-}
-
-/**
- * 지금 이 카드를 쓸 수 있는가 — 레벨 · 카드 강화 쿨타임을 한꺼번에 본다
- * (서버 engine/skills.ts의 eligibleAnimals와 같은 규칙). "고를 게 없으면 자동 패스"도 이 값으로 판단한다.
- */
-export function canUseSkill(gameState: ClientGameState, team: SideId, animal: Animal): boolean {
-  return levelOf(gameState, team, animal) > 0 && cooldownOf(gameState, team, animal) === 0;
 }
 
 export interface SkillPreview {
