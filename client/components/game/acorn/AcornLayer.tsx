@@ -3,20 +3,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AcornOwned, AcornSide, AcornTier, ClientGameEvent, ClientGameState, SideId } from 'shared';
-import { ACORN_FAMILY_NAME, ACORN_PICK_SEC, ACORN_TIER_NAME, ACORN_TIER_SKIN, acornCard, acornCardLines, acornSkinOf, acornSummary } from 'shared';
+import { ACORN_FLY_AT, ACORN_FLY_MS, ACORN_FAMILY_NAME, ACORN_PICK_SEC, ACORN_TIER_NAME, ACORN_TIER_SKIN, acornCard, acornCardLines, acornSkinOf, acornSummary } from 'shared';
 import { AcornGlyph } from '@/lib/acornIcons';
 import { AcornCard, CardBack } from './AcornCard';
 import { AcornIcon } from '@/components/ui/AcornIcon';
 import { playRandomSound } from '@/lib/sounds';
 import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
-/** 고른 카드가 자리에 들어오는 연출 길이 — 서버 연출 유예(room.ts TL_ACORN_GET_MS)와 같다(승격 연출 2.6초 + 다 드러난 카드를 1초 보여 주고 닫힘 0.4초 —
+/** 고른 카드가 자리에 들어오는 연출 길이(승격 연출 2.6초 + 다 드러난 카드를 1초 보여 주고 닫힘 0.4초 —
  *  2026-11-07, 그 전 3.2초는 드러나자마자 닫혀 연출이 끊긴 것처럼 보였다). CSS .acorn-shelf-dim의 acornShelfOut 지연과 짝이다 */
 export const ACORN_GET_MS = 4000;
-/** 얻기 연출이 끝나 갈 때(창이 닫히기 시작할 무렵) 카드가 그 단계 빛으로 뭉쳐 도토리 카드 줄의 제자리로 날아가 앉는다(2026-11-07).
- *  서버 연출 유예 TL_ACORN_GET_MS(4400) = 날기 시작 + 나는 시간 + 여운 — 셋을 함께 고칠 것 */
-const ACORN_FLY_AT = 3500;
-const ACORN_FLY_MS = 800;
 // 빛이 걷히는 경계선을 따라 튀는 불꽃 — 자리 · 방향 · 길이를 정해 둔다(렌더마다 무작위면 매번 모양이 튄다)
 const RISE_SPARKS = Array.from({ length: 12 }, (_, i) => ({
   x: 6 + i * 8,

@@ -2,6 +2,10 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Animal, ClientGameEvent, ClientGameState, EnhanceStatus, FinishReason, Place, StackedCard, SideId } from 'shared';
+import {
+  ATTACK_FOCUS_LINGER_MS, COLLECT_FLING_DUR, COLLECT_GROUP_GAP, EFFECT_DUR, EMPTY_GAP, FESTIVAL_DUR, FESTIVAL_START_INFO_DUR, RANK_BANNER_DUR,
+  SHAKE_CHECK_DUR, SWEEP_BANNER_DUR, SWEEP_CARD_STEP, SWEEP_TAIL, TICK_DUR, TIGER_HIT_DUR, TIGER_RECOIL_DUR,
+} from 'shared';
 import { ANIMALS, FINISHER_BURST_MS, FINISHER_GATHER_MS, cloneEnhanceStatus, finisherLeadMs, finisherTargets, losesAtZero, planDraws } from 'shared';
 import { ANIMAL_INFO } from '@/lib/animals';
 import { SKILL_TITLE } from '@/lib/skillInfo';
@@ -253,12 +257,8 @@ const EMPTY_HP_PULSE_MAP = new Map<SideId, HpPulse>() as ReadonlyMap<SideId, HpP
 const EMPTY_ID_SET = new Set<number>() as ReadonlySet<number>;
 const EMPTY_DOT_PULSE_MAP = new Map<SideId, DotPulse>() as ReadonlyMap<SideId, DotPulse>;
 const EMPTY_SIDES: readonly SideId[] = [];
-const TICK_DUR = 1000; // 출혈·지속 회복 한 번(서버 room.ts의 TL_TICK_MS와 같은 값)
-
-const EMPTY_GAP = 80;
 const SCORE_FLASH_DUR = 500;
 const HP_PULSE_DUR = 700;
-const EFFECT_DUR = 1200;
 const SHEEP_COMBO_DUR = 1400;
 const SHAKE_PULSE_DUR = 300;
 // 화면 흔들림 레벨(GameLayout의 shakeScale이 이 숫자로 진폭을 계산한다) — 두 가지 용도로 쓴다:
@@ -270,19 +270,12 @@ const STACK_SHAKE_WEAK_AT = 4;
 const STACK_SHAKE_STRONG_AT = 6;
 const MAIN_COMBO_DUR = 1300;
 const REACTION_DUR = 700;
-const COLLECT_FLING_DUR = 450; // .stack-card-fling-* CSS 지속시간과 일치해야 함 — 원래 750ms의 60%(페어 카드가 팀 쪽으로 날아가는 연출만 단축)
-const SHAKE_CHECK_DUR = 550; // .stack-card-shake-* CSS 지속시간과 일치해야 함
 const SHEEP_LOADED_DUR = 1100;
 const EMOTICON_DUR = 2000;
-const TIGER_RECOIL_DUR = 500;
-const TIGER_HIT_DUR = 900;
-// 개인전 3명+에서 특허랑이에 맞은 사람을 오른쪽에 세운 채 체력이 깎이는 것을 보여 주는 여운 — 서버 settleTiming의 TL_ATTACK_FOCUS_MS와 같은 값
-const ATTACK_FOCUS_LINGER_MS = 700;
 const MERMAID_POPUP_DUR = 2000;
 const RABBIT_FLIGHT_DUR = 1100; // 최대 출발 지연(400ms) + 비행 애니메이션(650ms)보다 여유 있게
 const RABBIT_PRESSURE_DUR = 700;
 const FESTIVAL_BURST_DUR = 2000;
-const FESTIVAL_START_INFO_DUR = 2600; // "이제부터 K턴마다 N회!" 규칙 안내 배너 — 두 줄이라 다른 배너보다 조금 더 오래 보여준다
 const DECISIVE_HIT_DUR = 1800;
 // 마무리 연출 — 빛이 모이는 동안(화면이 느려진다) · 터진 뒤 여운(shared/finisher.ts — 서버 유예와 같은 값)
 export const FINISHER_GATHER_DUR = FINISHER_GATHER_MS;
@@ -291,12 +284,6 @@ const FINISHER_CHARGE_FROM_SEC = 1;
 const FINISHER_CHARGE_TO_SEC = 4;
 const FINISHER_CHARGE_VOLUME = 0.8;
 export const FINISHER_BURST_DUR = FINISHER_BURST_MS;
-// 싹쓸이 — 카드가 다 날아가 필드가 빈 뒤 "싹쓸이!"가 뜨고(그때 보너스 경험치가 오른다), 이어 새 카드가 한 장씩 깔린다.
-// 서버 room.ts의 TL_SWEEP_MS(= 이 셋의 합)와 같은 값이어야 한다.
-const SWEEP_BANNER_DUR = 1300;
-const SWEEP_CARD_STEP = 260;
-const SWEEP_TAIL = 300;
-const RANK_BANNER_DUR = 1700; // 한 사람의 "n위 확정!" 알림 — 한 기술에서 둘이 정해지면 차례로 하나씩 띄운다
 // ── 결정타를 맞은 팀의 좌절 연출 ───────────────────────────────────────────
 const DESPAIR_LEAD_MS = 300;  // 화면이 흔들린 직후 첫 마리가 뜨기까지
 const DESPAIR_STEP_MS = 240;  // 네 마리가 "주루룩" 이어서 뜨는 간격
@@ -1111,7 +1098,6 @@ export function useAnimationQueue(
       const collectEvents = lastEvents.filter((e): e is CollectEvent => e.type === 'collect');
 
       const SETTLE_ORDER: Animal[] = ['sheep', 'rabbit', 'tiger', 'mermaid'];
-      const SETTLE_GAP = 150;
 
       const groups = SETTLE_ORDER.map(animal => ({
         animal,
@@ -1123,7 +1109,7 @@ export function useAnimationQueue(
 
       for (const group of groups) {
         if (group.events.length === 0) continue;
-        if (hasPlayedGroup) cursor += SETTLE_GAP;
+        if (hasPlayedGroup) cursor += COLLECT_GROUP_GAP;
         hasPlayedGroup = true;
 
         for (const ev of group.events) {
@@ -1509,7 +1495,7 @@ export function useAnimationQueue(
           sched(() => setFestivalStartInfo(prev => (prev?.id === infoId ? null : prev)), FESTIVAL_START_INFO_DUR);
         }
       }, at);
-      cursor = at + (acornStart ? FESTIVAL_START_INFO_DUR : 900);
+      cursor = at + (acornStart ? FESTIVAL_START_INFO_DUR : FESTIVAL_DUR);
     }
 
     // ── 체력 즉시 승패(gameEnd, reason=knockout)는 마지막에 "결정타!" 강조와 함께 재생한다. ──

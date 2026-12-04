@@ -1,4 +1,8 @@
-import { drawPlanMs, finisherLeadMs, finisherTargets, planDraws } from 'shared';
+import {
+  ACORN_FLY_AT, ACORN_FLY_MS, ATTACK_FOCUS_LINGER_MS, COLLECT_FLING_DUR, COLLECT_GROUP_GAP, EFFECT_DUR, EMPTY_GAP, FESTIVAL_DUR, FESTIVAL_START_INFO_DUR,
+  RANK_BANNER_DUR, SHAKE_CHECK_DUR, SWEEP_BANNER_DUR, SWEEP_CARD_STEP, SWEEP_REFILL_COUNT, SWEEP_TAIL, TICK_DUR, TIGER_HIT_DUR, TIGER_RECOIL_DUR,
+  drawPlanMs, finisherLeadMs, finisherTargets, planDraws,
+} from 'shared';
 import type { Animal, GameEvent } from 'shared';
 
 // ─── 연출 유예(settle grace) ──────────────────────────────────────────────
@@ -34,23 +38,14 @@ export function settleGraceMs(events: GameEvent[], enhance = false): number {
   return Math.min(SETTLE_GRACE_MAX_MS, Math.max(settleEstimateMs(events, enhance), settleTimelineMs(events, enhance)));
 }
 
-// 화면(useAnimationQueue)의 연출 시각 — 그쪽 상수와 같은 값이다(EMPTY_GAP · SHAKE_CHECK_DUR ·
-// COLLECT_FLING_DUR · EFFECT_DUR · TIGER_RECOIL_DUR + TIGER_HIT_DUR · RANK_BANNER_DUR). 뽑기 구간은 화면과 같은 계획(shared planDraws)을 그대로 쓴다.
-const TL_COLLECT_MS = 550 + 450 + 80;
-const TL_COLLECT_GROUP_GAP_MS = 150;
+// 화면(useAnimationQueue)의 연출 길이 — 숫자는 shared/timeline.ts 한 곳. 뽑기 구간은 화면과 같은 계획(shared planDraws)을 그대로 쓴다.
+const TL_COLLECT_MS = SHAKE_CHECK_DUR + COLLECT_FLING_DUR + EMPTY_GAP;
 const TL_COLLECT_ORDER: Animal[] = ['sheep', 'rabbit', 'tiger', 'mermaid'];
-const TL_EFFECT_MS = 1200;
-const TL_TIGER_MS = 500 + 900 + 80;
-// 개인전 3명+ — 특허랑이에 맞은 사람을 판의 오른쪽에 세운 채 체력이 깎이는 것을 보여 주는 여운(화면 useAnimationQueue의 ATTACK_FOCUS_LINGER_MS, 2026-11-30)
-const TL_ATTACK_FOCUS_MS = 700;
-const TL_RANK_MS = 1700;
-const TL_FESTIVAL_MS = 900;
-const TL_ACORN_START_MS = 2600; // 첫 도토리 고르기 앞의 "도토리 축제 시작!" 안내(useAnimationQueue의 FESTIVAL_START_INFO_DUR)
-const TL_TICK_MS = 1000; // 카드 강화의 출혈·지속 회복 한 번(useAnimationQueue의 TICK_DUR)
-// 도토리 카드 — 고르기가 닫힌 뒤 마지막으로 고른 사람의 "카드가 자리에 들어오는" 연출(화면 AcornShelf의 ACORN_GET_MS)
-const TL_ACORN_GET_MS = 4400; // 화면 AcornLayer — 얻기 연출(ACORN_GET_MS 4초) 끝무렵(ACORN_FLY_AT 3.5초)에 빛이 배지로 날아가 앉는다(ACORN_FLY_MS 0.8초) + 여운
-// 싹쓸이 — "싹쓸이!" 알림 뒤 새 카드 SWEEP_REFILL_COUNT장이 차례로 깔린다(useAnimationQueue의 SWEEP_BANNER_DUR + 장 간격 × 장수 + 여운)
-const TL_SWEEP_MS = 1300 + 3 * 260 + 300;
+const TL_TIGER_MS = TIGER_RECOIL_DUR + TIGER_HIT_DUR + EMPTY_GAP;
+/** 도토리 카드 — 고르기가 닫힌 뒤 마지막으로 고른 사람의 얻기 연출 + 여운 */
+const TL_ACORN_GET_MS = ACORN_FLY_AT + ACORN_FLY_MS + 100;
+/** 싹쓸이 — "싹쓸이!" 알림 뒤 새 카드가 차례로 깔린다 */
+const TL_SWEEP_MS = SWEEP_BANNER_DUR + SWEEP_REFILL_COUNT * SWEEP_CARD_STEP + SWEEP_TAIL;
 
 /** useAnimationQueue의 Pass 1(뽑기) → 1.5(정산) → 싹쓸이 → 1.6(효과) → 순위 → 축제 스케줄을 그대로 따라 센 연출 길이 */
 function settleTimelineMs(events: GameEvent[], enhance: boolean): number {
@@ -60,23 +55,23 @@ function settleTimelineMs(events: GameEvent[], enhance: boolean): number {
   for (const animal of TL_COLLECT_ORDER) {
     const n = events.filter(e => e.type === 'collect' && e.animal === animal).length;
     if (n === 0) continue;
-    if (groups++ > 0) cursor += TL_COLLECT_GROUP_GAP_MS;
+    if (groups++ > 0) cursor += COLLECT_GROUP_GAP;
     cursor += n * TL_COLLECT_MS;
   }
   // 싹쓸이는 정산 바로 뒤, 짝 효과보다 먼저 재생된다
   if (events.some(e => e.type === 'sweep')) cursor += TL_SWEEP_MS;
   for (const ev of events) {
     if (ev.type === 'skillApplied' && ev.level > 0) {
-      cursor += ev.animal === 'tiger' ? TL_TIGER_MS : TL_EFFECT_MS;
-      if (ev.animal === 'tiger' && Object.keys(ev.hpAfter).length > 2) cursor += TL_ATTACK_FOCUS_MS;
+      cursor += ev.animal === 'tiger' ? TL_TIGER_MS : EFFECT_DUR;
+      if (ev.animal === 'tiger' && Object.keys(ev.hpAfter).length > 2) cursor += ATTACK_FOCUS_LINGER_MS;
     }
-    else if (ev.type === 'ranked') cursor += TL_RANK_MS;
+    else if (ev.type === 'ranked') cursor += RANK_BANNER_DUR;
   }
-  cursor += events.filter(e => e.type === 'enhanceTick').length * TL_TICK_MS;
-  // 마무리 연출(승패를 정한 체력 변화 앞 — shared finisherTargets) 동안은 판이 흐르지 않는다. 500 = 화면 TIGER_RECOIL_DUR
-  for (const i of finisherTargets(events).keys()) cursor += finisherLeadMs(events[i], 500);
-  if (events.some(e => e.type === 'acornOffer' && e.no === 1)) cursor += TL_ACORN_START_MS;
-  else if (events.some(e => e.type === 'festival')) cursor += TL_FESTIVAL_MS;
+  cursor += events.filter(e => e.type === 'enhanceTick').length * TICK_DUR;
+  // 마무리 연출(승패를 정한 체력 변화 앞 — shared finisherTargets) 동안은 판이 흐르지 않는다.
+  for (const i of finisherTargets(events).keys()) cursor += finisherLeadMs(events[i], TIGER_RECOIL_DUR);
+  if (events.some(e => e.type === 'acornOffer' && e.no === 1)) cursor += FESTIVAL_START_INFO_DUR;
+  else if (events.some(e => e.type === 'festival')) cursor += FESTIVAL_DUR;
   if (events.some(e => e.type === 'acornPicked' && e.closed)) cursor += TL_ACORN_GET_MS;
   return cursor;
 }

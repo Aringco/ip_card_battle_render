@@ -8,4 +8,5 @@ export * from './enhance';
 export * from './acorn';
 export * from './finisher';
 export * from './drawPlan';
+export * from './timeline';
 export * from './bots';
