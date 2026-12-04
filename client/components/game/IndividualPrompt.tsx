@@ -1,7 +1,7 @@
 'use client';
 
 import type { ClientGameState, SideId } from 'shared';
-import { TurnTimer } from './TurnTimer';
+import { IdleTimer, TurnTimer } from './TurnTimer';
 import { isFinished, sideName } from '@/lib/individual';
 
 /**
@@ -24,7 +24,7 @@ export function IndividualPrompt({
   settling = false,
   part = 'both',
 }: {
-  /** PC는 시간 게이지('timer' — 위 띠)와 문구('text' — 두 체력 막대 사이)를 따로 그린다(2026-12-04 요청). 모바일은 한 덩어리 */
+  /** PC는 시간 게이지('timer' — 두 체력 막대 사이)와 문구('text' — 위 띠의 차례 표시 아래)를 따로 그린다(2026-12-04). 모바일은 한 덩어리 */
   part?: 'timer' | 'text' | 'both';
   gameState: ClientGameState;
   mySide: SideId | null;
@@ -68,14 +68,15 @@ export function IndividualPrompt({
     showTimer = true;
   }
 
-  if (text === null) return null;
   if (part === 'timer') {
-    return showTimer ? (
-      <div className="play-timer-window" data-part="timer">
-        <TurnTimer deadline={turnDeadline} paused={paused} totalMs={gameState.turnTotalMs} />
+    // 시간이 흐르지 않는 때(상대 차례 · 연출 중)에도 빈 게이지를 남긴다 — 자리와 길이가 늘 같다
+    return (
+      <div className="play-timer-window" data-part="timer" data-idle={showTimer ? undefined : ''}>
+        {showTimer ? <TurnTimer deadline={turnDeadline} paused={paused} totalMs={gameState.turnTotalMs} /> : <IdleTimer />}
       </div>
-    ) : null;
+    );
   }
+  if (text === null) return null;
 
   // 첫 라운드에는 차례 순서가 어떻게 정해졌는지와 첫 차례가 누구인지를 알린다. 강화 방은 선 플레이어 [앞] · [뒤] · 무작위(2026-11-29 —
   // 서버 initIndividualGame), 일반 개인전은 언제나 무작위.
@@ -90,15 +91,15 @@ export function IndividualPrompt({
       ? `${orderText} — 첫 차례는 ${sideName(gameState, gameState.startingTeam)} 님!`
       : null;
 
-  return (
-    <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-      <div className="play-timer-window" data-part={part}>
-        {showTimer && part === 'both' && <TurnTimer deadline={turnDeadline} paused={paused} totalMs={gameState.turnTotalMs} />}
-        <span className="play-timer-text">
-          {firstNote && <span className="play-timer-note">{firstNote}</span>}
-          <span style={urgent ? { color: '#b45309' } : undefined}>{text}</span>
-        </span>
-      </div>
+  const box = (
+    <div className="play-timer-window" data-part={part}>
+      {showTimer && part === 'both' && <TurnTimer deadline={turnDeadline} paused={paused} totalMs={gameState.turnTotalMs} />}
+      <span className="play-timer-text">
+        {firstNote && <span className="play-timer-note">{firstNote}</span>}
+        <span style={urgent ? { color: '#b45309' } : undefined}>{text}</span>
+      </span>
     </div>
   );
+  if (part === 'text') return box;
+  return <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">{box}</div>;
 }

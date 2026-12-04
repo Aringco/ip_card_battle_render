@@ -1,7 +1,7 @@
 'use client';
 
 import type { SideId } from 'shared';
-import { TurnTimer } from './TurnTimer';
+import { IdleTimer, TurnTimer } from './TurnTimer';
 import { SPECTATOR_TEAM_PALETTE } from '@/lib/teamColors';
 
 // 해설판 가운데에 얹히는 흰 배경(테두리 없음) 안내 오버레이 — 해설 텍스트와 겹치면
@@ -33,7 +33,7 @@ export function ActionPrompt({
   skillsUsedThisTurn = 0,
   part = 'both',
 }: {
-  /** PC는 시간 게이지('timer' — 위 띠)와 문구('text' — 두 체력 막대 사이)를 따로 그린다(2026-12-04 요청). 모바일은 한 덩어리 */
+  /** PC는 시간 게이지('timer' — 두 체력 막대 사이)와 문구('text' — 위 띠의 차례 표시 아래)를 따로 그린다(2026-12-04). 모바일은 한 덩어리 */
   part?: 'timer' | 'text' | 'both';
   myTeam: SideId | null;
   playerId: string | null;
@@ -88,14 +88,15 @@ export function ActionPrompt({
     showTimer = true;
   }
 
-  if (text === null) return null;
   if (part === 'timer') {
-    return showTimer ? (
-      <div className="play-timer-window" data-part="timer">
-        <TurnTimer deadline={turnDeadline} paused={paused} totalMs={turnTotalMs} />
+    // 시간이 흐르지 않는 때(상대 차례 · 연출 중)에도 빈 게이지를 남긴다 — 자리와 길이가 늘 같다
+    return (
+      <div className="play-timer-window" data-part="timer" data-idle={showTimer ? undefined : ''}>
+        {showTimer ? <TurnTimer deadline={turnDeadline} paused={paused} totalMs={turnTotalMs} /> : <IdleTimer />}
       </div>
-    ) : null;
+    );
   }
+  if (text === null) return null;
 
   // 아직 첫 라운드(양 팀 모두 한 번씩도 안 둔 시점)면, 어느 팀이 왜 먼저 시작하는지를
   // 이 상시 노출 안내문 위에 함께 보여준다 — 화면 중앙에 잠깐(3.4초)만 떴다 사라지는
@@ -106,36 +107,33 @@ export function ActionPrompt({
       ? `${startingTeamReason === 'random' ? '무작위 추첨 결과' : '방 설정에 의해'} 먼저 시작하는 팀은 ${teamNames[startingTeam]}입니다.`
       : null;
 
-  return (
-    <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">
-      {/* 타이머 **창** 하나에 넷(모래시계 · 막대 · 남은 초 · 문구)을 다 담는다.
-          예전에는 양피지 쪽지(label_small) 위에 게이지를 따로 얹었는데, 창 하나로 묶으니
-          "지금 몇 초 남았고 무엇을 해야 하는지"가 한 덩어리로 읽힌다. */}
-      <div className="play-timer-window" data-part={part}>
-        {showTimer && part === 'both' && (
-          // 막대 폭(=100%)은 방 설정값을 클라이언트가 다시 계산하지 않고 서버가 알려주는
-          // turnTotalMs를 그대로 쓴다 — 실용신양·도토리 축제 예약 뽑기로 늘어난 시간이나
-          // 행동할 게 없을 때의 짧은 시간까지 서버가 이미 반영해 보내주므로, 여기서
-          // 설정값만 보고 짐작하면 눈금과 숫자가 어긋난다.
-          <TurnTimer deadline={turnDeadline} paused={paused} totalMs={turnTotalMs} />
-        )}
-        <span className="play-timer-text">
-          {firstTeamNote && <span className="play-timer-note">{firstTeamNote}</span>}
-          <span
-            // 관전자에게는 이 문구도 지금 차례인 팀의 색으로 — 어느 팀 차례인지를
-            // 화면 곳곳(패널·보드 테두리·손가락)과 같은 색으로 일관되게 알려준다.
-            style={
-              spectating
-                ? { color: SPECTATOR_TEAM_PALETTE[displayedActiveTeam].deep }
-                : urgent
-                  ? { color: '#b45309' }
-                  : undefined
-            }
-          >
-            {text}
-          </span>
+  const box = (
+    <div className="play-timer-window" data-part={part}>
+      {showTimer && part === 'both' && (
+        // 막대 폭(=100%)은 방 설정값을 클라이언트가 다시 계산하지 않고 서버가 알려주는
+        // turnTotalMs를 그대로 쓴다 — 실용신양·도토리 축제 예약 뽑기로 늘어난 시간이나
+        // 행동할 게 없을 때의 짧은 시간까지 서버가 이미 반영해 보내주므로, 여기서
+        // 설정값만 보고 짐작하면 눈금과 숫자가 어긋난다.
+        <TurnTimer deadline={turnDeadline} paused={paused} totalMs={turnTotalMs} />
+      )}
+      <span className="play-timer-text">
+        {firstTeamNote && <span className="play-timer-note">{firstTeamNote}</span>}
+        <span
+          // 관전자에게는 이 문구도 지금 차례인 팀의 색으로 — 어느 팀 차례인지를
+          // 화면 곳곳(패널·보드 테두리·손가락)과 같은 색으로 일관되게 알려준다.
+          style={
+            spectating
+              ? { color: SPECTATOR_TEAM_PALETTE[displayedActiveTeam].deep }
+              : urgent
+                ? { color: '#b45309' }
+                : undefined
+          }
+        >
+          {text}
         </span>
-      </div>
+      </span>
     </div>
   );
+  if (part === 'text') return box;
+  return <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none">{box}</div>;
 }

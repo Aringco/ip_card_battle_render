@@ -236,7 +236,7 @@ export function IndividualLayout({
     ? { frame: 'play-frame-css enh-frame ind-enh has-board-frame', me: 'play-cell play-cell-exp-a', board: 'play-cell play-cell-board', opp: 'play-cell play-cell-exp-b', hp: 'play-cell play-cell-hp-a', cards: 'play-cards' }
     : { frame: 'play-frame-css has-board-frame', me: 'ind-cell ind-cell-me', board: 'ind-cell ind-cell-board', opp: 'ind-cell ind-cell-opp', hp: 'ind-cell ind-cell-hp', cards: 'ind-cards' };
 
-  // 시간 게이지(위 띠)와 문구(두 체력 막대 사이)가 같은 판단을 쓴다
+  // 시간 게이지(두 체력 막대 사이)와 문구(위 띠)가 같은 판단을 쓴다
   const promptProps = {
     gameState,
     mySide,
@@ -271,7 +271,7 @@ export function IndividualLayout({
           left={focusSide}
           right={rightSide}
           nameOf={side => sideName(gameState, side)}
-          timer={<IndividualPrompt {...promptProps} part="timer" />}
+          prompt={<IndividualPrompt {...promptProps} part="text" />}
         />
       ) : (
         <IndividualHeader
@@ -460,7 +460,7 @@ export function IndividualLayout({
           />
 
           <div className="play-prompt-strip">
-            <IndividualPrompt {...promptProps} part="text" />
+            <IndividualPrompt {...promptProps} part="timer" />
           </div>
         </div>
       </main>

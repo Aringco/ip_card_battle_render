@@ -180,7 +180,7 @@ export function GameLayout({
     return () => clearTimeout(t);
   }, [noEligible, paused, noActionMs, onPassSkill, gameState.demo]);
 
-  // 시간 게이지(위 띠)와 문구(두 체력 막대 사이)가 같은 판단을 쓴다
+  // 시간 게이지(두 체력 막대 사이)와 문구(위 띠)가 같은 판단을 쓴다
   const promptProps = {
     myTeam,
     playerId,
@@ -228,7 +228,7 @@ export function GameLayout({
         displayedActiveTeam={animState.displayedActiveTeam}
         displayedActivePlayerIndex={animState.displayedActivePlayerIndex}
         isSettling={animState.isSettling}
-        timer={gameState.demo ? undefined : <ActionPrompt {...promptProps} part="timer" />}
+        prompt={gameState.demo ? undefined : <ActionPrompt {...promptProps} part="text" />}
       />
 
       {/* ⚠️ 흐름에 끼우지 않고 **띄운다.** 액자는 "100vh − 상단 바"로 제 높이를 잡는데,
@@ -328,7 +328,7 @@ export function GameLayout({
               // 시연에는 턴 타이머가 없다(서버가 아예 걸지 않는다) — 그 자리를 설명 자막이 쓴다.
               <DemoCaption demo={gameState.demo} paused={paused} onContinue={onDemoContinue} />
             ) : (
-            <ActionPrompt {...promptProps} part="text" />
+            <ActionPrompt {...promptProps} part="timer" />
             )}
           </div>
         </div>

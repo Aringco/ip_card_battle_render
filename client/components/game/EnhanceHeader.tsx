@@ -23,10 +23,10 @@ export function EnhanceHeader({
   left = 'A',
   right = 'B',
   nameOf,
-  timer,
+  prompt,
 }: {
-  /** 가운데 차례 표시 아래의 시간 게이지(2026-12-04 — ActionPrompt · IndividualPrompt의 part='timer'). 시연은 타이머가 없어 넘기지 않는다 */
-  timer?: ReactNode;
+  /** 가운데 차례 표시 아래의 안내 문구(2026-12-04 — ActionPrompt · IndividualPrompt의 part='text'). 시연은 자막이 따로 있어 넘기지 않는다 */
+  prompt?: ReactNode;
   gameState: ClientGameState;
   myTeam: SideId | null;
   displayedActiveTeam: SideId;
@@ -68,8 +68,7 @@ export function EnhanceHeader({
           <b>{whose}</b>
           {tone !== 'neutral' && <span className="enh-top-nick">{nickname}</span>}
         </div>
-        {/* 자리는 게이지가 없을 때(상대 차례 · 연출 중)도 남긴다 — 차례 표시가 위아래로 움직이지 않게 */}
-        {timer !== undefined && <div className="enh-top-timer">{timer}</div>}
+        {prompt && <div className="enh-top-prompt">{prompt}</div>}
       </div>
       <div className="enh-top-side enh-top-right">
         <span className="m-pause-slot" aria-hidden />

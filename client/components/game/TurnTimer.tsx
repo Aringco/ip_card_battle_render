@@ -61,3 +61,15 @@ export function TurnTimer({
     </>
   );
 }
+
+/** 시간이 흐르지 않을 때의 빈 게이지 — TurnTimer와 같은 세 조각이라 크기가 같다 */
+export function IdleTimer() {
+  return (
+    <>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={PLAY_ASSETS.iconHourglass} alt="" className="play-timer-icon" draggable={false} />
+      <span className="play-timer-bar" />
+      <span className="play-timer-sec" aria-hidden />
+    </>
+  );
+}
