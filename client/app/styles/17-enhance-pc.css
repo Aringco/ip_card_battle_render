@@ -385,9 +385,6 @@ body:has(.enh-top) .pause-fab {
   left: max(0.75rem, env(safe-area-inset-left));
   bottom: max(0.75rem, env(safe-area-inset-bottom));
   z-index: 99;
-  width: 44px;
-  height: 44px;
-  padding: 5px;
 }
 
 /* ── 개인전 강화 3명+ — 1:1과 같은 판(.enh-frame)을 그대로 쓴다(IndividualLayout, 2026-11-25 요청) ─────────────

@@ -160,7 +160,7 @@ npm run build
 
 로비의 **[강화전]** 카드로 들어온다. 카드 숫자는 모두 1, 모든 카드가 Lv.1부터 열려 있고, 경험치는 쓰면 깎이는 자원이 아니라 **누적 강화**(레벨 = 1 + ⌊경험치/임계값⌋, 임계값은 일반 판과 같은 10·20, Lv.1~10 · Lv.Max(11))이며, 기술마다 쿨타임이 있고, **턴 제한이 없다**(목표 체력·상대 체력 0으로만 끝난다). 규칙 상수는 `shared/enhance.ts` 한 곳이다.
 
-- **감정표현**(2026-11-25): 카드 강화 판(혼자 놀기 강화 · 강화 1:1)은 팀전 화면(`GameLayout` · `MobileLayout`)에도 감정표현이 있다 — 버튼은 **왼쪽 아래**(`EmotePicker`의 `className="emote-fab"` · `opens="above"` — PC는 화면 구석으로 설정 톱니와 마주 보고, 모바일은 내 동물 열 아래 칸 `.m-corner`의 도토리 카드 버튼 오른쪽 — 개인전 3명+ 모바일도 같은 자리), 풍선은 그 편 팀 칸 옆에 꼬리 달린 풍선(`placement="left"`). 서버 `handleEmote`는 개인전과 `state.enhance` 판만 받는다(일반 팀전은 조용히 버린다). 한 편에 한 사람이라 풍선의 줄 번호는 0이다 — 강화 판에 팀 여러 명이 생기면 서버가 보낸 사람의 줄 번호도 실어야 한다.
+- **감정표현**(2026-11-25): 카드 강화 판(혼자 놀기 강화 · 강화 1:1)은 팀전 화면(`GameLayout` · `MobileLayout`)에도 감정표현이 있다 — 버튼은 **왼쪽 아래**(`EmotePicker`의 `className="emote-fab"` · `opens="above"` — 버튼은 PC · 모바일 같은 그림 — `btn_circle_frame.svg` + 손 아이콘, `22-player-cards.css` · PC는 화면 구석으로 설정 톱니와 마주 보고, 모바일은 내 동물 열 아래 칸 `.m-corner`의 도토리 카드 버튼 오른쪽 — 개인전 3명+ 모바일도 같은 자리), 풍선은 그 편 팀 칸 옆에 꼬리 달린 풍선(`placement="left"`). 서버 `handleEmote`는 개인전과 `state.enhance` 판만 받는다(일반 팀전은 조용히 버린다). 한 편에 한 사람이라 풍선의 줄 번호는 0이다 — 강화 판에 팀 여러 명이 생기면 서버가 보낸 사람의 줄 번호도 실어야 한다.
 - **엔진·방·화면 모두 혼자 놀기 그대로다** — 팀전 1:1(A = 나, B = 컴퓨터, `initEnhanceGame` = `initGame` + `GameState.enhance`)이고 화면도 `GameLayout`이다. 이 판인지는 언제나 `state.enhance`로 가른다. `data-enhance`가 카드·장소 라벨·짝 합계의 숫자를 감춘다.
 - **개인전 '강화' 방**(2026-10-30, `ENHANCE_MODE.md` §4): 같은 강화 규칙을 개인전 엔진에 얹는다(`initIndividualGame(…, enhance)` → `attachEnhance`, 방은 `createRoom.enhance` → `Room.enhance` → `lobbyState.enhance`). 화면은 `IndividualLayout` 그대로다. 체력이 움직인 뒤의 판정은 `judgeHp`(팀전 `checkKnockout` / 개인전 `resolveRanks`)로 가르고, 기술 장수는 `enhanceSkillsOf`(개인전 5명+ 2장과 15턴마다 +1 중 큰 쪽). ⚠️ **상대를 고르는 기술은 shared의 `needsTarget` 하나로 판정한다** — 특허랑이 + 강화 방의 Lv.6+ 디자인어. 
 - ⚠️ **기술 효과의 체력은 효과 연출 순간까지 가린다(모든 판, 고른 기술 포함)** — `useAnimationQueue`의 `pendingHpCredit`(특허랑이는 발톱이 닿는 순간). 예전에는 짝 효과만 가려 상대의 결정타가 연출 전에 체력 구슬에 먼저 보였다. 체력을 그리는 곳에 `withDisplayedHp`를 거치지 않은 `gameState`를 넘기면 다시 그렇게 된다.
@@ -364,6 +364,9 @@ woff 906KB / **woff2 392KB**) 있지만 **woff2를 쓴다** — 한글 글꼴은
 - **번지는 빛**: 다 번진 그림자를 `::before`에 한 번 그려 두고 `opacity`만 바꾼다(`.glow-pulse` · `.skill-card-lethal` · `.m-hp[data-low]`). 색이 바뀌면 `filter: saturate() brightness() hue-rotate()`로(`turnBorderPulse` · `festivalHeaderBlink`). ⚠️ `blur` · `drop-shadow`는 이렇게 처리되지 않는다.
 - **지나가는 무늬(홀로)**: 세 배 큰 그림을 가상 요소에 두고 `translate`로 밀며 부모가 자른다(`.enh-*::before` · `.m-hp-holo::before` · `.acorn-card::before`).
 - **층으로 나눌 수 없는 것**(자기 테두리 배경 · 가상 요소 자신)만 `steps()`로 초당 15번쯤 그린다(`enhBorderFlow` · 배수 카드 · 순위 카드 홀로).
+
+### PC · 모바일이 함께 쓰는 기능은 디자인도 함께 바꾼다 (2026-12-04 요청)
+같은 기능의 버튼 · 창은 스타일을 **한 규칙**으로 두고 크기만 자리마다 정한다(예: 감정표현 버튼의 `--btn`). 한쪽만 바꾸라는 요청이어도 같은 기능이 다른 쪽에 있으면 함께 맞춘다.
 
 ### 고른 것 표시(테두리 강조)는 스크롤바를 만들지 않는다 (2026-11-25 요청 — 앞으로 모든 선택 표시에 적용)
 사용자가 고른 · 초점을 둔 항목을 테두리로 강조할 때 **그 항목이 들어 있는 스크롤 상자(overflow auto · scroll)에 스크롤바가 생기면 안 된다.** 모바일 대상 고르기(`.m-target-row[data-focus]`)가 고르는 순간 `scale(1.02)`로 커져 목록 밖으로 나가 스크롤바가 생겼다.

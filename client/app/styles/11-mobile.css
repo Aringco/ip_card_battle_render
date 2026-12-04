@@ -542,12 +542,7 @@ body:has(.m-layout) .settings-hint-popup { right: calc(var(--m-gutter) + var(--m
 .m-corner[data-single] .m-corner-slot-r { grid-column: 1 / -1; justify-self: center; }
 /* 두 버튼 — 지름 = 설정 톱니(약 31.7px)와 같다. 기본 .emote-button(개인전 PC 정보창 오른쪽 위 absolute)의 자리를 걷는다 */
 .m-corner .emote-button,
-.m-acorn-button {
-  position: static;
-  width: 32px;
-  height: 32px;
-  padding: 3px;
-}
+.m-acorn-button { position: static; }
 .m-acorn-button { border-radius: 999px; line-height: 0; }
 .m-acorn-button img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .m-acorn-button:active { transform: scale(0.94); }

@@ -49,7 +49,7 @@ function snapshot(skip, passing) {
     const text = el.matches('.play-timer-sec') ? '' : [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent.trim()).join(' ').trim();
     out[key] = [
       [b.left, b.top, b.width, b.height].map(Math.round).join(','),
-      [c.color, c.backgroundColor, c.fontSize, c.fontWeight, c.zIndex, c.opacity, c.visibility].join(' '),
+      [c.color, c.backgroundColor, c.fontSize, c.fontWeight, c.zIndex, c.opacity, c.visibility, c.backgroundImage.length].join(' '),
       text,
     ];
   }

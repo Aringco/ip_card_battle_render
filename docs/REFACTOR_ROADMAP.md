@@ -125,8 +125,6 @@ R1 · R2 · R3은 서버 테스트가 지켜 주므로 먼저 한다. R4 · R6�
 강화전 팀전(**[`TEAM_ENHANCE_ROADMAP.md`](TEAM_ENHANCE_ROADMAP.md)**)을 넣기로 해서, 그 설계가 지나가는 길만 먼저 정리하고 나머지는 뒤로 미룬다.
 팀전은 개인전 화면(`IndividualLayout` · `MobileIndividualLayout`)만 넓히므로 옛 팀전 화면 쪽 R4는 뒤다.
 
-> **2026-12-04 — 팀전을 먼저 한다**(사용자). R0 ~ R2는 끝났고 R3부터는 팀전 구현(T1 ~ T5) 뒤다. R4-6만 T3 안에서 먼저 한다. 아래는 그 전의 순서다.
-
 1. R0 → R1 → R2 → R3 (위 그대로)
 2. **R4 일부** — 개인전 두 화면만: R4-1(individual 쪽) · R4-2 · R4-5, 그리고 **R4-6(새)**: 상대 더미 · 펼치기 · 맨 위 카드 규칙(`useRightOpponent` ·
    `OpponentStack` · `OpponentFan`)을 왼쪽(우리 팀) · 오른쪽 공용으로 일반화(방향 인자). 동작은 지금 그대로(왼쪽은 아직 쓰지 않는다).

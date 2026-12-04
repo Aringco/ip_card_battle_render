@@ -480,28 +480,25 @@ button.acorn-deck-empty { background: none; cursor: pointer; font: inherit; colo
   100% { filter: none; }
 }
 
-/* ── 감정표현 단추 — 도토리 색 바탕, 오른쪽 위에서 빛이 비치는 음영 · 입체(2026-11-29 요청). 크기는 설정 톱니와 같다
-   (PC .emote-fab 44px = 톱니 44px, 모바일 31.68px = 톱니 44px × zoom 0.72) ── */
-.emote-button {
-  border-color: #4a2a10;
-  background: radial-gradient(circle at 72% 24%, #ffe3b0 0%, #e0a25a 22%, #a8642a 55%, #6e3d16 100%);
-  box-shadow:
-    inset -2px 2px 3px rgba(255, 240, 210, 0.55),
-    inset 2px -3px 5px rgba(40, 20, 5, 0.55),
-    0 3px 6px rgba(40, 20, 5, 0.45);
-}
-/* 모바일 — 둥근 버튼 그림(btn_circle_frame.svg) 위에 역할 아이콘(도토리 · 손)을 얹는다(2026-12-04 요청). 판의 가운데가 그림 가운데보다 조금 위라 아래 여백이 더 크다 */
-.m-corner .emote-button,
-.m-corner .m-acorn-button {
-  width: 31.68px;
-  height: 31.68px;
-  padding: 4px 4.5px 5.5px;
+/* ── 둥근 아이콘 버튼 — 감정표현(PC · 모바일 같은 디자인) · 도토리 카드(모바일). 버튼 그림(btn_circle_frame.svg) 위에 역할 아이콘을 얹는다
+   (2026-12-04 요청). 크기는 자리마다 정하고(PC 44px = 설정 톱니, 모바일 31.68px = 톱니 44px × zoom 0.72) 안쪽 여백은 그 폭의 비율이다 —
+   판의 가운데가 그림 가운데보다 조금 위라 아래 여백이 더 크다 ── */
+.emote-button,
+.m-acorn-button {
+  --btn: 34px;
+  width: var(--btn);
+  height: var(--btn);
+  padding: calc(var(--btn) * 0.126) calc(var(--btn) * 0.142) calc(var(--btn) * 0.174);
   border: 0;
   background: url('/ui/btn_circle_frame.svg') center / 100% 100% no-repeat;
   box-shadow: none;
   filter: drop-shadow(0 2px 2px rgba(40, 20, 5, 0.4));
 }
-.m-corner .emote-button[data-open] { filter: brightness(0.78); }
+.emote-button.emote-fab { --btn: 44px; }
+.m-corner .emote-button,
+.m-corner .m-acorn-button { --btn: 31.68px; }
+/* 창이 열려 있는 동안 — 눌린 모습 */
+.emote-button[data-open] { background: url('/ui/btn_circle_frame.svg') center / 100% 100% no-repeat; box-shadow: none; filter: brightness(0.78); }
 
 /* 모바일 정보 카드 툴팁 · 내 정보의 기술 설명(동물 줄을 누르면 — SkillDetailBody, 기술 카드 툴팁과 같은 글자 꾸밈 .skill-tooltip-*) */
 .acorn-sum-tip-skill { margin-bottom: 0.6em; padding-bottom: 0.5em; border-bottom: 1px solid rgba(255, 214, 150, 0.25); }
