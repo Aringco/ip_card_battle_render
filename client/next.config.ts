@@ -3,6 +3,11 @@ import type { NextConfig } from 'next';
 const nextConfig: NextConfig = {
   transpilePackages: ['shared'],
 
+  // `next dev`가 client/AGENTS.md에 AI 도구용 안내문을 써 넣지 않게 한다(16.5부터 켤 때마다 파일이 바뀌었다).
+  // 그 파일의 내용은 우리가 직접 관리한다.
+  agentRules: false,
+  experimental: { agentUpgrade: false },
+
   // 검증용 프로덕션 빌드를 dev 서버와 **다른 폴더**에 쓸 수 있게 한다.
   //
   // 왜 필요한가 — dev 서버가 떠 있는 채로 같은 디렉터리에서 `next build`를 돌리면
