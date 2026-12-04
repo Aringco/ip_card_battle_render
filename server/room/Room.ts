@@ -49,9 +49,11 @@ import { serializeEvents, serializeState } from '../serializer';
 import { isDemoRequest } from '../demo/trigger';
 import { DemoDirector } from '../demo/director';
 import { DEMO_SETTINGS } from '../demo/script';
+import { ComputerPlayer } from './computerPlayer';
 import { LobbyChat } from './lobbyChat';
+import { TurnTimer, turnTimeMs } from './turnTimer';
 import {
-  CPU_NICKNAME, CPU_PLAYER_ID, CPU_SKILL_THINK_MAX_MS, CPU_SKILL_THINK_MIN_MS, CPU_TEAM_NAME, CPU_THINK_MAX_MS, CPU_THINK_MIN_MS,
+  CPU_NICKNAME, CPU_PLAYER_ID, CPU_TEAM_NAME,
   LOBBY_RECONNECT_GRACE_MS, SOLO_ABANDON_MS, normalizeNickname,
 } from './types';
 import type { BotMember, PlayerConnection } from './types';
@@ -84,11 +86,7 @@ export class Room {
   // 시작되면(state !== null) 불변이다.
   private settings: GameSettings = DEFAULT_SETTINGS;
   private state: GameState | null = null;
-  private turnDeadline = 0;
-  // 타이머 게이지 100%에 해당하는 시간 — turnDeadline까지 남은 시간에서 연출 유예를
-  // 뺀 "이번 턴에 실제로 주어진 생각할 시간"이다(ClientGameState.turnTotalMs 참고).
-  private turnTotalMs = 0;
-  private timerHandle: ReturnType<typeof setTimeout> | null = null;
+  private turnTimer = new TurnTimer(() => this.handleTimeout());
   private vsComputer = false;
   // 카드 강화(shared/enhance.ts) — 혼자 놀기는 팀전 1:1에 강화 규칙을 얹어(tryStartGame → initEnhanceGame), 개인전 '강화' 방은
   // 개인전에 얹어(startIndividualGame → initIndividualGame의 enhance) 시작한다.
@@ -99,14 +97,16 @@ export class Room {
    * 시나리오 전문은 저장소 루트의 `DEMO_MODE.md`.
    */
   private demo: DemoDirector | null = null;
-  private computerTimer: ReturnType<typeof setTimeout> | null = null;
-  // 컴퓨터 타이머가 터질 예정인 시각 — 일시정지할 때 "얼마나 남았는지"를 재려면
-  // 핸들만으로는 알 수 없어 따로 기억해둔다.
-  private computerDeadline = 0;
-  // 탐색 봇(AI_BOT=on|shadow) — 컴퓨터가 "생각하는 척" 기다리는 동안 worker에서 미리 계산해 둔 답.
-  // seq는 결정 지점마다 오른다 — 늦게 온 지난 지점의 답을 지금 지점에 쓰지 않는다.
-  private aiSeq = 0;
-  private aiResult: { seq: number; side: SideId; decision: BotDecision | null } | null = null;
+  private computer = new ComputerPlayer({
+    state: () => this.state,
+    // ⚠️ 시연 1·2장은 턴을 넘기지 않으므로 상대 차례가 오지 않는다. 그래도 방어적으로
+    //    막아 둔다 — 여기서 CPU가 한 수라도 두면 대본이 어긋난다.
+    enabled: () => !this.paused && !this.demo && (this.vsComputer || this.bots.size > 0),
+    individual: () => this.mode === 'individual',
+    sideNow: () => this.botSideNow(),
+    levelOf: side => this.botLevelOf(side),
+    apply: (state, events, keepTimer) => this.applyAction(state, events, keepTimer),
+  });
   // 옛 혼자 놀기 대기실(createSoloRoom lobby — 옛 클라이언트) — 개인전 방에 사람은 방장 한 명뿐이고 다른 사람은 들어올 수 없다.
   // 지금 화면은 이것을 쓰지 않는다: 개인전 방이면 어디나 봇을 넣을 수 있다(2026-12-04 통합 설정창).
   private soloLobby = false;
@@ -207,9 +207,6 @@ export class Room {
     this.sendTo(playerId, { type: 'chatHistory', messages: this.chat.log });
   }
 
-  /** 채팅 한 줄을 기록에 남기고 방 전체에 중계한다. */
-  /** 방에서 일어난 일(입장·퇴장·팀 변경 등)을 채팅창에 안내줄로 남긴다. */
-  /** 지금까지의 대화 기록을 한 사람에게만 보낸다(입장·재접속 직후). */
   /** 자리 이름을 화면 표기용으로 — 팀 이름이 아직 없으면 "팀 1"/"팀 2", 관전석은 "관전석". */
   private teamLabel(seat: Seat): string {
     if (seat === PLAYER_SEAT) return '플레이어석';
@@ -896,7 +893,7 @@ export class Room {
     this.resetTimer();
     const clientState = this.snapshot();
     this.broadcast({ type: 'gameStart', state: clientState });
-    this.scheduleComputerActionIfNeeded();
+    this.computer.schedule();
   }
 
   /**
@@ -934,7 +931,7 @@ export class Room {
     this.resetTimer();
     this.broadcast({ type: 'gameStart', state: this.snapshot() });
     // 봇 방 — 첫 차례(또는 첫 도토리 카드 고르기)가 봇이면 곧바로 생각을 시작한다
-    this.scheduleComputerActionIfNeeded();
+    this.computer.schedule();
   }
 
   /** 이 연결이 게임에서 맡은 편 — 팀전은 앉은 팀, 개인전은 시작할 때 붙은 'p1'… 관전자는 null. */
@@ -962,8 +959,8 @@ export class Room {
     if (!this.state) throw new Error('게임이 시작되지 않은 방에서 snapshot을 만들 수 없습니다.');
     const deadline = this.paused
       ? (this.pausedTurnRemainingMs > 0 ? Date.now() + this.pausedTurnRemainingMs : 0)
-      : this.turnDeadline;
-    const totalMs = this.paused ? this.pausedTurnTotalMs : this.turnTotalMs;
+      : this.turnTimer.deadline;
+    const totalMs = this.paused ? this.pausedTurnTotalMs : this.turnTimer.totalMs;
     const snap = serializeState(this.state, deadline, totalMs, this.finalTeamNames(), this.sidePlayerIds ?? this.teamPlayerIds, {
       paused: this.paused,
       pausedBy: this.pausedBy ? { team: this.pausedBy.team, nickname: this.pausedBy.nickname } : null,
@@ -1050,10 +1047,7 @@ export class Room {
       this.sendTo(playerId, { type: 'error', code: 'CARD_NOT_AVAILABLE', message: '고를 수 없는 도토리 카드입니다.' });
       return;
     }
-    this.state = state;
-    if (!acornOfferOpen(this.state)) this.resetTimer(events);
-    this.broadcastResult(events);
-    if (this.state.phase === 'playing') this.scheduleComputerActionIfNeeded(events);
+    this.applyAction(state, events, acornOfferOpen(state));
   }
 
   /** 도토리 카드 리롤 — 그 칸의 후보를 다시 뽑는다. 타이머는 건드리지 않는다(고르는 15초 안에서 쓴다). */
@@ -1099,12 +1093,7 @@ export class Room {
     }
 
     const { state, events } = processPlayerAction(this.state, place);
-    this.state = state;
-    if (this.state.phase === 'ended') this.clearTimer();
-    else this.resetTimer(events);
-    this.broadcastResult(events);
-
-    if (this.state.phase === 'playing') this.scheduleComputerActionIfNeeded(events);
+    this.applyAction(state, events);
   }
 
   /**
@@ -1171,12 +1160,7 @@ export class Room {
       this.sendTo(playerId, { type: 'error', code: 'CARD_NOT_AVAILABLE', message: '선택할 수 없는 기술이거나 대상입니다.' });
       return;
     }
-    this.state = state;
-    if (this.state.phase === 'ended') this.clearTimer();
-    else this.resetTimer(events);
-    this.broadcastResult(events);
-
-    if (this.state.phase === 'playing') this.scheduleComputerActionIfNeeded(events);
+    this.applyAction(state, events);
   }
 
   handlePassSkill(playerId: string): void {
@@ -1200,142 +1184,10 @@ export class Room {
     if (this.demo) return;
 
     const { state, events } = processPass(this.state);
-    this.state = state;
-    if (this.state.phase === 'ended') this.clearTimer();
-    else this.resetTimer(events);
-    this.broadcastResult(events);
-
-    if (this.state.phase === 'playing') this.scheduleComputerActionIfNeeded(events);
-  }
-
-  /**
-   * 싱글 모드 — 컴퓨터(B팀) 차례(장소 클릭 또는 스킬 선택)가 되면 잠시 "생각하는" 척한 뒤
-   * 무작위로 진행한다. lastActionEvents는 방금 브로드캐스트한 액션의 이벤트로, 행동 선택
-   * 차례일 때 그 연출이 화면에서 끝날 때까지 기다리는 데 쓴다(CPU_SKILL_THINK_* 참고).
-   */
-  private scheduleComputerActionIfNeeded(lastActionEvents?: GameEvent[]): void {
-    if (this.paused) return;
-    // ⚠️ 시연 1·2장은 턴을 넘기지 않으므로 상대 차례가 오지 않는다. 그래도 방어적으로
-    //    막아 둔다 — 여기서 CPU가 한 수라도 두면 대본이 어긋난다.
-    if (this.demo) return;
-    if ((!this.vsComputer && this.bots.size === 0) || !this.state || this.state.phase !== 'playing') return;
-    if (this.computerTimer !== null) return;
-    // 지금 봇이 둘 편(옛 혼자 놀기는 B, 봇 방은 자리 주인이 봇인 편) — 없으면 사람 차례다
-    const side = this.botSideNow();
-    if (side === null) return;
-    // 도토리 카드 고르기 — 봇은 고르기 창이 뜬 뒤(직전 연출이 끝난 뒤) 잠시 생각하고 고른다(여럿이면 하나씩 차례로)
-    if (this.state.enhance?.acorn?.offer) {
-      const graceMs = lastActionEvents ? settleGraceMs(lastActionEvents, true) : 0;
-      const acornDelay = graceMs + CPU_SKILL_THINK_MIN_MS + Math.floor(Math.random() * (CPU_THINK_MAX_MS - CPU_SKILL_THINK_MIN_MS));
-      this.requestAiDecision(side, acornDelay);
-      this.startComputerTimer(acornDelay);
-      return;
-    }
-
-    // 행동 선택은 자기가 방금 뽑은 카드의 연출이 끝난 뒤부터 시간을 센다. 장소 선택은
-    // 직전 액션이 이미 상대 턴에 끝나 있으므로 기존대로 처리 시각부터 그대로 센다.
-    // ⚠️ 개인전은 봇끼리 차례가 이어지므로 장소 선택도 직전 연출(앞 봇의 기술 등)을 기다린다 — 안 그러면 연출 도중에 다음 봇이 뽑는다.
-    const isSkillChoice = this.state.pendingChoice === side;
-    const [minMs, maxMs] = isSkillChoice
-      ? [CPU_SKILL_THINK_MIN_MS, CPU_SKILL_THINK_MAX_MS]
-      : [CPU_THINK_MIN_MS, CPU_THINK_MAX_MS];
-    const needsGrace = isSkillChoice || this.mode === 'individual';
-    const graceMs = needsGrace && lastActionEvents ? settleGraceMs(lastActionEvents, !!this.state.enhance) : 0;
-
-    const delay = graceMs + minMs + Math.floor(Math.random() * (maxMs - minMs));
-    this.requestAiDecision(side, delay);
-    this.startComputerTimer(delay);
-  }
-
-  /**
-   * 이 편의 수를 탐색 봇에게 묻는가 — 봇 방은 '어려움' 봇, 옛 혼자 놀기 컴퓨터는 AI_BOT(on · shadow)이 켜져 있을 때.
-   * 쉬움 · 보통은 규칙형이라 묻지 않는다.
-   */
-  private usesSearch(side: SideId): 'on' | 'shadow' | null {
-    if (this.mode === 'individual') return this.botLevelOf(side) === 'hard' ? 'on' : null;
-    const mode = aiMode();
-    return mode === 'off' ? null : mode;
-  }
-
-  /**
-   * 탐색 봇에게 이 결정 지점의 수를 묻는다 — 컴퓨터가 어차피 기다리는 시간(연출 + 생각하는 척) 안에서 worker가 계산하므로
-   * 사람이 느끼는 지연은 늘지 않는다. 그 시간 안에 답이 없으면(바쁨 · 늦음) performComputerAction이 규칙형(보통)으로 둔다.
-   */
-  private requestAiDecision(side: SideId, waitMs: number): void {
-    const seq = ++this.aiSeq;
-    this.aiResult = null;
-    if (!this.state || this.usesSearch(side) === null) return;
-    void getBotPool().decide(this.state, side, waitMs).then(decision => {
-      if (seq === this.aiSeq) this.aiResult = { seq, side, decision };
-    });
-  }
-
-  /** 이번 수 — 탐색 봇을 쓰는 편이고 쓸 수 있는 답이 있으면 그것, 아니면 규칙형의 수(heuristic) */
-  private chooseComputerDecision(side: SideId, heuristic: BotDecision): BotDecision {
-    const mode = this.usesSearch(side);
-    const r = this.aiResult;
-    this.aiResult = null;
-    this.aiSeq++;
-    if (mode === null || !this.state) return heuristic;
-    const pool = getBotPool();
-    if (!r || r.side !== side || r.decision === null) { pool.note('notReady'); return heuristic; }
-    if (!isLegalDecision(this.state, side, r.decision)) { pool.note('illegal'); return heuristic; }
-    if (mode === 'shadow') {
-      pool.note(JSON.stringify(r.decision) === JSON.stringify(heuristic) ? 'shadowSame' : 'shadowDiff');
-      return heuristic;
-    }
-    pool.note('used');
-    return r.decision;
+    this.applyAction(state, events);
   }
 
   /** 컴퓨터가 다음 수를 두기까지의 대기 타이머 — 일시정지 재개에서도 같은 길을 쓴다. */
-  private startComputerTimer(delayMs: number): void {
-    this.computerDeadline = Date.now() + delayMs;
-    this.computerTimer = setTimeout(() => {
-      this.computerTimer = null;
-      this.performComputerAction();
-    }, delayMs);
-  }
-
-  private performComputerAction(): void {
-    if (!this.state || this.state.phase !== 'playing') return;
-
-    let result: { state: GameState; events: ReturnType<typeof processPlayerAction>['events'] };
-    // 먼저 기존 컴퓨터의 수를 정해 두고(탐색 봇이 꺼져 있거나 답이 없을 때 그대로 쓴다), chooseComputerDecision이 최종 수를 고른다
-    // (도토리 카드 고르기가 떠 있는데 봇이 모두 골랐으면 null — 사람이 고를 때까지 기다린다)
-    const side = this.botSideNow();
-    if (side === null) return;
-    // 어려움 봇이 답을 못 받으면 보통으로 대신 둔다(쉬움으로 떨어지지 않게)
-    const level = this.botLevelOf(side) === 'easy' ? 'easy' : 'normal';
-    const heuristic = heuristicDecision(this.state, side, Math.random, level);
-    if (heuristic === null) return;
-    const decision = this.chooseComputerDecision(side, heuristic);
-
-    if (decision.kind === 'acorn') {
-      // 고르기가 닫히지 않았으면(사람 · 다른 봇이 아직) 타이머는 그대로 둔다
-      result = processAcornPick(this.state, side, decision.id);
-      this.state = result.state;
-      if (!acornOfferOpen(this.state)) this.resetTimer(result.events);
-      this.broadcastResult(result.events);
-      if (this.state.phase === 'playing') this.scheduleComputerActionIfNeeded(result.events);
-      return;
-    }
-    if (decision.kind === 'skill') {
-      result = processSkillChoice(this.state, decision.animal, decision.target);
-      // 엔진이 받지 않았으면(대상이 틀렸다 등) 이벤트가 없다 — 빈 actionResult는 화면이 "재접속"으로 읽으므로 턴을 마친다
-      if (result.events.length === 0) result = processPass(this.state);
-    }
-    else if (decision.kind === 'pass') result = processPass(this.state);
-    else result = processPlayerAction(this.state, decision.place);
-
-    this.state = result.state;
-    if (this.state.phase === 'ended') this.clearTimer();
-    else this.resetTimer(result.events);
-    this.broadcastResult(result.events);
-
-    if (this.state.phase === 'playing') this.scheduleComputerActionIfNeeded(result.events);
-  }
-
   handleTimeout(): void {
     if (!this.state || this.state.phase !== 'playing') return;
 
@@ -1359,7 +1211,21 @@ export class Room {
     const clientState = this.snapshot();
     this.broadcast({ type: 'actionResult', events: clientEvents, state: clientState });
 
-    if (this.state.phase === 'playing') this.scheduleComputerActionIfNeeded(events);
+    if (this.state.phase === 'playing') this.computer.schedule(events);
+  }
+
+  /**
+   * 엔진이 낸 결과를 방에 반영한다 — 상태 → 시계 → 방송 → 다음 봇. 사람의 수와 봇의 수가 같은 길을 지난다.
+   * keepTimer — 도토리 카드를 아직 고르는 중이면 시계(15초)를 그대로 둔다.
+   */
+  private applyAction(state: GameState, events: GameEvent[], keepTimer = false): void {
+    this.state = state;
+    if (!keepTimer) {
+      if (state.phase === 'ended') this.clearTimer();
+      else this.resetTimer(events);
+    }
+    this.broadcastResult(events);
+    if (state.phase === 'playing') this.computer.schedule(events);
   }
 
   private broadcastResult(events: ReturnType<typeof processPlayerAction>['events']): void {
@@ -1372,17 +1238,8 @@ export class Room {
   // ─── 타이머 ──────────────────────────────────────────────────────────────
 
   /**
-   * 카드 선택(장소 클릭) 대기 중이면 settings.drawTimeSec을, 행동 선택 대기 중이면
-   * settings.actionTimeSec을 기본으로 쓴다. 지금 막 시작된 턴에 실용신양 스킬 또는
-   * 도토리 축제로 예약해둔 추가 뽑기가 있다면 그 합계만큼(뽑기 1회당 10초) 시간을
-   * 더 준다 — "이번에 결정해야 할 팀"의 예약된 추가 뽑기 수를 기준으로 계산하며,
-   * 행동 선택 대기 중에는 그 팀이 이미 이번 액션에서 소모했으므로 자연히 0이 되어
-   * 순수 actionTimeSec으로 돌아간다. 고를 수 있는 행동이 하나도 없으면 게임 템포가
-   * 늘어지지 않도록 훨씬 짧은 settings.noActionTimeSec을 쓴다.
-   *
-   * 여기까지가 "플레이어가 실제로 쓸 수 있는 생각할 시간"(turnTotalMs)이고, 그 위에
-   * 직전 액션의 연출이 재생되는 동안의 유예(settleGraceMs)를 얹어 실제 타임아웃
-   * 시각을 잡는다 — 연출 때문에 아직 조작할 수 없는 시간까지 제한시간에서 깎이면
+   * 다음 결정의 시계를 새로 건다 — 생각할 시간(turnTimeMs) 위에 직전 액션의 연출이 재생되는 동안의 유예(settleGraceMs)를
+   * 얹어 실제 타임아웃 시각을 잡는다. 연출 때문에 아직 조작할 수 없는 시간까지 제한시간에서 깎이면
    * 화면의 카운트다운이 설정값보다 적은 숫자에서 시작해버리기 때문이다.
    */
   private resetTimer(events: GameEvent[] = []): void {
@@ -1391,44 +1248,14 @@ export class Room {
     // ⚠️ 시연에는 턴 타이머를 걸지 않는다. 진행자가 설명하는 30초 사이에
     //    handleTimeout이 대신 장소를 골라 버리면 대본이 통째로 어긋난다.
     if (this.demo) return;
-    const settings = this.state.settings;
-    const waitingTeam = this.state.pendingChoice ?? this.state.activeTeam;
-    const pendingDraws =
-      this.state.teams[waitingTeam].pendingExtraDraws + this.state.teams[waitingTeam].pendingFestivalDraws;
-    // 배율이 실린 예약 뽑기가 턴 제한시간을 무한정 늘리지 않도록, 시간 연장 계산에는
-    // 상한을 둔다(실제 뽑기 횟수 자체는 이 상한과 무관하게 그대로 진행된다).
-    const timerDraws = Math.min(pendingDraws, SHEEP_TIMER_EXTRA_DRAW_CAP);
-
-    const noEligibleChoice =
-      this.state.pendingChoice != null &&
-      eligibleAnimals(this.state, this.state.pendingChoice).length === 0;
-
-    const baseSec = this.state.pendingChoice != null ? settings.actionTimeSec : settings.drawTimeSec;
-    // 도토리 카드 고르기 — 15초(ACORN_PICK_SEC). 지나면 handleTimeout → processTimeout이 남은 사람 몫을 대신 고른다
-    const totalMs = acornOfferOpen(this.state)
-      ? ACORN_PICK_SEC * 1000
-      : noEligibleChoice
-      ? settings.noActionTimeSec * 1000
-      : (baseSec + SHEEP_EXTRA_TIME_PER_DRAW_SEC * timerDraws) * 1000;
-    const durationMs = totalMs + settleGraceMs(events, !!this.state?.enhance) + SETTLE_GRACE_MARGIN_MS;
-
-    this.turnTotalMs = totalMs;
-    this.turnDeadline = Date.now() + durationMs;
-    this.timerHandle = setTimeout(() => this.handleTimeout(), durationMs);
+    const totalMs = turnTimeMs(this.state);
+    this.turnTimer.start(totalMs, totalMs + settleGraceMs(events, !!this.state.enhance) + SETTLE_GRACE_MARGIN_MS);
   }
 
+  /** 턴 시계와 봇의 다음 수를 함께 걷는다 — 하나만 걷으면 봇이 두 번 둔다 */
   private clearTimer(): void {
-    if (this.timerHandle !== null) {
-      clearTimeout(this.timerHandle);
-      this.timerHandle = null;
-    }
-    if (this.computerTimer !== null) {
-      clearTimeout(this.computerTimer);
-      this.computerTimer = null;
-    }
-    // 종료된 게임의 스냅샷·재접속에 유령 카운트다운이 실리지 않도록 초기화한다.
-    this.turnDeadline = 0;
-    this.turnTotalMs = 0;
+    this.turnTimer.clear();
+    this.computer.clear();
   }
 
   // ─── 일시정지 · 항복 · 나가기 ─────────────────────────────────────────────
@@ -1669,10 +1496,9 @@ export class Room {
    */
   private applyPause(by: { playerId: string; team: SideId; nickname: string }): void {
     if (!this.state || this.state.phase !== 'playing' || this.paused) return;
-    this.pausedTurnRemainingMs = this.turnDeadline === 0 ? 0 : Math.max(0, this.turnDeadline - Date.now());
-    this.pausedTurnTotalMs = this.turnTotalMs;
-    this.pausedCpuRemainingMs =
-      this.computerTimer !== null ? Math.max(0, this.computerDeadline - Date.now()) : null;
+    this.pausedTurnRemainingMs = this.turnTimer.deadline === 0 ? 0 : Math.max(0, this.turnTimer.deadline - Date.now());
+    this.pausedTurnTotalMs = this.turnTimer.totalMs;
+    this.pausedCpuRemainingMs = this.computer.remaining();
     this.clearTimer(); // ⚠️ turnDeadline·turnTotalMs를 0으로 되돌린다 — 위에서 먼저 챙긴 이유다.
     this.paused = true;
     this.pausedBy = by;
@@ -1731,15 +1557,13 @@ export class Room {
 
     if (this.state && this.state.phase === 'playing') {
       if (turnMs > 0) {
-        this.turnTotalMs = totalMs;
-        this.turnDeadline = Date.now() + turnMs;
-        this.timerHandle = setTimeout(() => this.handleTimeout(), turnMs);
+        this.turnTimer.start(totalMs, turnMs);
       } else {
         // 남은 시간이 0이면(멈추기 직전에 이미 다 써버린 경우) 그 턴을 그대로 시간초과로
         // 날리지 않고 새로 시간을 준다 — 멈춰 있는 동안에는 아무도 생각할 수 없었다.
         this.resetTimer();
       }
-      if (cpuMs !== null) this.startComputerTimer(cpuMs);
+      if (cpuMs !== null) this.computer.start(cpuMs);
     }
 
     this.broadcast({ type: 'pauseState', state: this.snapshot() });
@@ -1824,7 +1648,7 @@ export class Room {
     }
     this.broadcast({ type: 'actionResult', events: serializeEvents(events), state: this.snapshot() });
     // 봇 방 — 항복한 사람의 차례가 봇에게 넘어갔으면 봇이 이어서 둔다(resetTimer가 컴퓨터 타이머도 걷었다)
-    if (state.phase === 'playing') this.scheduleComputerActionIfNeeded(events);
+    if (state.phase === 'playing') this.computer.schedule(events);
   }
 
   /**
