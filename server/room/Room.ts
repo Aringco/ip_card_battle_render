@@ -13,18 +13,12 @@ import {
   initIndividualGame,
   initEnhanceGame,
 } from '../engine/gameEngine';
-import { eligibleAnimals } from '../engine/skills';
 import { acornOfferOpen } from '../engine/acorn';
-import type { GameEvent, GameSettings, GameState, LobbyChatMessage } from 'shared';
+import type { GameEvent, GameSettings, GameState } from 'shared';
 import {
-  SHEEP_EXTRA_TIME_PER_DRAW_SEC,
-  SHEEP_TIMER_EXTRA_DRAW_CAP,
-  randomNickname,
   randomTeamName,
-  NICKNAME_MAX_LEN,
   TEAM_NAME_MAX_LEN,
   CHAT_MAX_LEN,
-  CHAT_HISTORY_MAX,
   CHAT_MIN_INTERVAL_MS,
   EMOTE_MIN_INTERVAL_MS,
   emoteById,
@@ -34,23 +28,22 @@ import {
   PLAYER_COLORS,
   INDIVIDUAL_MAX_PLAYERS,
   INDIVIDUAL_MIN_PLAYERS,
-  PAUSE_REQUEST_TIMEOUT_SEC,
-  INDIVIDUAL_PAUSE_VOTE_SEC,
   isPlayingSeat,
   isTeamSeat,
   clampSettings,
-  ANIMALS,
-  THRESHOLDS,
   clampEnhanceSettings,
 } from 'shared';
-import { ACORN_PICK_SEC, BOT_LEVEL_LABEL, DEFAULT_BOT_LEVEL, isBotLevel } from 'shared';
+import { BOT_LEVEL_LABEL, DEFAULT_BOT_LEVEL, isBotLevel } from 'shared';
 import type { BotLevel } from 'shared';
 import { serializeEvents, serializeState } from '../serializer';
 import { isDemoRequest } from '../demo/trigger';
 import { DemoDirector } from '../demo/director';
 import { DEMO_SETTINGS } from '../demo/script';
+import { BotRoster } from './botRoster';
 import { ComputerPlayer } from './computerPlayer';
 import { LobbyChat } from './lobbyChat';
+import { PauseController } from './pauseController';
+import type { PauseContext } from './pauseController';
 import { TurnTimer, turnTimeMs } from './turnTimer';
 import {
   CPU_NICKNAME, CPU_PLAYER_ID, CPU_TEAM_NAME,
@@ -58,8 +51,6 @@ import {
 } from './types';
 import type { BotMember, PlayerConnection } from './types';
 import { SETTLE_GRACE_MARGIN_MS, settleGraceMs } from '../settleTiming';
-import { aiMode, getBotPool } from '../ai/pool';
-import { heuristicDecision, isLegalDecision, type BotDecision } from '../ai/searchBot';
 
 export { LOBBY_RECONNECT_GRACE_MS, SOLO_ABANDON_MS };
 
@@ -101,7 +92,7 @@ export class Room {
     state: () => this.state,
     // ⚠️ 시연 1·2장은 턴을 넘기지 않으므로 상대 차례가 오지 않는다. 그래도 방어적으로
     //    막아 둔다 — 여기서 CPU가 한 수라도 두면 대본이 어긋난다.
-    enabled: () => !this.paused && !this.demo && (this.vsComputer || this.bots.size > 0),
+    enabled: () => !this.pause.paused && !this.demo && (this.vsComputer || this.bots.size > 0),
     individual: () => this.mode === 'individual',
     sideNow: () => this.botSideNow(),
     levelOf: side => this.botLevelOf(side),
@@ -110,44 +101,30 @@ export class Room {
   // 옛 혼자 놀기 대기실(createSoloRoom lobby — 옛 클라이언트) — 개인전 방에 사람은 방장 한 명뿐이고 다른 사람은 들어올 수 없다.
   // 지금 화면은 이것을 쓰지 않는다: 개인전 방이면 어디나 봇을 넣을 수 있다(2026-12-04 통합 설정창).
   private soloLobby = false;
-  private bots = new Map<string, BotMember>(); // botId → 봇
-  private botSeq = 0;
+  private bots = new BotRoster();
   // 봇 방에서 유일한 사람이 멈춘 채 떠났을 때의 정리 타이머(SOLO_ABANDON_MS)
   private abandonTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // ─── 일시정지 ────────────────────────────────────────────────────────────
-  // 멈춰 있는 동안 서버에는 **타이머가 하나도 걸려 있지 않다.** 남은 시간을 아래 두
-  // 값에 보관했다가 재개할 때 그대로 이어 붙인다 — 데드라인을 그대로 둔 채 타이머만
-  // 멈추면, 재개 순간 이미 지난 시각이 되어 턴이 곧바로 시간초과로 날아간다.
-  private paused = false;
-  private pausedBy: { playerId: string; team: SideId; nickname: string } | null = null;
-  private pausedTurnRemainingMs = 0;
-  // 게이지 100%에 해당하는 시간도 함께 보관한다 — clearTimer가 turnTotalMs까지 0으로
-  // 되돌리기 때문이다(게임이 끝난 방의 스냅샷에 유령 카운트다운이 실리지 않게 하려고).
-  // 이 값을 챙기지 않으면 멈춘 동안의 게이지 폭이 0이 되고, 재개한 뒤에도 0으로 남아
-  // 남은 시간이 1초에 고정된 채 얼어붙는다(TurnTimer가 maxSeconds로 잘라 표시한다).
-  private pausedTurnTotalMs = 0;
-  private pausedCpuRemainingMs: number | null = null;
-  // 대답을 기다리는 중인 요청(멀티 플레이 전용). kind 'pause'는 일시정지 요청(묻는 동안에도 판은 멈춰 있다),
-  // 'resume'은 개인전에서 멈추지 않은 사람이 낸 다시 시작 요청(이미 멈춘 판에서 묻는다).
-  // waiting은 아직 답하지 않은 사람들(개인전 — **전원**이 수락해야 성립한다). 팀전은 null이고 한 사람의 답으로 정해진다.
-  private pauseRequest: {
-    playerId: string;
-    team: SideId;
-    nickname: string;
-    kind: 'pause' | 'resume';
-    waiting: Set<string> | null;
-    deadline: number;
-  } | null = null;
-  private pauseRequestTimer: ReturnType<typeof setTimeout> | null = null;
-  // 팀마다 쓴 일시정지 횟수(settings.pauseMaxCount까지). **요청하는 순간** 하나 깎는다 —
-  // 상대가 고르는 20초 동안에도 판은 이미 멈춰 있으므로, 수락 여부와 무관하게 그 요청
-  // 자체가 판을 멈춘 것이다. 깎지 않으면 거절당할 때마다 다시 요청해 판을 계속 얼릴 수 있다.
-  private pauseUsed: Record<SideId, number> = { A: 0, B: 0 };
-  // 한 번의 일시정지가 settings.pauseMaxMin을 넘기면 서버가 대신 풀어준다 — 멈춘 팀이
-  // 자리를 뜨면 상대가 영영 기다리게 되기 때문이다. 남은 시간은 화면 카운트다운에도 쓴다.
-  private pauseAutoResumeTimer: ReturnType<typeof setTimeout> | null = null;
-  private pauseAutoResumeDeadline = 0;
+  private pause = new PauseController(this.pauseContext());
+
+  private pauseContext(): PauseContext {
+    const room = this;
+    return {
+      get state() { return room.state; },
+      get players() { return room.players; },
+      get turnTimer() { return room.turnTimer; },
+      get computer() { return room.computer; },
+      get unlimited() { return room.vsComputer; },
+      playingMember: id => room.playingMember(id),
+      sideOf: p => room.sideOf(p),
+      connectedHumansOf: side => room.connectedHumansOf(side),
+      resetTimer: () => room.resetTimer(),
+      clearTimer: () => room.clearTimer(),
+      sendTo: (id, msg) => room.sendTo(id, msg),
+      broadcast: msg => room.broadcast(msg),
+      snapshot: () => room.snapshot(),
+    };
+  }
 
   constructor(
     readonly roomId: string,
@@ -407,25 +384,9 @@ export class Room {
   }
 
   private createBot(level: BotLevel): BotMember {
-    const taken = new Set<string>([...this.players.values()].map(p => p.nickname));
-    for (const b of this.bots.values()) taken.add(b.nickname);
-    let n = 1;
-    while (taken.has(`🤖 봇 ${n}`)) n++;
-    const bot: BotMember = {
-      botId: `bot:${++this.botSeq}`,
-      memberId: this.nextMemberId(),
-      nickname: `🤖 봇 ${n}`,
-      color: this.firstFreeColor(),
-      level,
-    };
-    this.bots.set(bot.botId, bot);
+    const bot = this.bots.create(level, this.nextMemberId(), this.firstFreeColor(), [...this.players.values()].map(p => p.nickname));
     this.teamPlayerIds[PLAYER_SEAT].push(bot.botId);
     return bot;
-  }
-
-  private findBotByMemberId(memberId: string): BotMember | undefined {
-    for (const b of this.bots.values()) if (b.memberId === memberId) return b;
-    return undefined;
   }
 
   /** 봇 넣기 — 개인전 대기실의 방장만, 플레이어석이 남아 있을 때만(팀전 봇은 아직 없다) */
@@ -443,7 +404,7 @@ export class Room {
   /** 봇 난이도 바꾸기 */
   setBotLevel(playerId: string, targetMemberId: string, level: BotLevel): void {
     if (!this.requireHost(playerId) || !isBotLevel(level)) return;
-    const bot = this.findBotByMemberId(targetMemberId);
+    const bot = this.bots.byMemberId(targetMemberId);
     if (!bot || bot.level === level) return;
     bot.level = level;
     this.broadcastLobbyState();
@@ -715,7 +676,7 @@ export class Room {
   /** 참가자를 방에서 내보낸다. 대상에게는 kicked를 보내 클라이언트가 홈으로 돌아가게 한다. */
   kickPlayer(playerId: string, targetMemberId: string): void {
     if (!this.requireHost(playerId)) return;
-    const bot = this.findBotByMemberId(targetMemberId);
+    const bot = this.bots.byMemberId(targetMemberId);
     if (bot) { this.removeBot(bot); return; }
     const target = this.findByMemberId(targetMemberId);
     if (!target) {
@@ -919,13 +880,12 @@ export class Room {
     // 사람이 나 하나뿐이면 혼자 놀기다 — 일시정지 무제한 · 끊겨도 멈춘 채로(기다리게 할 사람이 없다). 둘부터는 여느 개인전처럼 묻는다.
     this.vsComputer = this.players.size === 1;
     this.state = initIndividualGame(sides, Math.random, this.settings, this.enhance);
+    this.pause.start(sides.map(s => s.side));
     this.sidePlayerIds = {};
     this.playerSide.clear();
-    this.pauseUsed = {};
     sides.forEach((s, i) => {
       this.sidePlayerIds![s.side] = [seated[i].playerId];
       this.playerSide.set(seated[i].playerId, s.side);
-      this.pauseUsed[s.side] = 0;
     });
 
     this.resetTimer();
@@ -957,23 +917,8 @@ export class Room {
    */
   private snapshot() {
     if (!this.state) throw new Error('게임이 시작되지 않은 방에서 snapshot을 만들 수 없습니다.');
-    const deadline = this.paused
-      ? (this.pausedTurnRemainingMs > 0 ? Date.now() + this.pausedTurnRemainingMs : 0)
-      : this.turnTimer.deadline;
-    const totalMs = this.paused ? this.pausedTurnTotalMs : this.turnTimer.totalMs;
-    const snap = serializeState(this.state, deadline, totalMs, this.finalTeamNames(), this.sidePlayerIds ?? this.teamPlayerIds, {
-      paused: this.paused,
-      pausedBy: this.pausedBy ? { team: this.pausedBy.team, nickname: this.pausedBy.nickname } : null,
-      pendingAnswer: this.pauseRequest?.kind === 'pause',
-      resumeVote: this.pauseRequest?.kind === 'resume'
-        ? { team: this.pauseRequest.team, nickname: this.pauseRequest.nickname, remainingMs: Math.max(0, this.pauseRequest.deadline - Date.now()) }
-        : null,
-      used: { ...this.pauseUsed },
-      unlimited: this.vsComputer,
-      // 절대 시각이 아니라 **남은 ms**를 보낸다 — 턴 타이머와 같은 이유다(CLAUDE.md의
-      // "턴 타이머를 화면에 그리는 규칙 3가지" 참고). 멈춰 있지 않으면 0.
-      remainingMs: this.paused ? Math.max(0, this.pauseAutoResumeDeadline - Date.now()) : 0,
-    });
+    const { deadline, totalMs } = this.pause.paused ? this.pause.clock() : this.turnTimer;
+    const snap = serializeState(this.state, deadline, totalMs, this.finalTeamNames(), this.sidePlayerIds ?? this.teamPlayerIds, this.pause.view());
     // ⚠️ 재접속(gameSnapshot)도 이 경로를 쓴다 — 여기서 빠뜨리면 시연 중 F5를 눌렀을 때
     //    화면만 평범한 게임으로 돌아가 장소가 전부 열린다.
     if (this.demo) snap.demo = this.demo.view();
@@ -1019,7 +964,7 @@ export class Room {
    * 경우가 있다 — 그걸 받아주면 멈춘 채로 판이 흘러가 버린다.
    */
   private rejectIfPaused(playerId: string): boolean {
-    if (!this.paused) return false;
+    if (!this.pause.paused) return false;
     this.sendTo(playerId, { type: 'error', code: 'PAUSE_UNAVAILABLE', message: '게임이 일시정지 중입니다.' });
     return true;
   }
@@ -1110,7 +1055,7 @@ export class Room {
     // ⚠️ 멈춰 있는 동안에는 받지 않는다. 화면은 멈춤 창이 덮고 있지만 **키보드는 덮이지
     //    않는다** — 진행자가 질문에 답하다 무심코 스페이스를 누르면 창 뒤에서 대본이
     //    한 걸음 나아가 버린다(화면에서 잠근 것은 서버에서도 잠근다 — 주의 12).
-    if (this.paused) return;
+    if (this.pause.paused) return;
     if (playerId !== this.expectedPlayerId('A')) return;
 
     if (this.state.phase === 'ended') {
@@ -1125,7 +1070,7 @@ export class Room {
   /** 시연 4장 — 볼 장면(강탈승·회복승·패배)을 골랐다. */
   handleDemoScene(playerId: string, key: string): void {
     if (!this.demo || !this.state || this.state.phase !== 'playing') return;
-    if (this.paused) return; // 1·2·3 키도 멈춤 창을 뚫고 들어온다 — 위와 같은 이유다
+    if (this.pause.paused) return; // 1·2·3 키도 멈춤 창을 뚫고 들어온다 — 위와 같은 이유다
     if (playerId !== this.expectedPlayerId('A')) return;
     this.broadcastResult(this.demo.chooseScene(this.state, key));
   }
@@ -1260,6 +1205,18 @@ export class Room {
 
   // ─── 일시정지 · 항복 · 나가기 ─────────────────────────────────────────────
 
+  handlePauseRequest(playerId: string): void {
+    this.pause.request(playerId);
+  }
+
+  handlePauseRespond(playerId: string, accept: boolean): void {
+    this.pause.respond(playerId, accept);
+  }
+
+  handleResume(playerId: string): void {
+    this.pause.resume(playerId);
+  }
+
   /** 그 자리에 실제로 앉아 게임을 뛰고 있는 사람인지 — 아니면 이유를 알려주고 null. */
   private playingMember(playerId: string): PlayerConnection | null {
     const p = this.players.get(playerId);
@@ -1279,321 +1236,6 @@ export class Room {
   }
 
   /**
-   * 일시정지 요청.
-   *
-   * 상대 팀에 사람이 한 명도 없으면(싱글 모드이거나 상대가 전부 끊긴 경우) 물어볼
-   * 사람이 없으므로 곧바로 멈춘다. 있으면 그 사람들에게 물어보는데, **묻는 동안에도
-   * 판은 이미 멈춰 있다** — 답을 기다리는 PAUSE_REQUEST_TIMEOUT_SEC 동안 시계가 계속
-   * 흐르면, 요청을 띄운 쪽은 창에 가려 아무것도 못 하는 사이 자기 턴이 시간초과로
-   * 날아가고 답하는 쪽도 판을 보지 못한 채 시간을 잃는다. 거절·무응답이면
-   * `settlePauseRequest`가 그 즉시 풀어주고, **멈춰 있던 동안 흐른 시간은 남은 시간에서
-   * 깎이지 않는다**(applyPause/applyResume이 남은 시간을 그대로 보관했다 이어 붙인다).
-   */
-  handlePauseRequest(playerId: string): void {
-    if (!this.state || this.state.phase !== 'playing') {
-      this.sendTo(playerId, { type: 'error', code: 'GAME_NOT_STARTED', message: '진행 중인 게임이 없습니다.' });
-      return;
-    }
-    const p = this.playingMember(playerId);
-    if (!p) return;
-    const side = this.sideOf(p);
-    if (side === null) return;
-    // 개인전에서 순위가 정해진 사람은 이미 판에서 빠진 관전자와 같다 — 남은 사람들의 판을 멈출 수 없다.
-    if (this.state.mode === 'individual' && this.state.teams[side]?.finish) {
-      this.sendTo(playerId, { type: 'error', code: 'PAUSE_UNAVAILABLE', message: '순위가 정해진 뒤에는 일시정지를 쓸 수 없습니다.' });
-      return;
-    }
-    if (this.paused) return; // 이미 멈춰 있다 — 화면은 곧 pauseState로 맞춰진다
-    if (this.pauseRequest) {
-      this.sendTo(playerId, { type: 'error', code: 'PAUSE_UNAVAILABLE', message: '이미 일시정지 요청이 진행 중입니다.' });
-      return;
-    }
-    // 팀마다 정해진 횟수까지만. 0으로 둔 방에서는 아무도 멈출 수 없다.
-    // ⚠️ 혼자 놀기는 제한이 없다 — 기다리게 할 상대가 없으니 제한이 보호하는 것이 없고,
-    //    그래서 로비에서도 이 두 항목을 아예 보여주지 않는다(GameRulesFields의 hidePause).
-    const maxCount = this.vsComputer ? Infinity : this.state.settings.pauseMaxCount;
-    if ((this.pauseUsed[side] ?? 0) >= maxCount) {
-      this.sendTo(playerId, {
-        type: 'error',
-        code: 'PAUSE_UNAVAILABLE',
-        message: maxCount === 0 ? '이 방은 일시정지를 쓸 수 없습니다.' : `일시정지를 ${maxCount}번 모두 썼습니다.`,
-      });
-      return;
-    }
-    // ⚠️ 횟수는 **여기서** 깎는다(수락된 뒤가 아니라). 묻는 20초 동안에도 판이 멈추므로,
-    // 거절당할 때마다 다시 요청하면 횟수 제한이 무의미해진다.
-    this.pauseUsed[side] = (this.pauseUsed[side] ?? 0) + 1;
-
-    // 개인전 — 판에 남은 다른 사람 **전원**에게 묻는다(2026-10-30 — 그 전에는 묻지 않고 즉시 멈췄다). 모두 수락해야 멈춘 채로 남고,
-    // 한 명이라도 거절하거나 INDIVIDUAL_PAUSE_VOTE_SEC 안에 다 답하지 않으면 풀린다. 묻는 동안의 시간은 일시정지 시간에서 빠진다.
-    const individual = this.state.mode === 'individual';
-    const askable = individual
-      ? this.askableIndividuals(playerId)
-      : this.connectedHumansOf(p.team === 'A' ? 'B' : 'A');
-    if (askable.length === 0) {
-      this.applyPause({ playerId, team: side, nickname: p.nickname });
-      return;
-    }
-
-    const timeoutMs = (individual ? INDIVIDUAL_PAUSE_VOTE_SEC : PAUSE_REQUEST_TIMEOUT_SEC) * 1000;
-    this.pauseRequest = {
-      playerId,
-      team: side,
-      nickname: p.nickname,
-      kind: 'pause',
-      waiting: individual ? new Set(askable.map(o => o.playerId)) : null,
-      deadline: Date.now() + timeoutMs,
-    };
-    // 답을 기다리는 동안에도 멈춰 둔다(위 주석 참고). pauseState를 먼저 보내야 요청
-    // 창이 뜬 화면의 뒤쪽 판이 이미 회색으로 죽어 있어, 무엇을 고르는 중인지 읽힌다.
-    this.applyPause({ playerId, team: side, nickname: p.nickname });
-    for (const o of askable) {
-      this.sendTo(o.playerId, { type: 'pauseRequest', fromTeam: side, fromNickname: p.nickname, timeoutMs, kind: 'pause' });
-    }
-    this.pauseRequestTimer = setTimeout(() => this.settlePauseRequest(false, 'timeout'), timeoutMs);
-  }
-
-  /** 개인전에서 수락을 물을 사람 — 순위가 정해지지 않은 편의, 지금 접속해 있는, 나 아닌 사람(관전자는 자리가 없어 빠진다). */
-  private askableIndividuals(exceptPlayerId: string): PlayerConnection[] {
-    const state = this.state;
-    if (!state) return [];
-    return state.turnOrder
-      .filter(side => !state.teams[side]?.finish)
-      .flatMap(side => this.connectedHumansOf(side))
-      .filter(o => o.playerId !== exceptPlayerId);
-  }
-
-  /**
-   * 요청받은 쪽의 대답. 요청한 사람(팀)은 자기 요청에 스스로 답할 수 없다.
-   * 팀전은 한 사람의 답으로 정해지고, 개인전은 물어본 사람 **전원**이 수락해야 성립한다(한 명이라도 거절하면 그 자리에서 끝).
-   */
-  handlePauseRespond(playerId: string, accept: boolean): void {
-    const req = this.pauseRequest;
-    if (!req) return;
-    const p = this.playingMember(playerId);
-    if (!p || this.sideOf(p) === req.team) return;
-    if (req.waiting) {
-      if (!req.waiting.has(playerId)) return;
-      if (!accept) {
-        this.settlePauseRequest(false, 'declined');
-        return;
-      }
-      req.waiting.delete(playerId);
-      if (req.waiting.size === 0) this.settlePauseRequest(true, 'accepted');
-      return;
-    }
-    this.settlePauseRequest(accept, accept ? 'accepted' : 'declined');
-  }
-
-  /**
-   * 개인전 투표에서 한 사람이 빠졌다(연결 끊김 · 항복 · 나가기). 요청한 사람이면 요청이 취소되고,
-   * 답할 사람이면 그 사람을 빼고 — 남은 사람이 모두 이미 수락했으면 그 자리에서 성립한다.
-   */
-  private dropFromPauseVote(playerId: string): void {
-    const req = this.pauseRequest;
-    if (!req) return;
-    if (req.playerId === playerId) {
-      this.settlePauseRequest(false, 'cancelled');
-      return;
-    }
-    if (req.waiting?.delete(playerId) && req.waiting.size === 0) this.settlePauseRequest(true, 'accepted');
-  }
-
-  /**
-   * 멈춘 게임을 다시 시작한다. **멈춘 사람(팀)은 곧바로** 푼다 — 팀전에서 상대가 곧바로 풀어버릴 수
-   * 있으면 일시정지가 아무 의미도 없기 때문이다(그 팀이 전부 끊기면 handleDisconnect가
-   * 대신 풀어주므로 판이 영영 멈춰 있을 일은 없다).
-   * 개인전에서는 멈추지 않은 사람도 누를 수 있다 — 그 사람을 뺀 나머지 전원에게 INDIVIDUAL_PAUSE_VOTE_SEC 동안 수락을 묻고,
-   * 모두 수락하면 다시 시작한다(2026-10-30). 이 시간은 일시정지 시간 안에서 흐른다 — 자동 재개 시각이 먼저 오면 답과 무관하게 풀린다.
-   */
-  handleResume(playerId: string): void {
-    if (!this.paused || !this.state) return;
-    const p = this.players.get(playerId);
-    if (!p) return;
-    // 상대가 아직 고르는 중이면 풀지 않는다 — 그 시간은 "멈춤"이 아니라 "묻는 중"이고,
-    // 여기서 풀어버리면 답이 도착했을 때 이미 흐르는 판을 다시 멈추게 된다.
-    if (this.pauseRequest?.kind === 'pause') {
-      this.sendTo(playerId, { type: 'error', code: 'PAUSE_UNAVAILABLE', message: '상대의 답을 기다리는 중입니다.' });
-      return;
-    }
-    const side = this.sideOf(p);
-    if (!this.pausedBy || side === this.pausedBy.team) {
-      this.applyResume();
-      return;
-    }
-    if (this.state.mode !== 'individual') {
-      this.sendTo(playerId, { type: 'error', code: 'PAUSE_UNAVAILABLE', message: '일시정지를 요청한 쪽만 다시 시작할 수 있습니다.' });
-      return;
-    }
-    // 개인전 — 순위가 정해진 사람 · 관전자는 판을 다시 열 수 없다
-    if (side === null || this.state.teams[side]?.finish) {
-      this.sendTo(playerId, { type: 'error', code: 'PAUSE_UNAVAILABLE', message: '판에 남은 사람만 다시 시작을 요청할 수 있어요.' });
-      return;
-    }
-    if (this.pauseRequest) {
-      this.sendTo(playerId, { type: 'error', code: 'PAUSE_UNAVAILABLE', message: '이미 다시 시작 요청이 진행 중이에요.' });
-      return;
-    }
-    const askable = this.askableIndividuals(playerId);
-    if (askable.length === 0) {
-      this.applyResume();
-      return;
-    }
-    const timeoutMs = INDIVIDUAL_PAUSE_VOTE_SEC * 1000;
-    this.pauseRequest = {
-      playerId,
-      team: side,
-      nickname: p.nickname,
-      kind: 'resume',
-      waiting: new Set(askable.map(o => o.playerId)),
-      deadline: Date.now() + timeoutMs,
-    };
-    for (const o of askable) {
-      this.sendTo(o.playerId, { type: 'pauseRequest', fromTeam: side, fromNickname: p.nickname, timeoutMs, kind: 'resume' });
-    }
-    this.pauseRequestTimer = setTimeout(() => this.settlePauseRequest(false, 'timeout'), timeoutMs);
-    // 요청한 사람의 버튼이 "답을 기다리는 중"으로 바뀌도록(resumeVote) 상태를 다시 보낸다
-    this.broadcast({ type: 'pauseState', state: this.snapshot() });
-  }
-
-  private settlePauseRequest(accepted: boolean, reason: 'accepted' | 'declined' | 'timeout' | 'cancelled'): void {
-    const req = this.pauseRequest;
-    if (!req) return;
-    this.pauseRequest = null;
-    if (this.pauseRequestTimer !== null) {
-      clearTimeout(this.pauseRequestTimer);
-      this.pauseRequestTimer = null;
-    }
-    // 요청자와 요청받은 쪽의 창을 **함께** 닫아야 하므로 방 전체에 알린다.
-    this.broadcast({ type: 'pauseRequestResult', accepted, reason, kind: req.kind });
-
-    // 다시 시작 요청 — 모두 수락했으면 풀고, 아니면 멈춘 채로 둔다(버튼을 "답을 기다리는 중"에서 되돌리도록 상태를 다시 보낸다).
-    if (req.kind === 'resume') {
-      if (accepted) this.applyResume();
-      else if (this.paused) this.broadcast({ type: 'pauseState', state: this.snapshot() });
-      return;
-    }
-
-    // 묻는 동안 이미 멈춰 있었다(handlePauseRequest 참고). 수락이면 그대로 두고 그때부터 자동 재개 시계를 건다
-    // (묻던 시간은 일시정지 시간에서 뺀다). 거절·무응답·요청자 이탈이면 그 자리에서 풀어 판을 되돌린다.
-    if (!accepted) {
-      this.applyResume();
-    } else if (this.paused) {
-      // ⚠️ 멈춤 자체는 달라진 것이 없어도 **한 번 더 보내야 한다** — 방금 pauseRequest를
-      // 비웠으니 pausePendingAnswer가 false로 바뀌었고, 그걸 알리지 않으면 요청한 쪽
-      // 버튼이 "응답을 기다리는 중"에 붙박인다(applyPause는 이미 멈춘 방에서 아무것도 안 한다).
-      this.startPauseClock();
-      this.broadcast({ type: 'pauseState', state: this.snapshot() });
-    } else {
-      this.applyPause(req);
-    }
-  }
-
-  /**
-   * 실제로 멈춘다 — 걸려 있던 타이머를 **남은 시간만 챙겨** 모두 걷어낸다.
-   * 데드라인을 그대로 둔 채 타이머만 멈추면, 재개하는 순간 이미 지나간 시각이 되어
-   * 그 턴이 곧바로 시간초과로 날아간다.
-   */
-  private applyPause(by: { playerId: string; team: SideId; nickname: string }): void {
-    if (!this.state || this.state.phase !== 'playing' || this.paused) return;
-    this.pausedTurnRemainingMs = this.turnTimer.deadline === 0 ? 0 : Math.max(0, this.turnTimer.deadline - Date.now());
-    this.pausedTurnTotalMs = this.turnTimer.totalMs;
-    this.pausedCpuRemainingMs = this.computer.remaining();
-    this.clearTimer(); // ⚠️ turnDeadline·turnTotalMs를 0으로 되돌린다 — 위에서 먼저 챙긴 이유다.
-    this.paused = true;
-    this.pausedBy = by;
-    // 수락을 묻는 중이면 자동 재개 시계는 아직 걸지 않는다 — 묻는 시간은 일시정지 시간에서 뺀다(수락되면 settlePauseRequest가 건다).
-    if (this.pauseRequest?.kind !== 'pause') this.startPauseClock();
-    this.broadcast({ type: 'pauseState', state: this.snapshot() });
-  }
-
-  /**
-   * 한 번의 일시정지에 상한을 둔다 — 멈춘 팀이 자리를 뜨면 상대는 풀 수도 없어
-   * 영영 기다리게 된다(팀전은 푸는 것이 멈춘 팀뿐이다). 시간이 다 되면 서버가 대신 푼다 —
-   * 개인전의 다시 시작 요청이 답을 기다리는 중이어도 그렇다(그 시간은 일시정지 시간 안이다).
-   * 혼자 놀기에는 기다릴 상대가 없으므로 상한을 두지 않는다(원하는 만큼 멈춰둔다).
-   */
-  private startPauseClock(): void {
-    if (!this.state || this.vsComputer) return;
-    this.clearPauseAutoResume();
-    const maxMs = this.state.settings.pauseMaxMin * 60_000;
-    this.pauseAutoResumeDeadline = Date.now() + maxMs;
-    this.pauseAutoResumeTimer = setTimeout(() => {
-      // 일시정지를 묻는 중에는 시계가 걸리지 않지만(applyPause), 설정을 바꿔도 안전하도록 그 요청은 거절과 같이 정리한다 —
-      // 그쪽이 applyResume까지 마친다. 다시 시작 요청은 applyResume이 함께 걷는다.
-      if (this.pauseRequest?.kind === 'pause') this.settlePauseRequest(false, 'timeout');
-      else this.applyResume();
-    }, maxMs);
-  }
-
-  private applyResume(): void {
-    if (!this.paused) return;
-    // 답을 기다리던 요청이 남아 있으면 먼저 걷는다 — 다시 시작 요청은 성립한 것과 같고(판이 다시 흐른다),
-    // 일시정지 요청은 취소다(멈춘 사람이 항복해 풀린 경우).
-    const req = this.pauseRequest;
-    if (req) {
-      this.pauseRequest = null;
-      if (this.pauseRequestTimer !== null) {
-        clearTimeout(this.pauseRequestTimer);
-        this.pauseRequestTimer = null;
-      }
-      this.broadcast({
-        type: 'pauseRequestResult',
-        accepted: req.kind === 'resume',
-        reason: req.kind === 'resume' ? 'accepted' : 'cancelled',
-        kind: req.kind,
-      });
-    }
-    this.paused = false;
-    this.pausedBy = null;
-    this.clearPauseAutoResume();
-
-    const turnMs = this.pausedTurnRemainingMs;
-    const totalMs = this.pausedTurnTotalMs;
-    const cpuMs = this.pausedCpuRemainingMs;
-    this.pausedTurnRemainingMs = 0;
-    this.pausedTurnTotalMs = 0;
-    this.pausedCpuRemainingMs = null;
-
-    if (this.state && this.state.phase === 'playing') {
-      if (turnMs > 0) {
-        this.turnTimer.start(totalMs, turnMs);
-      } else {
-        // 남은 시간이 0이면(멈추기 직전에 이미 다 써버린 경우) 그 턴을 그대로 시간초과로
-        // 날리지 않고 새로 시간을 준다 — 멈춰 있는 동안에는 아무도 생각할 수 없었다.
-        this.resetTimer();
-      }
-      if (cpuMs !== null) this.computer.start(cpuMs);
-    }
-
-    this.broadcast({ type: 'pauseState', state: this.snapshot() });
-  }
-
-  /** 최대 시간 타이머만 걷어낸다 — 재개·종료 양쪽이 함께 쓴다. */
-  private clearPauseAutoResume(): void {
-    if (this.pauseAutoResumeTimer !== null) {
-      clearTimeout(this.pauseAutoResumeTimer);
-      this.pauseAutoResumeTimer = null;
-    }
-    this.pauseAutoResumeDeadline = 0;
-  }
-
-  /** 게임이 끝났을 때 남아 있는 일시정지 상태·요청을 조용히 걷어낸다(알림 없음). */
-  private clearPauseState(): void {
-    this.paused = false;
-    this.pausedBy = null;
-    this.clearPauseAutoResume();
-    this.pausedTurnRemainingMs = 0;
-    this.pausedTurnTotalMs = 0;
-    this.pausedCpuRemainingMs = null;
-    this.pauseRequest = null;
-    if (this.pauseRequestTimer !== null) {
-      clearTimeout(this.pauseRequestTimer);
-      this.pauseRequestTimer = null;
-    }
-  }
-
-  /**
    * 항복하기(leave 없음)와 나가기(leave: true).
    *
    * **승패 처리는 똑같다** — 포기한 사람의 팀이 지고 상대 팀이 이긴다. 다른 점은
@@ -1608,7 +1250,7 @@ export class Room {
       this.forfeitIndividual(p);
     } else if (this.state && this.state.phase === 'playing' && isPlayingSeat(p.team)) {
       const winner: Team = p.team === 'A' ? 'B' : 'A';
-      this.clearPauseState();
+      this.pause.reset();
       this.clearTimer();
       this.state = { ...this.state, phase: 'ended', winner, forfeitedBy: p.team };
       const events: GameEvent[] = [{ type: 'gameEnd', winner, reason: 'forfeit' }];
@@ -1629,21 +1271,21 @@ export class Room {
     if (side === null || state.teams[side].finish) return;
 
     // 이 사람이 낸 요청은 취소되고, 이 사람에게 묻던 답은 빼고 센다(판에서 빠지는 사람이라 답할 자격이 없다).
-    this.dropFromPauseVote(p.playerId);
+    this.pause.dropVoter(p.playerId);
     // 이 사람이 멈춰 둔 일시정지는 풀어 준다 — 곧바로 풀 수 있는 사람이 멈춘 사람뿐이라, 그대로 두면
     // 남은 사람들이 전원 수락을 모으거나 자동 재개 시간까지 기다려야 한다.
-    if (this.paused && this.pausedBy?.team === side) this.applyResume();
+    if (this.pause.paused && this.pause.by?.team === side) this.pause.release();
 
     const wasActive = state.activeTeam === side;
     const { events } = processForfeit(state, side);
 
     if (state.phase !== 'playing') {
-      this.clearPauseState();
+      this.pause.reset();
       this.clearTimer();
     } else if (wasActive) {
       // 차례가 다음 사람에게 넘어갔다 — 새 제한시간을 건다. 멈춰 있는 동안이면 재개할 때 새로 걸리도록
-      // 보관해 둔 남은 시간을 비운다(applyResume이 0이면 resetTimer를 부른다).
-      if (this.paused) this.pausedTurnRemainingMs = 0;
+      // 보관해 둔 남은 시간을 비운다(release이 0이면 resetTimer를 부른다).
+      if (this.pause.paused) this.pause.forgetTurnTime();
       else this.resetTimer(events);
     }
     this.broadcast({ type: 'actionResult', events: serializeEvents(events), state: this.snapshot() });
@@ -1666,7 +1308,7 @@ export class Room {
     if (idx !== -1) ids.splice(idx, 1);
     if (this.players.size === 0) {
       this.clearTimer();
-      this.clearPauseState();
+      this.pause.reset();
       this.onEmpty();
     }
   }
@@ -1713,19 +1355,19 @@ export class Room {
 
     // 요청한 사람이 사라지면 그 요청은 성립하지 않는다 — 물어본 쪽 화면에
     // 20초짜리 창만 덩그러니 남지 않도록 곧바로 걷는다. 개인전에서 답할 사람이 사라지면 그 사람만 빼고 센다.
-    this.dropFromPauseVote(playerId);
+    this.pause.dropVoter(playerId);
 
     // 혼자 놀기(옛 혼자 놀기 · 봇 방) — 기다리게 할 사람이 없으므로 끊겨도 **일시정지를 풀지 않는다**(2026-11-24 요청 —
     // 폰에서 다른 앱에 다녀오면 브라우저가 연결을 끊어, 돌아오면 판이 흐르고 있었다). 풀 수 있는 것은 [게임 계속하기]뿐이다.
     // 대신 아무도 돌아오지 않으면 방이 영영 남으므로, SOLO_ABANDON_MS 뒤에 정리한다(돌아오면 handleReconnect가 걷는다).
     if (this.vsComputer) {
-      if (this.paused && ![...this.players.values()].some(q => q.connected)) {
+      if (this.pause.paused && ![...this.players.values()].some(q => q.connected)) {
         if (this.abandonTimer !== null) clearTimeout(this.abandonTimer);
         this.abandonTimer = setTimeout(() => {
           this.abandonTimer = null;
           if ([...this.players.values()].some(q => q.connected)) return;
           this.clearTimer();
-          this.clearPauseState();
+          this.pause.reset();
           this.onEmpty();
         }, SOLO_ABANDON_MS);
       }
@@ -1734,8 +1376,8 @@ export class Room {
 
     // 멈춘 팀에 아무도 남지 않으면 **아무도 다시 시작할 수 없다**(재개는 그 팀만
     // 할 수 있으므로). 판이 영영 멈춘 채로 남지 않도록 여기서 대신 풀어준다.
-    if (this.paused && this.pausedBy && this.connectedHumansOf(this.pausedBy.team).length === 0) {
-      this.applyResume();
+    if (this.pause.paused && this.pause.by && this.connectedHumansOf(this.pause.by.team).length === 0) {
+      this.pause.release();
     }
   }
 
@@ -1809,17 +1451,7 @@ export class Room {
         ...(p.color !== undefined ? { color: p.color } : {}),
       });
     }
-    for (const b of this.bots.values()) {
-      rows.set(b.botId, {
-        memberId: b.memberId,
-        nickname: b.nickname,
-        team: PLAYER_SEAT as Seat,
-        ready: true,
-        connected: true,
-        color: b.color,
-        bot: b.level,
-      });
-    }
+    for (const [id, row] of this.bots.lobbyRows()) rows.set(id, row);
     // 목록은 **자리 순서**(teamPlayerIds — 앉은 순서) 그대로 싣는다(2026-11-29) — 강화전의 선 플레이어 [앞]/[뒤]가 "대기실 목록 맨 위부터 /
     // 맨 아래부터"이고 개인전 시작(startIndividualGame)이 그 순서로 p1…pN을 붙인다. 연결 목록 순서는 관전석 ↔ 플레이어석 이동을 모른다.
     const ordered: LobbyRow[] = [];

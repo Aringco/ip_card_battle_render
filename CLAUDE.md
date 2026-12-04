@@ -84,7 +84,9 @@ npm run build
 | mermaid(디자인어) | 20 | `pendingMultiplier += 레벨`(자기 자신은 배율 미소모, 합연산으로 누적) |
 | tiger(특허랑이) | 20 | 상대 체력에서 `레벨×배율`만큼 강탈(보존형 — 상대가 가진 만큼만, 오버킬 없음) |
 
-### 방(Room) 상태 머신 — `server/room.ts`
+### 방(Room) 상태 머신 — `server/room/`
+방의 얼굴은 `Room.ts`(로비 명령 · 게임 진행 · 재접속)이고 속 기능은 따로 있다(2026-12-04): `pauseController.ts`(일시정지 · 투표) · `computerPlayer.ts`(봇의 수) · `botRoster.ts`(봇 명단) · `turnTimer.ts`(턴 시계 · 생각할 시간) · `lobbyChat.ts`(대기실 채팅). 바깥에서는 `server/room.ts`만 부른다. 사람의 수와 봇의 수는 모두 `Room.applyAction`(상태 → 시계 → 방송 → 다음 봇)을 지난다. 이 문서의 옛 이름: `applyPause` · `settlePauseRequest`는 `PauseController`에, `applyResume`은 `PauseController.release`, `performComputerAction`은 `ComputerPlayer.act`다.
+
 방 하나 = `Room` 인스턴스 하나. 로비(플레이어 join/ready → 방장이 `startGame`) → `initGame`으로 `GameState` 생성 → 이후 모든 WS 메시지(`drawCard`/`chooseSkill`/`passSkill`)를 검증(현재 턴/대기 상태와 일치하는 플레이어인지)한 뒤 `gameEngine` 진입점을 호출하고 결과를 브로드캐스트하는 흐름.
 
 **방장(host)** — 방을 만든 사람이 `hostPlayerId`가 되고, 로비에서만 쓸 수 있는 명령(`movePlayer`/`kickPlayer`/`transferHost`/`setTeamName`/`updateSettings`/`startGame`)을 갖는다. 모든 명령은 `requireHost`가 "게임 시작 전인지 + 방장인지"를 함께 검사한다(`movePlayer`만 예외 — 자기 자신을 옮길 때는 누구나 가능). 방장이 로비에서 빠지면 `removePlayer`가 남아 있는 첫 번째 사람에게 자리를 넘긴다 — 안 그러면 아무도 `startGame`을 부를 수 없어 방이 통째로 멈춘다. 이전에는 전원이 ready가 되는 순간 자동으로 시작했지만, 지금은 방장이 명시적으로 시작 버튼을 눌러야 한다(방장 본인은 ready 개념이 없어 항상 `ready: true`).
