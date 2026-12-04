@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="130 108 1009 998">
+<defs>
+  <!-- 갈색 테두리: 바깥이 어둡고 가운데가 살짝 밝은 둥근 띠 -->
+  <linearGradient id="sqBrown" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#6a3a20"/><stop offset="1" stop-color="#4a2210"/>
+  </linearGradient>
+  <!-- 두께(아랫면): 진한 초록 -->
+  <linearGradient id="sqBase" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#5a8866"/><stop offset=".5" stop-color="#62916d"/><stop offset="1" stop-color="#5a8866"/>
+  </linearGradient>
+  <!-- 윗면 테(림): 위쪽이 가장 밝은 연두 -->
+  <linearGradient id="sqRim" x1="0" y1="133" x2="0" y2="1035" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#eef7b4"/><stop offset=".05" stop-color="#e2efa3"/>
+    <stop offset=".5" stop-color="#d0e69b"/><stop offset=".95" stop-color="#c6e09c"/><stop offset="1" stop-color="#b4d495"/>
+  </linearGradient>
+  <!-- 안쪽 판: 위 연두 → 아래 청록 -->
+  <linearGradient id="sqPanel" x1="0" y1="173" x2="0" y2="993" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#b6d38c"/><stop offset=".35" stop-color="#abc98a"/>
+    <stop offset=".7" stop-color="#97be87"/><stop offset="1" stop-color="#80ae83"/>
+  </linearGradient>
+  <!-- 안쪽 판 가장자리 음영: 판이 테보다 살짝 들어가 보이게 -->
+  <linearGradient id="sqPanelEdge" x1="0" y1="173" x2="0" y2="993" gradientUnits="userSpaceOnUse">
+    <stop offset="0" stop-color="#ffffff" stop-opacity=".3"/><stop offset=".15" stop-color="#ffffff" stop-opacity="0"/>
+    <stop offset=".8" stop-color="#3d7a5a" stop-opacity="0"/><stop offset="1" stop-color="#3d7a5a" stop-opacity=".22"/>
+  </linearGradient>
+</defs>
+<rect x="132.5" y="110.5" width="1004" height="993" rx="134" fill="#401c0b"/>
+<rect x="137" y="115" width="995" height="984" rx="130" fill="url(#sqBrown)"/>
+<rect x="152" y="131" width="965" height="954" rx="118" fill="#461c0b"/>
+<!-- 두께 -->
+<rect x="154" y="133" width="961" height="950" rx="116" fill="url(#sqBase)"/>
+<!-- 윗면 -->
+<path d="M270 133 H999 A116 116 0 0 1 1115 249 V690 L1109 919 A116 116 0 0 1 993 1035 H276 A116 116 0 0 1 160 919 L154 690 V249 A116 116 0 0 1 270 133 Z" fill="url(#sqRim)"/>
+<!-- 안쪽 판 -->
+<rect x="198" y="173" width="873" height="821" rx="74" fill="url(#sqPanel)"/>
+<rect x="199.5" y="174.5" width="870" height="818" rx="72.5" fill="none" stroke="url(#sqPanelEdge)" stroke-width="3"/>
+<!-- 안쪽 판 아래 경계의 밝은 선(테 윗변이 빛을 받음) -->
+<path d="M272 995.5 H997" stroke="#e6f9b2" stroke-width="3" stroke-linecap="round" opacity=".9"/>
+<!-- 광택 -->
+<ellipse cx="290" cy="243" rx="77" ry="40" transform="rotate(-27 290 243)" fill="#ffffff" fill-opacity=".45"/>
+</svg>

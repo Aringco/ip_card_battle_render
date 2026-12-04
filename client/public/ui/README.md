@@ -24,6 +24,8 @@
 | `input_box.webp` | 620×371 / 19KB | 입력칸 배경 — 9분할 (`.input-base`, 채팅은 제외) |
 | `button_bg.webp` | 549×334 / 20KB | 평범한 버튼 배경 — 9분할 (`.wood-button`) |
 | `btn_plank.webp` | 950×245 / 27KB | **빈 나무판** — 시작·준비·적용 등 글씨를 얹는 버튼 5곳(`.plank-button`) |
+| `btn_circle_frame.svg` | 벡터 | **빈 둥근 버튼** — 위에 역할 아이콘을 얹는다. 모바일 도토리 카드 · 감정표현 (`.m-corner`) |
+| `btn_square_frame.svg` | 벡터 | **빈 네모 버튼** — 같은 방식. 아직 쓰는 곳 없음 |
 | `icon_create.webp` | 256² / 16KB | 방 만들기 폼 제출 — **그림 자체가 버튼** (76px / 좁은 화면 40px) |
 | `icon_cog.webp` | 256² / 24KB | 설정 — **그림 자체가 버튼** (42px) + "게임 규칙" 접기/펼치기 라벨 2곳 |
 | `icon_rank.webp` | 256² / 23KB | 결과 화면 **왼쪽(팀별 점수)** 판의 상단 문장(`BoardCrest`) |

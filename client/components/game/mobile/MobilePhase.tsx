@@ -4,8 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 
 export type MobilePhaseKind = 'draw' | 'choice' | 'opponent';
 
-/** 크게 뜬 판이 칩 자리로 날아가 사라지기까지 — globals.css mPhaseHero(1.5s)와 같은 값. MobileLayout이 카드 레벨을 이만큼 붙든다. */
-export const PHASE_HERO_MS = 1500;
+/** 크게 뜬 판이 칩 자리로 날아가 사라지기까지 — 11-mobile.css mPhaseHero(1.2s)와 같은 값. MobileLayout이 카드 레벨을 이만큼 붙든다. */
+export const PHASE_HERO_MS = 1200;
 
 const PHASE_TEXT: Record<MobilePhaseKind, { step: string; title: string; sub: string }> = {
   draw: { step: '1단계', title: '장소 선택', sub: '장소를 눌러 카드를 뽑으세요' },

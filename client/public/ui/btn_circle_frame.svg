@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="48 42 1156 1142">
+<defs>
+  <linearGradient id="ciBrown" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#6a3205"/><stop offset="1" stop-color="#4f1c02"/>
+  </linearGradient>
+  <linearGradient id="ciBase" x1="0" y1="0" x2="1" y2="0">
+    <stop offset="0" stop-color="#57805f"/><stop offset=".5" stop-color="#5f8a6b"/><stop offset="1" stop-color="#57805f"/>
+  </linearGradient>
+  <!-- 림: 왼쪽 위 노랑 → 오른쪽 아래 연초록 -->
+  <linearGradient id="ciRim" x1=".25" y1="0" x2=".75" y2="1">
+    <stop offset="0" stop-color="#fffdab"/><stop offset=".3" stop-color="#eef093"/>
+    <stop offset=".6" stop-color="#d2e18b"/><stop offset="1" stop-color="#a9c87f"/>
+  </linearGradient>
+  <!-- 림 왼쪽 위 바깥 가장자리에 맺히는 빛 -->
+  <linearGradient id="ciRimHi" x1=".15" y1=".1" x2=".6" y2=".55">
+    <stop offset="0" stop-color="#fffbc0" stop-opacity=".95"/><stop offset="1" stop-color="#fffbc0" stop-opacity="0"/>
+  </linearGradient>
+  <linearGradient id="ciPanel" x1=".44" y1="0" x2=".56" y2="1">
+    <stop offset="0" stop-color="#e2e684"/><stop offset=".09" stop-color="#dfe583"/><stop offset=".25" stop-color="#d8e183"/>
+    <stop offset=".405" stop-color="#c6d880"/><stop offset=".56" stop-color="#b0cc7c"/><stop offset=".72" stop-color="#9cc07d"/>
+    <stop offset=".875" stop-color="#83b080"/><stop offset="1" stop-color="#72a57f"/>
+  </linearGradient>
+  <!-- 판 가장자리로 갈수록 살짝 초록으로 가라앉는 볼록 음영 -->
+  <radialGradient id="ciPanelDome" cx=".46" cy=".38" r=".62">
+    <stop offset=".62" stop-color="#4f8f6a" stop-opacity="0"/><stop offset="1" stop-color="#4f8f6a" stop-opacity=".28"/>
+  </radialGradient>
+  <linearGradient id="ciPanelEdge" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0" stop-color="#fffbd0" stop-opacity=".35"/><stop offset=".2" stop-color="#ffffff" stop-opacity="0"/>
+    <stop offset=".8" stop-color="#2f6c50" stop-opacity="0"/><stop offset="1" stop-color="#2f6c50" stop-opacity=".15"/>
+  </linearGradient>
+</defs>
+<ellipse cx="625.5" cy="612" rx="575.5" ry="568" fill="#4a1a00"/>
+<ellipse cx="625.5" cy="612" rx="571" ry="563.5" fill="url(#ciBrown)"/>
+<ellipse cx="625.5" cy="613" rx="555" ry="551" fill="#4f1e04"/>
+<!-- 두께 -->
+<ellipse cx="625.5" cy="614" rx="553" ry="549" fill="url(#ciBase)"/>
+<!-- 윗면 -->
+<ellipse cx="622.5" cy="591" rx="551" ry="526" fill="url(#ciRim)"/>
+<ellipse cx="622.5" cy="591" rx="547" ry="522" fill="none" stroke="url(#ciRimHi)" stroke-width="7"/>
+<!-- 안쪽 판 -->
+<ellipse cx="626.5" cy="591" rx="495.5" ry="479" fill="url(#ciPanel)"/>
+<ellipse cx="626.5" cy="591" rx="495.5" ry="479" fill="url(#ciPanelDome)"/>
+<ellipse cx="626.5" cy="591" rx="494" ry="477.5" fill="none" stroke="url(#ciPanelEdge)" stroke-width="3"/>
+<!-- 광택 -->
+<ellipse cx="422" cy="226" rx="99" ry="44" transform="rotate(-20 422 226)" fill="#fffdf0" fill-opacity=".7"/>
+<ellipse cx="274" cy="322" rx="44" ry="20" transform="rotate(-50 274 322)" fill="#fffdf0" fill-opacity=".6"/>
+</svg>

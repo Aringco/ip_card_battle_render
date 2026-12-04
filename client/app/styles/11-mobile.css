@@ -211,7 +211,7 @@ body:has(.m-layout) {
   pointer-events: none;
   transform-origin: 0 0;
   box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
-  animation: mPhaseHero 1.5s cubic-bezier(0.6, 0, 0.3, 1) forwards;
+  animation: mPhaseHero 1.2s cubic-bezier(0.6, 0, 0.3, 1) forwards;
 }
 .m-phase-hero[data-phase='choice'] {
   background: radial-gradient(ellipse at 50% 40%, rgba(194, 65, 12, 0.92) 0%, rgba(84, 30, 6, 0.94) 100%);
@@ -548,13 +548,7 @@ body:has(.m-layout) .settings-hint-popup { right: calc(var(--m-gutter) + var(--m
   height: 32px;
   padding: 3px;
 }
-.m-acorn-button {
-  border-radius: 999px;
-  border: 2px solid #6f4521;
-  background: #fff7e6;
-  box-shadow: 0 2px 6px rgba(58, 34, 15, 0.35);
-  line-height: 0;
-}
+.m-acorn-button { border-radius: 999px; line-height: 0; }
 .m-acorn-button img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
 .m-acorn-button:active { transform: scale(0.94); }
 .m-bottom[data-hub] { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); column-gap: 6px; }
@@ -888,7 +882,7 @@ body:has(.m-layout) { overscroll-behavior: none; }
 .m-rail-panel-desc b { color: #3b2a1a; font-weight: 900; }
 
 @media (prefers-reduced-motion: reduce) {
-  .m-phase-hero { animation: mPhaseHeroFade 1.5s ease forwards; }
+  .m-phase-hero { animation: mPhaseHeroFade 1.2s ease forwards; }
   .m-cards, .m-board-dim, .m-rail-panel, .m-sheet { transition: none; }
   .m-hp-holo::before, .m-hp-aura, .m-hp-dotglow, .m-hp-dotglow::before, .m-hp[data-low]::after { animation: none; }
 }
@@ -912,9 +906,8 @@ body:has(.m-corner-r) .settings-hint-popup { right: calc(var(--m-gutter) + var(-
 .m-acorn-button:has([data-equip]) { animation: mAcornEquip 0.7s cubic-bezier(0.2, 1.6, 0.4, 1); }
 @keyframes mAcornEquip {
   0% { transform: scale(1.4); box-shadow: 0 0 0 3px rgba(255, 236, 160, 0.9), 0 0 18px 6px rgba(255, 214, 102, 0.85); }
-  100% { transform: scale(1); box-shadow: 0 2px 6px rgba(58, 34, 15, 0.35); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 214, 102, 0); }
 }
-.m-acorn-button-opp { border-color: #7f1d1d; }
 .m-opp-acorn { position: relative; line-height: 0; }
 /* 상대 고르기 목록 — 버튼 위로, 화면 오른쪽 끝을 넘지 않게 오른쪽에 맞춘다. 고른 줄 강조는 크기를 바꾸지 않는다(스크롤바 규칙) */
 .m-opp-acorn-list {
