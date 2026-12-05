@@ -25,6 +25,8 @@ export const KINDS = {
   'enhance-2': { mode: 'individual', players: 2, enhance: true },
   'enhance-3': { mode: 'individual', players: 3, enhance: true },
   'enhance-8': { mode: 'individual', players: 8, enhance: true },
+  // 강화전 팀전 2:2 — 나 + 봇 셋
+  'squad-4': { mode: 'individual', players: 4, enhance: true, squads: true },
   'team-2': { mode: 'team', players: 2 },
   'team-8': { mode: 'team', players: 8 },
   demo: { mode: 'team', players: 1, demo: true },
@@ -72,10 +74,11 @@ async function startGame(kind) {
     host.send({
       type: 'createRoom', mode: spec.mode, enhance: !!spec.enhance, team,
       nickname: demo?.nickname ?? NAMES[0],
-      ...(spec.mode === 'team' ? { teamName: demo?.teamName ?? '초록 다람쥐단', otherTeamName: '붉은 여우단', settings: { firstTeam: 'A' } } : { bot: true }),
+      ...(spec.mode === 'team' ? { teamName: demo?.teamName ?? '초록 다람쥐단', otherTeamName: '붉은 여우단', settings: { firstTeam: 'A' } } : { bot: true, settings: spec.settings }),
     });
     const room = await host.wait('roomCreated');
     if (spec.mode === 'individual') {
+      if (spec.squads) host.send({ type: 'setRoomMode', mode: 'team' });
       for (let i = 2; i < spec.players; i++) host.send({ type: 'addBot' });
     } else {
       for (let i = 1; i < spec.players; i++) {
@@ -89,7 +92,10 @@ async function startGame(kind) {
     await host.wait('lobbyState', m => m.players.length === Math.max(spec.players, 1) && m.players.every(p => p.ready));
     host.send({ type: 'startGame' });
     const { state } = await host.wait('gameStart');
-    if (state.activeTeam === state.turnOrder[0] && state.turnOrder.join() === [...state.turnOrder].sort().join()) {
+    // 팀전은 내가 먼저 · 우리 팀이 이어서 두는 순서
+    const mine = Object.values(state.squads ?? {}).find(q => q.sides.includes('p1'))?.sides ?? [];
+    const expected = [...state.turnOrder].sort((a, b) => Number(mine.includes(b)) - Number(mine.includes(a)) || a.localeCompare(b));
+    if (state.activeTeam === state.turnOrder[0] && state.turnOrder.join() === expected.join()) {
       return { roomId: room.roomId, playerId: room.playerId, team, leave: () => host.close(), close: () => others.forEach(o => o.close()) };
     }
     host.send({ type: 'forfeit', leave: true });

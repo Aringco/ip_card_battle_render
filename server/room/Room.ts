@@ -1,5 +1,5 @@
 import type { WebSocket } from 'ws';
-import type { Animal, GameMode, Place, PlayerColorId, Seat, SideId, Team } from 'shared';
+import type { Animal, GameMode, Place, PlayerColorId, Seat, SideId, SquadId, Team } from 'shared';
 import type { LobbyPlayer as LobbyRow, ServerMessage } from 'shared';
 import {
   processPlayerAction,
@@ -14,6 +14,7 @@ import {
   initEnhanceGame,
 } from '../engine/gameEngine';
 import { acornOfferOpen } from '../engine/acorn';
+import type { SquadChoice } from '../engine/squadCards';
 import type { GameEvent, GameSettings, GameState } from 'shared';
 import {
   randomTeamName,
@@ -32,6 +33,9 @@ import {
   isTeamSeat,
   clampSettings,
   clampEnhanceSettings,
+  SQUAD_MIN,
+  SQUAD_SIZE_MAX,
+  squadOf,
 } from 'shared';
 import { BOT_LEVEL_LABEL, DEFAULT_BOT_LEVEL, isBotLevel } from 'shared';
 import type { BotLevel } from 'shared';
@@ -44,6 +48,8 @@ import { ComputerPlayer } from './computerPlayer';
 import { LobbyChat } from './lobbyChat';
 import { PauseController } from './pauseController';
 import type { PauseContext } from './pauseController';
+import { SquadSeats } from './squadSeats';
+import { SurrenderVotes } from './surrenderVote';
 import { TurnTimer, turnTimeMs } from './turnTimer';
 import {
   CPU_NICKNAME, CPU_PLAYER_ID, CPU_TEAM_NAME,
@@ -102,6 +108,12 @@ export class Room {
   // 지금 화면은 이것을 쓰지 않는다: 개인전 방이면 어디나 봇을 넣을 수 있다(2026-12-04 통합 설정창).
   private soloLobby = false;
   private bots = new BotRoster();
+  // 강화전 팀전 — 있으면 팀전이다. ⚠️ mode는 'individual' 그대로 둔다('team'이면 팀이 체력을 함께 쓰는 옛 엔진으로 간다)
+  private squads: SquadSeats | null = null;
+  private surrender = new SurrenderVotes(
+    (id, msg) => this.sendTo(id, msg),
+    side => this.forfeitSide(side),
+  );
   // 봇 방에서 유일한 사람이 멈춘 채 떠났을 때의 정리 타이머(SOLO_ABANDON_MS)
   private abandonTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -118,6 +130,7 @@ export class Room {
       playingMember: id => room.playingMember(id),
       sideOf: p => room.sideOf(p),
       connectedHumansOf: side => room.connectedHumansOf(side),
+      teamOf: side => room.teamOf(side),
       resetTimer: () => room.resetTimer(),
       clearTimer: () => room.clearTimer(),
       sendTo: (id, msg) => room.sendTo(id, msg),
@@ -320,6 +333,7 @@ export class Room {
         : isPlayingSeat(seat) ? `${nickname} 님이 들어왔어요` : `${nickname} 님이 관전자로 들어왔어요`,
     );
     this.teamPlayerIds[seat].push(playerId);
+    if (seat === PLAYER_SEAT) this.squads?.sit(playerId);
     // 방을 만드는 순간 양 팀 이름을 모두 확정한다 — 방장이 상대 팀 이름을 비워뒀더라도
     // 무작위로 채운다. 예전에는 "그 팀에 실제로 참가하는 사람이 직접 고를 기회"를 남기려고
     // 비워뒀지만, 참가 화면에는 팀 이름 입력칸이 아예 없어서 그 기회는 쓰이지 못하고
@@ -383,20 +397,25 @@ export class Room {
     return false;
   }
 
-  private createBot(level: BotLevel): BotMember {
+  private createBot(level: BotLevel, squad?: SquadId): BotMember {
     const bot = this.bots.create(level, this.nextMemberId(), this.firstFreeColor(), [...this.players.values()].map(p => p.nickname));
     this.teamPlayerIds[PLAYER_SEAT].push(bot.botId);
+    this.squads?.sit(bot.botId, squad);
     return bot;
   }
 
   /** 봇 넣기 — 개인전 대기실의 방장만, 플레이어석이 남아 있을 때만(팀전 봇은 아직 없다) */
-  addBot(playerId: string, level?: BotLevel): void {
+  addBot(playerId: string, level?: BotLevel, squad?: SquadId): void {
     if (this.mode !== 'individual' || !this.requireHost(playerId)) return;
     if (this.teamPlayerIds[PLAYER_SEAT].length >= INDIVIDUAL_MAX_PLAYERS) {
       this.sendTo(playerId, { type: 'error', code: 'ROOM_FULL', message: `플레이어석이 가득 찼어요(최대 ${INDIVIDUAL_MAX_PLAYERS}명).` });
       return;
     }
-    const bot = this.createBot(isBotLevel(level) ? level : DEFAULT_BOT_LEVEL);
+    if (this.squads && squad !== undefined && (!this.squads.open.includes(squad) || this.squads.size(squad) >= SQUAD_SIZE_MAX)) {
+      this.sendTo(playerId, { type: 'error', code: 'ROOM_FULL', message: `한 팀은 최대 ${SQUAD_SIZE_MAX}명까지예요.` });
+      return;
+    }
+    const bot = this.createBot(isBotLevel(level) ? level : DEFAULT_BOT_LEVEL, squad);
     this.pushSystem(`${bot.nickname}(${BOT_LEVEL_LABEL[bot.level]})을 넣었어요`);
     this.broadcastLobbyState();
   }
@@ -412,15 +431,13 @@ export class Room {
 
   /**
    * 방의 종류 바꾸기 — 개인전 ↔ 팀전(2026-12-04 통합 설정창, 방장만 · 시작 전만). 방을 새로 만들지 않으므로 이미 보낸 코드 · 링크가 그대로 통한다.
-   * 팀전은 사람끼리라 봇이 빠지고, 사람은 앉은 순서대로 두 팀에 번갈아 앉는다. 강화 방의 팀전은 아직 없다(docs/TEAM_ENHANCE_ROADMAP.md).
+   * 일반전 팀전은 사람끼리라 봇이 빠지고, 사람은 앉은 순서대로 두 팀에 번갈아 앉는다. 강화전은 setSquadPlay로 간다(봇도 그대로).
    */
   setRoomMode(playerId: string, mode: GameMode): void {
     if (!this.requireHost(playerId) || this.soloLobby) return;
-    if ((mode !== 'individual' && mode !== 'team') || mode === this.mode) return;
-    if (mode === 'team' && this.enhance) {
-      this.sendTo(playerId, { type: 'error', code: 'CANNOT_START', message: '강화전 팀전은 준비 중이에요.' });
-      return;
-    }
+    if (mode !== 'individual' && mode !== 'team') return;
+    if (this.enhance) { this.setSquadPlay(mode === 'team'); return; }
+    if (mode === this.mode) return;
     const seated = [...Object.entries(this.teamPlayerIds)]
       .filter(([seat]) => seat !== SPECTATOR)
       .flatMap(([, ids]) => ids)
@@ -448,6 +465,27 @@ export class Room {
     }
     this.pushSystem(mode === 'team' ? '팀전 방으로 바꿨어요(봇은 빠져요)' : '개인전 방으로 바꿨어요');
     this.broadcastLobbyState();
+  }
+
+  /** 강화전의 개인전 ↔ 팀전 — 자리 · 봇 · 색은 그대로이고 팀만 얹거나 걷는다. 앉은 순서대로 두 팀에 번갈아 앉는다(docs/TEAM_ENHANCE_ROADMAP.md §7) */
+  private setSquadPlay(on: boolean): void {
+    if (on === (this.squads !== null)) return;
+    this.squads = on ? new SquadSeats() : null;
+    for (const id of this.teamPlayerIds[PLAYER_SEAT]) this.squads?.sit(id);
+    this.pushSystem(on ? '팀전 방으로 바꿨어요' : '개인전 방으로 바꿨어요');
+    this.broadcastLobbyState();
+  }
+
+  /** 강화전 팀전 — 팀 더하기(방장) */
+  addSquad(playerId: string): void {
+    if (!this.squads || !this.requireHost(playerId)) return;
+    if (this.squads.add()) this.broadcastLobbyState();
+  }
+
+  /** 강화전 팀전 — 빈 팀 지우기(방장) */
+  removeSquad(playerId: string, squad: SquadId): void {
+    if (!this.squads || !this.requireHost(playerId)) return;
+    if (this.squads.remove(squad)) this.broadcastLobbyState();
   }
 
   /** 대기실에서 자기 이름 바꾸기 — 방이 먼저 만들어지고 이름을 그 안에서 정한다(2026-12-04). 비우면 무작위 */
@@ -493,6 +531,7 @@ export class Room {
     const seat = this.teamPlayerIds[PLAYER_SEAT];
     const idx = seat.indexOf(bot.botId);
     if (idx !== -1) seat.splice(idx, 1);
+    this.squads?.leave(bot.botId);
     this.pushSystem(`${bot.nickname}을 뺐어요`);
     this.broadcastLobbyState();
   }
@@ -616,11 +655,12 @@ export class Room {
    * 참가자를 다른 자리(팀 1/팀 2/관전석)로 옮긴다. 방장은 누구든, 그 외에는 자기
    * 자신만 옮길 수 있다.
    */
-  movePlayer(playerId: string, targetMemberId: string, team: Seat): void {
+  movePlayer(playerId: string, targetMemberId: string, team: Seat, squad?: SquadId): void {
     if (this.started) {
       this.sendTo(playerId, { type: 'error', code: 'GAME_ALREADY_STARTED', message: '이미 게임이 시작되어 자리를 바꿀 수 없습니다.' });
       return;
     }
+    if (this.squads && squad !== undefined && this.moveSquad(playerId, targetMemberId, squad)) return;
     const target = this.findByMemberId(targetMemberId);
     if (!target) {
       this.sendTo(playerId, { type: 'error', code: 'PLAYER_NOT_FOUND', message: '대상 참가자를 찾을 수 없습니다.' });
@@ -652,6 +692,8 @@ export class Room {
     if (idx !== -1) from.splice(idx, 1);
     target.team = team;
     this.teamPlayerIds[team].push(target.playerId);
+    if (team !== PLAYER_SEAT) this.squads?.leave(target.playerId);
+    else if (this.squads && !this.squads.sit(target.playerId, squad)) this.squads.sit(target.playerId); // 그 팀이 찼으면 가장 적은 팀
     // 개인전 — 플레이어석에 앉으면 비어 있는 첫 색을 받고, 관전석으로 가면 색을 돌려놓는다.
     if (team === PLAYER_SEAT) target.color = target.color ?? this.firstFreeColor();
     else target.color = undefined;
@@ -671,6 +713,22 @@ export class Room {
         : `방장이 ${target.nickname} 님을 ${where} 옮겼어요`,
     );
     this.broadcastLobbyState();
+  }
+
+  /** 강화전 팀전 — 이미 플레이어석에 앉은 사람 · 봇의 팀을 옮긴다(방장은 누구든, 그 밖에는 자기만). 관전석에서 들어오는 길이면 false */
+  private moveSquad(playerId: string, targetMemberId: string, squad: SquadId): boolean {
+    const target = this.findByMemberId(targetMemberId);
+    const bot = this.bots.byMemberId(targetMemberId);
+    const id = bot?.botId ?? (target?.team === PLAYER_SEAT ? target.playerId : undefined);
+    if (id === undefined) return false;
+    if (id !== playerId && !this.isHost(playerId)) {
+      this.sendTo(playerId, { type: 'error', code: 'NOT_HOST', message: '다른 참가자의 자리는 방장만 바꿀 수 있습니다.' });
+    } else if (!this.squads!.sit(id, squad)) {
+      this.sendTo(playerId, { type: 'error', code: 'ROOM_FULL', message: `한 팀은 최대 ${SQUAD_SIZE_MAX}명까지예요.` });
+    } else {
+      this.broadcastLobbyState();
+    }
+    return true;
   }
 
   /** 참가자를 방에서 내보낸다. 대상에게는 kicked를 보내 클라이언트가 홈으로 돌아가게 한다. */
@@ -762,6 +820,8 @@ export class Room {
         return `개인전은 플레이어가 ${INDIVIDUAL_MIN_PLAYERS}명 이상 있어야 합니다(관전자는 인원에 들어가지 않아요).`;
       }
       if (count > INDIVIDUAL_MAX_PLAYERS) return `개인전은 플레이어가 최대 ${INDIVIDUAL_MAX_PLAYERS}명까지예요.`;
+      const squadBlock = this.squadBlockReason();
+      if (squadBlock) return squadBlock;
       if (!all.every(p => p.ready)) return '아직 준비하지 않은 참가자가 있습니다.';
       return null;
     }
@@ -779,6 +839,16 @@ export class Room {
     return null;
   }
 
+  /** 강화전 팀전 — 팀 인원이 모두 같아야 시작한다(한 명짜리 팀도 된다) */
+  private squadBlockReason(): string | null {
+    if (!this.squads) return null;
+    const sizes = this.squads.open.map(id => this.squads!.size(id));
+    if (sizes.filter(n => n > 0).length < SQUAD_MIN) return '두 팀 이상이 있어야 시작할 수 있어요.';
+    if (sizes.includes(0)) return '빈 팀을 지우거나 채워 주세요.';
+    if (new Set(sizes).size > 1) return '팀 인원을 같게 맞춰 주세요.';
+    return null;
+  }
+
   /**
    * 로비에서 플레이어를 완전히 제거하고(팀 목록 포함) 필요하면 방장을 넘긴다.
    * reason은 채팅창 안내 문구만 가른다 — 'left'는 자진 퇴장·연결 끊김, 'kicked'는 추방.
@@ -791,6 +861,7 @@ export class Room {
     this.players.delete(playerId);
     const idx = this.teamPlayerIds[p.team].indexOf(playerId);
     if (idx !== -1) this.teamPlayerIds[p.team].splice(idx, 1);
+    this.squads?.leave(playerId);
 
     this.pushSystem(
       reason === 'kicked'
@@ -876,6 +947,7 @@ export class Room {
       side: `p${i + 1}`,
       nickname: p.nickname,
       color: p.color ?? this.firstFreeColor(),
+      ...(this.squads ? { squad: this.squads.squadOf(p.playerId) } : {}),
     }));
     // 사람이 나 하나뿐이면 혼자 놀기다 — 일시정지 무제한 · 끊겨도 멈춘 채로(기다리게 할 사람이 없다). 둘부터는 여느 개인전처럼 묻는다.
     this.vsComputer = this.players.size === 1;
@@ -980,14 +1052,14 @@ export class Room {
    * 도토리 축제 — 후보 셋 중 하나를 고른다. 판에 남은 사람이 저마다 고르고, 모두 고르면 판이 다시 흐른다.
    * 고르기가 아직 열려 있으면 타이머(15초 — resetTimer)는 그대로 둔다. 닫히면 다음 차례의 타이머를 새로 건다.
    */
-  handlePickAcorn(playerId: string, id: string): void {
+  handlePickAcorn(playerId: string, id: string, choice?: SquadChoice): void {
     if (this.rejectIfSpectator(playerId)) return;
     if (this.rejectIfPaused(playerId)) return;
     const p = this.players.get(playerId);
     if (!this.state || !p || !acornOfferOpen(this.state)) return;
     const side = this.state.mode === 'individual' ? this.playerSide.get(playerId) : (p.team === 'A' || p.team === 'B' ? p.team : undefined);
     if (side === undefined) return;
-    const { state, events } = processAcornPick(this.state, side, id);
+    const { state, events } = processAcornPick(this.state, side, id, Math.random, choice);
     if (events.length === 0) {
       this.sendTo(playerId, { type: 'error', code: 'CARD_NOT_AVAILABLE', message: '고를 수 없는 도토리 카드입니다.' });
       return;
@@ -1075,7 +1147,7 @@ export class Room {
     this.broadcastResult(this.demo.chooseScene(this.state, key));
   }
 
-  handleChooseSkill(playerId: string, animal: Animal, target?: SideId): void {
+  handleChooseSkill(playerId: string, animal: Animal, target?: SideId, ally?: SideId): void {
     if (this.rejectIfSpectator(playerId)) return;
     if (this.rejectIfPaused(playerId)) return;
     if (this.rejectIfAcorn(playerId)) return;
@@ -1097,7 +1169,7 @@ export class Room {
       return;
     }
 
-    const { state, events } = processSkillChoice(this.state, animal, target);
+    const { state, events } = processSkillChoice(this.state, animal, target, ally);
     // 개인전에서 받아들여지지 않은 요청(순위가 정해진 사람이나 자기 자신을 노린 특허랑이 등)은 이벤트가
     // 하나도 없다. 그대로 브로드캐스트하면 화면이 빈 갱신을 "재접속"으로 읽고, 타이머만 새로 걸려 시간을
     // 벌 수 있다 — 보낸 사람에게만 에러로 돌려준다. (팀전의 옛 동작은 건드리지 않는다.)
@@ -1199,6 +1271,7 @@ export class Room {
 
   /** 턴 시계와 봇의 다음 수를 함께 걷는다 — 하나만 걷으면 봇이 두 번 둔다 */
   private clearTimer(): void {
+    if (this.state?.phase === 'ended') this.surrender.reset();
     this.turnTimer.clear();
     this.computer.clear();
   }
@@ -1228,6 +1301,12 @@ export class Room {
     return p;
   }
 
+  /** 그 편과 같은 팀인 편들(자신 포함) — 강화전 팀전이 아니면 자신뿐 */
+  private teamOf(side: SideId): SideId[] {
+    const id = this.state ? squadOf(this.state, side) : undefined;
+    return id === undefined ? [side] : this.state!.squads![id]!.sides;
+  }
+
   /** 그 편에서 지금 접속해 있는 **사람** 목록(컴퓨터는 players에 없으므로 자연히 빠진다). */
   private connectedHumansOf(side: SideId): PlayerConnection[] {
     return this.playerIdsOfSide(side)
@@ -1246,7 +1325,10 @@ export class Room {
     const p = this.players.get(playerId);
     if (!p) return;
 
-    if (this.state && this.state.phase === 'playing' && this.state.mode === 'individual') {
+    if (this.state?.phase === 'playing' && this.state.squads) {
+      if (leave) this.replaceWithBot(p);
+      else this.startSurrender(p);
+    } else if (this.state && this.state.phase === 'playing' && this.state.mode === 'individual') {
       this.forfeitIndividual(p);
     } else if (this.state && this.state.phase === 'playing' && isPlayingSeat(p.team)) {
       const winner: Team = p.team === 'A' ? 'B' : 'A';
@@ -1265,18 +1347,23 @@ export class Room {
    * 순위표에 남아야 하므로 편 → 사람 대응(sidePlayerIds)은 지우지 않는다.
    */
   private forfeitIndividual(p: PlayerConnection): void {
-    const state = this.state;
-    if (!state || state.phase !== 'playing') return;
     const side = this.sideOf(p);
-    if (side === null || state.teams[side].finish) return;
+    if (side !== null) this.forfeitSide(side);
+  }
+
+  /** 그 편(강화전 팀전이면 그 팀 전원)이 판에서 빠진다 */
+  private forfeitSide(side: SideId): void {
+    const state = this.state;
+    if (!state || state.phase !== 'playing' || state.teams[side].finish) return;
+    const gone = this.teamOf(side);
 
     // 이 사람이 낸 요청은 취소되고, 이 사람에게 묻던 답은 빼고 센다(판에서 빠지는 사람이라 답할 자격이 없다).
-    this.pause.dropVoter(p.playerId);
+    for (const s of gone) for (const id of this.playerIdsOfSide(s)) this.pause.dropVoter(id);
     // 이 사람이 멈춰 둔 일시정지는 풀어 준다 — 곧바로 풀 수 있는 사람이 멈춘 사람뿐이라, 그대로 두면
     // 남은 사람들이 전원 수락을 모으거나 자동 재개 시간까지 기다려야 한다.
-    if (this.pause.paused && this.pause.by?.team === side) this.pause.release();
+    if (this.pause.paused && this.pause.by && gone.includes(this.pause.by.team)) this.pause.release();
 
-    const wasActive = state.activeTeam === side;
+    const wasActive = gone.includes(state.activeTeam);
     const { events } = processForfeit(state, side);
 
     if (state.phase !== 'playing') {
@@ -1291,6 +1378,37 @@ export class Room {
     this.broadcast({ type: 'actionResult', events: serializeEvents(events), state: this.snapshot() });
     // 봇 방 — 항복한 사람의 차례가 봇에게 넘어갔으면 봇이 이어서 둔다(resetTimer가 컴퓨터 타이머도 걷었다)
     if (state.phase === 'playing') this.computer.schedule(events);
+  }
+
+  /** 강화전 팀전의 항복 — 팀 안 과반수 투표(봇은 세지 않는다). 혼자면 곧바로 진다 */
+  private startSurrender(p: PlayerConnection): void {
+    const side = this.sideOf(p);
+    if (side === null || this.state!.teams[side].finish) return;
+    const voters = this.teamOf(side).flatMap(s => this.connectedHumansOf(s)).map(q => q.playerId);
+    this.surrender.start(squadOf(this.state!, side)!, side, p.playerId, p.nickname, voters);
+  }
+
+  handleSurrenderRespond(playerId: string, accept: boolean): void {
+    this.surrender.respond(playerId, accept);
+  }
+
+  /** 강화전 팀전의 나가기 — 봇(보통)이 그 자리를 이어 둔다(체력 · 경험치 · 도토리 카드 그대로). 나간 사람은 돌아오지 못한다 */
+  private replaceWithBot(p: PlayerConnection): void {
+    const state = this.state!;
+    const side = this.sideOf(p);
+    if (side === null || state.teams[side].finish) return;
+    this.surrender.drop(p.playerId);
+    this.pause.dropVoter(p.playerId);
+    if (this.state!.phase !== 'playing' || state.teams[side].finish) return; // 남은 표로 항복이 정해졌다
+    const bot = this.bots.create(DEFAULT_BOT_LEVEL, this.nextMemberId(), p.color ?? this.firstFreeColor(), []);
+    bot.nickname = `🤖 ${p.nickname}`;
+    this.sidePlayerIds![side] = [bot.botId];
+    this.playerSide.delete(p.playerId);
+    state.teams[side].members = [bot.nickname];
+    if (this.pause.paused && this.pause.by && this.teamOf(this.pause.by.team).every(s => this.connectedHumansOf(s).length === 0)) this.pause.release();
+    // 이벤트가 없는 갱신이라 pauseState로 보낸다(빈 actionResult는 화면이 재접속으로 읽는다)
+    this.broadcast({ type: 'pauseState', state: this.snapshot() });
+    if (this.players.size > 1) this.computer.schedule();
   }
 
   /**
@@ -1356,6 +1474,7 @@ export class Room {
     // 요청한 사람이 사라지면 그 요청은 성립하지 않는다 — 물어본 쪽 화면에
     // 20초짜리 창만 덩그러니 남지 않도록 곧바로 걷는다. 개인전에서 답할 사람이 사라지면 그 사람만 빼고 센다.
     this.pause.dropVoter(playerId);
+    this.surrender.drop(playerId);
 
     // 혼자 놀기(옛 혼자 놀기 · 봇 방) — 기다리게 할 사람이 없으므로 끊겨도 **일시정지를 풀지 않는다**(2026-11-24 요청 —
     // 폰에서 다른 앱에 다녀오면 브라우저가 연결을 끊어, 돌아오면 판이 흐르고 있었다). 풀 수 있는 것은 [게임 계속하기]뿐이다.
@@ -1376,7 +1495,7 @@ export class Room {
 
     // 멈춘 팀에 아무도 남지 않으면 **아무도 다시 시작할 수 없다**(재개는 그 팀만
     // 할 수 있으므로). 판이 영영 멈춘 채로 남지 않도록 여기서 대신 풀어준다.
-    if (this.pause.paused && this.pause.by && this.connectedHumansOf(this.pause.by.team).length === 0) {
+    if (this.pause.paused && this.pause.by && this.teamOf(this.pause.by.team).every(s => this.connectedHumansOf(s).length === 0)) {
       this.pause.release();
     }
   }
@@ -1435,6 +1554,7 @@ export class Room {
       hostMemberId: this.hostPlayerId ? this.memberIdOf(this.hostPlayerId) : null,
       mode: this.mode,
       enhance: this.enhance,
+      ...(this.squads ? { squads: this.squads.open } : {}),
       ...(this.soloLobby ? { solo: true } : {}),
     });
   }
@@ -1458,7 +1578,10 @@ export class Room {
     for (const ids of Object.values(this.teamPlayerIds)) {
       for (const id of ids) {
         const row = rows.get(id);
-        if (row) { ordered.push(row); rows.delete(id); }
+        if (!row) continue;
+        const squad = this.squads?.squadOf(id);
+        ordered.push(squad ? { ...row, squad } : row);
+        rows.delete(id);
       }
     }
     return ordered.concat([...rows.values()]);

@@ -1,7 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { BotLevel, GameMode, GameSettings, LobbyChatMessage, LobbyPlayer, PlayerColorId, Seat, Team } from 'shared';
+import type { CSSProperties } from 'react';
+import type { BotLevel, GameMode, GameSettings, LobbyChatMessage, LobbyPlayer, PlayerColorId, Seat, SquadId, Team } from 'shared';
 import {
   BOT_LEVELS,
   BOT_LEVEL_LABEL,
@@ -14,6 +15,10 @@ import {
   PLAYER_SEAT,
   SEATS,
   SPECTATOR,
+  SQUADS,
+  SQUAD_MAX,
+  SQUAD_MIN,
+  SQUAD_SIZE_MAX,
   TEAM_NAME_MAX_LEN,
   isPlayingSeat,
   playerColorHex,
@@ -70,7 +75,11 @@ export interface WaitingRoomProps {
   mode: GameMode;
   /** 개인전 '강화' 방 — 규칙 요약에 알리고, 방장의 규칙 입력은 강화 범위(목표 상한 2500)를 쓴다 */
   enhance?: boolean;
-  onAddBot: (level?: BotLevel) => void;
+  /** 강화전 팀전이면 열려 있는 팀 — 이때도 mode는 'individual'이다 */
+  squads: SquadId[] | null;
+  onAddSquad: () => void;
+  onRemoveSquad: (squad: SquadId) => void;
+  onAddBot: (level?: BotLevel, squad?: SquadId) => void;
   onSetBotLevel: (targetMemberId: string, level: BotLevel) => void;
   /** 개인전 ↔ 팀전(방장) */
   onSetMode: (mode: GameMode) => void;
@@ -86,7 +95,7 @@ export interface WaitingRoomProps {
   onSendChat: (text: string) => void;
   onReady: (ready: boolean) => void;
   onStart: () => void;
-  onMove: (targetMemberId: string, team: Seat) => void;
+  onMove: (targetMemberId: string, team: Seat, squad?: SquadId) => void;
   onKick: (targetMemberId: string) => void;
   onTransferHost: (targetMemberId: string) => void;
   onRenameTeam: (team: Team, name: string) => void;
@@ -106,7 +115,7 @@ const PLANK_MAX_PX = 420;
  * (서버도 시작할 때 사람이 하나뿐이면 혼자 놀기 규칙을 쓴다 — 일시정지 무제한).
  */
 export function WaitingRoom({
-  roomId, mode, enhance = false, onAddBot, onSetBotLevel, onSetMode, onRename, players, teamNames, settings,
+  roomId, mode, enhance = false, squads, onAddSquad, onRemoveSquad, onAddBot, onSetBotLevel, onSetMode, onRename, players, teamNames, settings,
   myMemberId, hostMemberId, isHost, chatLog, connected, onSendChat,
   onReady, onStart, onMove, onKick, onTransferHost, onRenameTeam, onSelectColor, onUpdateSettings,
 }: WaitingRoomProps) {
@@ -123,7 +132,19 @@ export function WaitingRoom({
   // 방장이 시작 버튼을 누를 수 있는지 — 서버(Room.startBlockReason)와 같은 조건을
   // 화면에도 그대로 보여줘서, 왜 아직 시작할 수 없는지 방장이 바로 알 수 있게 한다.
   // 관전자는 인원수에도, 준비 여부에도 영향을 주지 않는다(서버가 항상 준비 완료로 둔다).
-  const blockReason = individual
+  const squadSizes = squads?.map(id => seated.filter(p => p.squad === id).length) ?? [];
+  const squadBlock = !squads
+    ? null
+    : squadSizes.filter(n => n > 0).length < SQUAD_MIN
+      ? '두 팀 이상이 있어야 시작할 수 있어요.'
+      : squadSizes.includes(0)
+        ? '빈 팀을 지우거나 채워 주세요.'
+        : new Set(squadSizes).size > 1
+          ? '팀 균형이 맞지 않아요 — 팀 인원을 같게 맞춰 주세요.'
+          : null;
+  const blockReason = squadBlock !== null
+    ? squadBlock
+    : individual
     ? seated.length < INDIVIDUAL_MIN_PLAYERS
       ? `플레이어가 ${INDIVIDUAL_MIN_PLAYERS}명 이상 있어야 해요. (관전자는 인원에 들어가지 않아요)`
       : players.some(p => !p.ready)
@@ -161,15 +182,33 @@ export function WaitingRoom({
         <div className="room-head-mode">
           <p className="text-2xl font-bold text-green-700">{enhance ? '강화전' : '일반전'}</p>
           {isHost ? (
-            <RoomModeToggle mode={mode} enhance={enhance} onSetMode={onSetMode} />
+            <RoomModeToggle mode={squads ? 'team' : mode} enhance={enhance} onSetMode={onSetMode} />
           ) : (
-            <span className="text-lg text-board-ink">{individual ? '개인전' : '팀전'}</span>
+            <span className="text-lg text-board-ink">{individual && !squads ? '개인전' : '팀전'}</span>
           )}
         </div>
         <RoomCodeHeader roomId={roomId} />
       </div>
 
-      {individual ? (
+      {squads ? (
+        <SquadRoster
+          squads={squads}
+          players={seated}
+          me={me}
+          hostMemberId={hostMemberId}
+          isHost={isHost}
+          alone={alone}
+          onMove={onMove}
+          onKick={onKick}
+          onTransferHost={onTransferHost}
+          onSelectColor={onSelectColor}
+          onRename={onRename}
+          onAddBot={onAddBot}
+          onSetBotLevel={onSetBotLevel}
+          onAddSquad={onAddSquad}
+          onRemoveSquad={onRemoveSquad}
+        />
+      ) : individual ? (
         // 개인전 — 플레이어 전원을 **한 블록** 안에 둔다. 색 고르기도 이 안에 있다.
         <IndividualRoster
           players={seated}
@@ -275,35 +314,31 @@ export function WaitingRoom({
       )}
 
       {isHost ? (
-        <HostRulesPanel mode={mode} enhance={enhance} alone={alone} settings={settings} teamNames={teamNames} onApply={onUpdateSettings} />
+        <HostRulesPanel mode={mode} enhance={enhance} squad={squads !== null} alone={alone} settings={settings} teamNames={teamNames} onApply={onUpdateSettings} />
       ) : (
-        <RuleSummary mode={mode} enhance={enhance} pauseUnlimited={alone} settings={settings} teamNames={teamNames} />
+        <RuleSummary mode={mode} enhance={enhance} squad={squads !== null} pauseUnlimited={alone} settings={settings} teamNames={teamNames} />
       )}
       </div>
     </BoardFrame>
   );
 }
 
-/** 개인전 / 팀전 — 강화전 팀전은 아직 없다(docs/TEAM_ENHANCE_ROADMAP.md) */
+/** 개인전 / 팀전 */
 function RoomModeToggle({ mode, enhance, onSetMode }: { mode: GameMode; enhance: boolean; onSetMode: (mode: GameMode) => void }) {
   return (
     <div className="mode-toggle" role="group" aria-label="게임 방식">
-      {(['individual', 'team'] as const).map(m => {
-        const soon = m === 'team' && enhance;
-        return (
-          <button
-            key={m}
-            type="button"
-            onClick={() => onSetMode(m)}
-            disabled={soon}
-            aria-pressed={mode === m}
-            title={soon ? '강화전 팀전은 준비 중이에요' : m === 'team' ? '사람끼리 두 팀으로 — 봇은 빠져요' : '각자 겨뤄 순위를 매겨요 — 봇을 섞을 수 있어요'}
-            className="mode-toggle-button"
-          >
-            {m === 'individual' ? '개인전' : soon ? '팀전 (준비 중)' : '팀전'}
-          </button>
-        );
-      })}
+      {(['individual', 'team'] as const).map(m => (
+        <button
+          key={m}
+          type="button"
+          onClick={() => onSetMode(m)}
+          aria-pressed={mode === m}
+          title={m === 'individual' ? '각자 겨뤄 순위를 매겨요 — 봇을 섞을 수 있어요' : enhance ? '팀끼리 겨뤄요 — 봇도 팀에 넣을 수 있어요' : '사람끼리 두 팀으로 — 봇은 빠져요'}
+          className="mode-toggle-button"
+        >
+          {m === 'individual' ? '개인전' : '팀전'}
+        </button>
+      ))}
     </div>
   );
 }
@@ -558,6 +593,75 @@ function IndividualRoster({
   );
 }
 
+/**
+ * 강화전 팀전 — 팀마다 상자 하나(팀 색 띠 · 고정 이름 · 자리 4칸). 나는 상자의 [이 팀으로]로, 방장은 줄 끝의 팀 색 버튼으로 누구든(봇도) 옮긴다.
+ */
+function SquadRoster({
+  squads, players, me, hostMemberId, isHost, alone,
+  onMove, onKick, onTransferHost, onSelectColor, onRename, onAddBot, onSetBotLevel, onAddSquad, onRemoveSquad,
+}: Pick<WaitingRoomProps, 'players' | 'hostMemberId' | 'isHost' | 'onMove' | 'onKick' | 'onTransferHost' | 'onSelectColor' | 'onRename' | 'onAddBot' | 'onSetBotLevel' | 'onAddSquad' | 'onRemoveSquad'> & {
+  squads: SquadId[];
+  me: LobbyPlayer | null;
+  alone: boolean;
+}) {
+  const open = SQUADS.filter(s => squads.includes(s.id));
+  const roomFull = players.length >= INDIVIDUAL_MAX_PLAYERS;
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="squad-boxes">
+        {open.map(s => {
+          const members = players.filter(p => p.squad === s.id);
+          const full = members.length >= SQUAD_SIZE_MAX;
+          const iCanJoin = me !== null && me.squad !== s.id && !full && (me.team === PLAYER_SEAT || !roomFull);
+          return (
+            <section key={s.id} className="squad-box board-panel" aria-label={s.name} style={{ '--squad': playerColorHex(s.color) } as CSSProperties}>
+              <div className="squad-box-head">
+                <span className="squad-box-name">{s.name}</span>
+                <span>{members.length}/{SQUAD_SIZE_MAX}</span>
+                {isHost && members.length === 0 && squads.length > SQUAD_MIN && (
+                  <button type="button" onClick={() => onRemoveSquad(s.id)} title="빈 팀 지우기" aria-label={s.name + ' 지우기'} className="wood-button wood-button-sm text-sm px-2 py-1 !text-red-700">✕</button>
+                )}
+              </div>
+              <div className="squad-box-rows">
+                {members.map(p => (
+                  <PlayerRow
+                    key={p.memberId}
+                    player={p}
+                    isMe={p.memberId === me?.memberId}
+                    isTheHost={p.memberId === hostMemberId}
+                    viewerIsHost={isHost}
+                    onRename={onRename}
+                    seats={alone ? ONLY_PLAYER_SEAT : INDIVIDUAL_SEATS}
+                    squadTargets={isHost && p.memberId !== me?.memberId ? open.filter(t => t.id !== s.id) : undefined}
+                    onMove={onMove}
+                    onKick={onKick}
+                    onTransferHost={onTransferHost}
+                    onSetBotLevel={onSetBotLevel}
+                  />
+                ))}
+              </div>
+              <div className="squad-box-foot">
+                {iCanJoin && (
+                  <button type="button" onClick={() => onMove(me.memberId, PLAYER_SEAT, s.id)} className="wood-button text-base px-3 py-1.5">이 팀으로</button>
+                )}
+                {isHost && !full && !roomFull && (
+                  <button type="button" onClick={() => onAddBot(undefined, s.id)} className="wood-button text-base px-3 py-1.5">🤖 + 봇 추가</button>
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </div>
+      {isHost && squads.length < SQUAD_MAX && (
+        <button type="button" onClick={onAddSquad} className="wood-button text-base px-4 py-2 mx-auto">＋ 팀 추가</button>
+      )}
+      {me?.team === PLAYER_SEAT && (
+        <ColorPicker players={players} myMemberId={me.memberId} myColor={me.color} onSelect={onSelectColor} />
+      )}
+    </div>
+  );
+}
+
 function TeamNameRow({
   team, name, otherName, canEdit, onRename,
 }: {
@@ -647,7 +751,7 @@ function TeamNameRow({
 }
 
 function PlayerRow({
-  player, isMe, isTheHost, viewerIsHost, seats = SEATS,
+  player, isMe, isTheHost, viewerIsHost, seats = SEATS, squadTargets,
   onMove, onKick, onTransferHost, onSetBotLevel, onRename,
 }: {
   onRename: (nickname: string) => void;
@@ -659,7 +763,9 @@ function PlayerRow({
   viewerIsHost: boolean;
   /** 옮겨갈 수 있는 자리의 목록 — 팀전은 A·B·관전석, 개인전은 플레이어석·관전석 */
   seats?: Seat[];
-  onMove: (targetMemberId: string, team: Seat) => void;
+  /** 강화전 팀전 — 방장이 이 사람(봇)을 옮길 수 있는 다른 팀 */
+  squadTargets?: ReadonlyArray<(typeof SQUADS)[number]>;
+  onMove: (targetMemberId: string, team: Seat, squad?: SquadId) => void;
   onKick: (targetMemberId: string) => void;
   onTransferHost: (targetMemberId: string) => void;
 }) {
@@ -752,6 +858,20 @@ function PlayerRow({
       )}
 
       <span className="flex-1" />
+
+      {squadTargets?.map(s => (
+        <button
+          key={s.id}
+          type="button"
+          onClick={() => onMove(player.memberId, PLAYER_SEAT, s.id)}
+          title={s.name + '으로 옮기기'}
+          aria-label={player.nickname + ' — ' + s.name + '으로 옮기기'}
+          className="squad-move"
+          style={{ '--squad': playerColorHex(s.color) } as CSSProperties}
+        >
+          ➜
+        </button>
+      ))}
 
       {isBot ? (
         <div className="flex items-center gap-1 shrink-0">
@@ -854,10 +974,12 @@ function PlayerRow({
 // ─── 방장용 규칙 편집 ────────────────────────────────────────────────────────
 
 function HostRulesPanel({
-  mode, enhance, alone, settings, teamNames, onApply,
+  mode, enhance, squad, alone, settings, teamNames, onApply,
 }: {
   mode: GameMode;
   enhance: boolean;
+  /** 강화전 팀전 */
+  squad: boolean;
   /** 사람이 나 하나뿐 — 일시정지 두 항목을 감춘다(무제한) */
   alone: boolean;
   settings: GameSettings;
@@ -888,7 +1010,7 @@ function HostRulesPanel({
 
       {open ? (
         <div className="px-4 pb-4 border-t border-board-line/60 pt-3 flex flex-col gap-3">
-          <GameRulesInputs settings={draft} onChange={setDraft} mode={mode} limits={enhance ? ENHANCE_SETTINGS_LIMITS : undefined} showSkillGrowth={enhance} hidePause={alone} />
+          <GameRulesInputs settings={draft} onChange={setDraft} mode={mode} limits={enhance ? ENHANCE_SETTINGS_LIMITS : undefined} showSkillGrowth={enhance} hidePause={alone} squad={squad} />
           <div className="rules-foot">
             <PlankButton
               onClick={() => onApply(draft)}
@@ -911,7 +1033,7 @@ function HostRulesPanel({
         </div>
       ) : (
         <div className="px-2 pb-3">
-          <RuleSummary mode={mode} enhance={enhance} pauseUnlimited={alone} settings={settings} teamNames={teamNames} />
+          <RuleSummary mode={mode} enhance={enhance} squad={squad} pauseUnlimited={alone} settings={settings} teamNames={teamNames} />
         </div>
       )}
     </div>

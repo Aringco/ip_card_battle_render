@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Animal, Place, SideId } from 'shared';
+import { squadOf } from 'shared';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { useAnimationQueue } from '@/hooks/useAnimationQueue';
 import { AcornLayer } from '@/components/game/acorn/AcornLayer';
@@ -31,7 +32,7 @@ export default function GamePage() {
     gameState, turnDeadline, lastEvents, drawCard, chooseSkill, passSkill, pickAcorn, rerollAcorn, demoContinue, demoScene,
     error, connected, playerId,
     pauseRequest, pauseWaitingUntil, resumeVoteUntil, pauseUntil, pauseNotice, clearPauseNotice,
-    requestPause, respondPause, resumeGame, surrender, leaveGame,
+    requestPause, respondPause, resumeGame, surrender, surrenderVote, respondSurrender, leaveGame,
     emotes, sendEmote,
   } = useWebSocket();
   const [myTeam, setMyTeam] = useState<SideId | null>(null);
@@ -162,8 +163,9 @@ export default function GamePage() {
 
   // 게임 중 메뉴의 [나가기] — 개인전에서 판에 앉아 있던 사람은 로비가 아니라 **점수판**으로 간다(2026-10-30 요청).
   // 남은 사람들에게는 하위 순위로 확정되고(서버 forfeitIndividual), 나는 그 결과까지 실린 마지막 상태로 순위표를 본다.
+  // 강화전 팀전은 봇이 내 자리를 이어 두므로 순위가 없다 — 로비로 간다.
   const handleMenuLeave = useCallback(() => {
-    const side = gameState && gameState.mode === 'individual' && gameState.phase === 'playing' ? mySideOf(gameState, playerId) : null;
+    const side = gameState && gameState.mode === 'individual' && !gameState.squads && gameState.phase === 'playing' ? mySideOf(gameState, playerId) : null;
     if (side === null) {
       handleLeave();
       return;
@@ -201,6 +203,10 @@ export default function GamePage() {
     : myTeam !== null;
   // 개인전 1:1을 팀전 화면으로 그릴 때의 내 편 — 나는 언제나 왼쪽('A'), 관전자는 null
   const duelMyTeam: SideId | null = duel && mySide !== null ? 'A' : null;
+
+  // 강화전 팀전 — 같은 팀이 멈춘 판은 내가 멈춘 것과 같다(누구든 다시 시작한다)
+  const asMine = <T extends { team: SideId }>(who: T | null): T | null =>
+    who && mySide !== null && gameState.squads && squadOf(gameState, who.team) === squadOf(gameState, mySide) ? { ...who, team: mySide } : who;
 
   // 개인전에서 나간 사람 — 판이 아직 이어지고 있어도 나간 순간까지의 순위표를 본다. 로비로는 이 화면의 버튼으로 간다
   // (방에서는 이미 빠졌으니 다시 나가기를 보낼 필요가 없다).
@@ -344,9 +350,9 @@ export default function GamePage() {
           화면 흔들기(transform)가 쌓임 맥락을 만들어 이 창까지 함께 흔들린다. */}
       <PauseMenu
         paused={gameState.paused}
-        pausedBy={gameState.pausedBy}
+        pausedBy={asMine(gameState.pausedBy)}
         pausePending={gameState.pausePendingAnswer}
-        resumeVote={gameState.resumeVote ?? null}
+        resumeVote={asMine(gameState.resumeVote ?? null)}
         resumeVoteUntil={resumeVoteUntil}
         // 관전자(myTeam === null)는 애초에 멈출 수 없어 이 숫자를 쓰지 않는다.
         pauseLeft={
@@ -360,6 +366,9 @@ export default function GamePage() {
         pauseUntil={pauseUntil}
         myTeam={individual ? (canActInGame ? mySide : null) : myTeam}
         individual={individual}
+        squad={!!gameState.squads}
+        surrenderVote={gameState.phase === 'playing' ? surrenderVote : null}
+        onSurrenderRespond={respondSurrender}
         ended={gameState.phase === 'ended'}
         pauseRequest={pauseRequest}
         pauseWaitingUntil={pauseWaitingUntil}

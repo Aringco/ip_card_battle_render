@@ -16,6 +16,7 @@ import type {
   Seat,
   ServerMessage,
   SideId,
+  SquadId,
   Team,
 } from 'shared';
 import { DEFAULT_SETTINGS, EMOTE_QUEUE_MAX, EMOTE_SHOW_MS, INDIVIDUAL_PAUSE_VOTE_SEC, PAUSE_REQUEST_TIMEOUT_SEC } from 'shared';
@@ -93,6 +94,8 @@ export interface UseWebSocketReturn {
   lobbyMode: GameMode;
   /** 개인전 '강화' 방인지 — 대기실의 규칙 요약 · 규칙 입력 범위가 달라진다 */
   lobbyEnhance: boolean;
+  /** 강화전 팀전이면 열려 있는 팀(빈 팀도), 아니면 null — lobbyMode는 'individual' 그대로다 */
+  lobbySquads: SquadId[] | null;
   hostMemberId: string | null;
   isHost: boolean;
   // 추방당했거나 스스로 나가서 방을 벗어났을 때의 안내문(없으면 null)
@@ -126,6 +129,8 @@ export interface UseWebSocketReturn {
   // 요청이 거절/시간초과로 끝났을 때의 한 줄 안내(직접 닫거나 잠시 뒤 사라진다).
   pauseNotice: string | null;
   clearPauseNotice: () => void;
+  /** 강화전 팀전 — 우리 팀의 항복 투표(until은 내 시계 기준). 없으면 null */
+  surrenderVote: { nickname: string; yes: number; need: number; voted: boolean; until: number } | null;
   // team에는 관전석('spectator')도 올 수 있다 — 로비에서 고르는 "자리"이기 때문.
   // mode를 생략하면 팀전. 개인전은 team에 'player'를 보낸다(팀 이름은 쓰지 않는다).
   /** enhance — 개인전 '강화' 방(팀전 방에서는 서버가 무시한다) · bot — 봇 하나와 함께 시작하는 개인전 방 */
@@ -134,13 +139,16 @@ export interface UseWebSocketReturn {
   sendReady: (ready?: boolean) => void;
   leaveRoom: () => void;
   // 방장 명령 (movePlayer만 "나 자신"을 대상으로 할 땐 누구나 쓸 수 있다)
-  movePlayer: (targetMemberId: string, team: Seat) => void;
+  movePlayer: (targetMemberId: string, team: Seat, squad?: SquadId) => void;
   kickPlayer: (targetMemberId: string) => void;
   /** 개인전 ↔ 팀전(방장 · 시작 전) · 대기실에서 자기 이름 바꾸기 */
   setRoomMode: (mode: GameMode) => void;
   setNickname: (nickname: string) => void;
   /** 개인전 대기실(방장) — 봇 넣기(빼기는 kickPlayer) · 난이도 바꾸기 */
-  addBot: (level?: BotLevel) => void;
+  addBot: (level?: BotLevel, squad?: SquadId) => void;
+  /** 강화전 팀전(방장) — 팀 더하기 · 빈 팀 지우기 */
+  addSquad: () => void;
+  removeSquad: (squad: SquadId) => void;
   setBotLevel: (targetMemberId: string, level: BotLevel) => void;
   transferHost: (targetMemberId: string) => void;
   setTeamName: (team: Team, name: string) => void;
@@ -153,7 +161,7 @@ export interface UseWebSocketReturn {
   sendEmote: (emoteId: string) => void;
   drawCard: (place: Place) => void;
   /** target은 개인전 특허랑이의 대상(편 id) — 다른 기술·팀전에서는 서버가 무시한다 */
-  chooseSkill: (animal: Animal, target?: SideId) => void;
+  chooseSkill: (animal: Animal, target?: SideId, ally?: SideId) => void;
   passSkill: () => void;
   /** 도토리 축제 — 후보 셋 중 하나를 고른다 */
   pickAcorn: (id: string) => void;
@@ -168,8 +176,9 @@ export interface UseWebSocketReturn {
   requestPause: (individual?: boolean) => void;
   respondPause: (accept: boolean) => void;
   resumeGame: () => void;
-  /** 항복하기 — 상대 팀 승리로 게임을 끝내고 그대로 결과 화면을 본다. */
+  /** 항복하기 — 상대 팀 승리로 게임을 끝내고 그대로 결과 화면을 본다(강화전 팀전은 팀 안 투표를 연다). */
   surrender: () => void;
+  respondSurrender: (accept: boolean) => void;
   /** 나가기 — 항복과 같은 승패 처리 뒤 방에서까지 빠진다(저장된 세션도 함께 지운다). */
   leaveGame: () => void;
 
@@ -190,6 +199,7 @@ export function useWebSocket(): UseWebSocketReturn {
   const [lobbySettings, setLobbySettings] = useState<GameSettings>(DEFAULT_SETTINGS);
   const [lobbyMode, setLobbyMode] = useState<GameMode>('team');
   const [lobbyEnhance, setLobbyEnhance] = useState(false);
+  const [lobbySquads, setLobbySquads] = useState<SquadId[] | null>(null);
   const [hostMemberId, setHostMemberId] = useState<string | null>(null);
   const [roomNotice, setRoomNotice] = useState<string | null>(null);
   const [chatLog, setChatLog] = useState<LobbyChatMessage[]>([]);
@@ -219,6 +229,7 @@ export function useWebSocket(): UseWebSocketReturn {
   const [pauseUntil, setPauseUntil] = useState<number | null>(null);
   const [resumeVoteUntil, setResumeVoteUntil] = useState<number | null>(null);
   const [pauseNotice, setPauseNotice] = useState<string | null>(null);
+  const [surrenderVote, setSurrenderVote] = useState<UseWebSocketReturn['surrenderVote']>(null);
 
   // 상태를 받은 "그 순간"을 기준으로 데드라인을 내 시계로 환산해둔다. 화면에 타이머가
   // 실제로 보이기 시작하는 건 연출이 끝난 뒤(수 초 뒤)라, 이 환산을 타이머 컴포넌트가
@@ -296,6 +307,7 @@ export function useWebSocket(): UseWebSocketReturn {
           setPauseRequest(null);
           setPauseWaitingUntil(null);
           setPauseNotice(null);
+          setSurrenderVote(null);
           setRoomId(msg.roomId);
           setPlayerId(msg.playerId);
           setMemberId(msg.memberId);
@@ -311,6 +323,7 @@ export function useWebSocket(): UseWebSocketReturn {
           setLobbySettings(msg.settings);
           setLobbyMode(msg.mode ?? 'team');
           setLobbyEnhance(msg.enhance === true);
+          setLobbySquads(msg.squads ?? null);
           setHostMemberId(msg.hostMemberId);
           break;
 
@@ -340,6 +353,7 @@ export function useWebSocket(): UseWebSocketReturn {
           setLobbyTeamNames({ A: null, B: null });
           setLobbyMode('team');
           setLobbyEnhance(false);
+          setLobbySquads(null);
           setHostMemberId(null);
           setChatLog([]);
           setRoomNotice(msg.type === 'kicked' ? msg.message : null);
@@ -411,6 +425,15 @@ export function useWebSocket(): UseWebSocketReturn {
                     : '일시정지 요청이 거절되었습니다.',
             );
           }
+          break;
+
+        case 'surrenderVote':
+          setSurrenderVote({ nickname: msg.nickname, yes: msg.yes, need: msg.need, voted: msg.voted, until: Date.now() + msg.timeoutMs });
+          break;
+
+        case 'surrenderResult':
+          setSurrenderVote(null);
+          if (!msg.passed) setPauseNotice('항복이 부결되어 게임을 계속합니다.');
           break;
 
         case 'error':
@@ -486,8 +509,8 @@ export function useWebSocket(): UseWebSocketReturn {
 
   const leaveRoom = useCallback(() => send({ type: 'leaveRoom' }), [send]);
 
-  const movePlayer = useCallback((targetMemberId: string, team: Seat) => {
-    send({ type: 'movePlayer', targetMemberId, team });
+  const movePlayer = useCallback((targetMemberId: string, team: Seat, squad?: SquadId) => {
+    send({ type: 'movePlayer', targetMemberId, team, squad });
   }, [send]);
 
   const kickPlayer = useCallback((targetMemberId: string) => {
@@ -496,7 +519,9 @@ export function useWebSocket(): UseWebSocketReturn {
 
   const setRoomMode = useCallback((mode: GameMode) => { setError(null); send({ type: 'setRoomMode', mode }); }, [send]);
   const setNickname = useCallback((nickname: string) => { setError(null); send({ type: 'setNickname', nickname }); }, [send]);
-  const addBot = useCallback((level?: BotLevel) => send({ type: 'addBot', level }), [send]);
+  const addBot = useCallback((level?: BotLevel, squad?: SquadId) => send({ type: 'addBot', level, squad }), [send]);
+  const addSquad = useCallback(() => send({ type: 'addSquad' }), [send]);
+  const removeSquad = useCallback((squad: SquadId) => send({ type: 'removeSquad', squad }), [send]);
   const setBotLevel = useCallback((targetMemberId: string, level: BotLevel) => {
     send({ type: 'setBotLevel', targetMemberId, level });
   }, [send]);
@@ -538,8 +563,8 @@ export function useWebSocket(): UseWebSocketReturn {
     send({ type: 'drawCard', place });
   }, [send]);
 
-  const chooseSkill = useCallback((animal: Animal, target?: SideId) => {
-    send({ type: 'chooseSkill', animal, target });
+  const chooseSkill = useCallback((animal: Animal, target?: SideId, ally?: SideId) => {
+    send({ type: 'chooseSkill', animal, target, ally });
   }, [send]);
 
   const passSkill = useCallback(() => send({ type: 'passSkill' }), [send]);
@@ -564,6 +589,7 @@ export function useWebSocket(): UseWebSocketReturn {
   const resumeGame = useCallback(() => send({ type: 'resumeGame' }), [send]);
 
   const surrender = useCallback(() => send({ type: 'forfeit' }), [send]);
+  const respondSurrender = useCallback((accept: boolean) => send({ type: 'surrenderRespond', accept }), [send]);
 
   const leaveGame = useCallback(() => {
     // 저장된 세션을 **보내기 전에** 지운다 — 곧바로 로비로 이동하면서 이 연결이 닫히고
@@ -579,14 +605,14 @@ export function useWebSocket(): UseWebSocketReturn {
 
   return {
     connected, roomId, playerId, memberId,
-    lobbyPlayers, lobbyTeamNames, lobbySettings, lobbyMode, lobbyEnhance, hostMemberId,
+    lobbyPlayers, lobbyTeamNames, lobbySettings, lobbyMode, lobbyEnhance, lobbySquads, hostMemberId,
     isHost: memberId !== null && memberId === hostMemberId,
     roomNotice, clearRoomNotice, chatLog, emotes,
     gameState, turnDeadline, lastEvents, error,
-    pauseRequest, pauseWaitingUntil, resumeVoteUntil, pauseUntil, pauseNotice, clearPauseNotice,
+    pauseRequest, pauseWaitingUntil, resumeVoteUntil, pauseUntil, pauseNotice, clearPauseNotice, surrenderVote,
     createRoom, joinRoom, sendReady, leaveRoom,
-    movePlayer, kickPlayer, setRoomMode, setNickname, addBot, setBotLevel, transferHost, setTeamName, selectColor, updateSettings, startGame, sendChat, sendEmote,
+    movePlayer, kickPlayer, setRoomMode, setNickname, addBot, addSquad, removeSquad, setBotLevel, transferHost, setTeamName, selectColor, updateSettings, startGame, sendChat, sendEmote,
     drawCard, chooseSkill, passSkill, pickAcorn, rerollAcorn, demoContinue, demoScene,
-    requestPause, respondPause, resumeGame, surrender, leaveGame,
+    requestPause, respondPause, resumeGame, surrender, respondSurrender, leaveGame,
   };
 }

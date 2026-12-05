@@ -62,9 +62,14 @@ for (const [W, H] of SIZES) {
     await report(kind, before, `.flow-strip .title-slot-${kind}`);
     await page.evaluate(() => [...document.querySelectorAll('.waiting-board button')].find(b => b.textContent.includes('펼치기'))?.click());
     await report(`${kind}+규칙`, before, `.flow-strip .title-slot-${kind}`);
-    if (kind === 'normal') {
-      await page.evaluate(() => [...document.querySelectorAll('.mode-toggle-button')].find(b => b.textContent === '팀전')?.click());
-      await report('normal+팀전', before, '.flow-strip .title-slot-normal');
+    await page.evaluate(() => [...document.querySelectorAll('.mode-toggle-button')].find(b => b.textContent === '팀전')?.click());
+    await report(`${kind}+팀전`, before, `.flow-strip .title-slot-${kind}`);
+    if (kind === 'enhance') {
+      // 팀 넷을 봇으로 채운다 — 가장 긴 팀 상자
+      await page.evaluate(() => { for (let i = 0; i < 2; i++) [...document.querySelectorAll('.waiting-board button')].find(b => b.textContent.includes('팀 추가'))?.click(); });
+      await sleep(300);
+      await page.evaluate(() => document.querySelectorAll('.squad-box-foot button').forEach(b => b.textContent.includes('봇') && b.click()));
+      await report('enhance+팀 넷', before, '.flow-strip .title-slot-enhance');
     }
     await click('.lobby-back');
   }

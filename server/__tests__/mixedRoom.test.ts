@@ -124,11 +124,11 @@ describe('개인전 ↔ 팀전', () => {
     expect(lastState(ws).mode).toBe('individual');
   });
 
-  it('강화 방의 팀전은 아직 없다 · 방장만 바꾼다', () => {
+  it('강화 방의 팀전은 개인전 방에 팀을 얹은 것이다 · 방장만 바꾼다', () => {
     const { ws, room } = makeRoom(true);
     room.setRoomMode('me', 'team');
-    expect(lastOf(ws, 'error')!.code).toBe('CANNOT_START');
     expect(lastOf(ws, 'lobbyState')!.mode).toBe('individual');
+    expect(lastOf(ws, 'lobbyState')!.squads).toHaveLength(2);
     const plain = makeRoom();
     join(plain.room, 'friend', '친구');
     plain.room.setRoomMode('friend', 'team');

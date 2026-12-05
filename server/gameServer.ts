@@ -145,7 +145,7 @@ export function createConnectionHandler(roomManager: RoomManager) {
 
         case 'movePlayer': {
           if (!currentRoomId || !currentPlayerId) return;
-          roomManager.getRoom(currentRoomId)?.movePlayer(currentPlayerId, msg.targetMemberId, msg.team);
+          roomManager.getRoom(currentRoomId)?.movePlayer(currentPlayerId, msg.targetMemberId, msg.team, msg.squad);
           break;
         }
 
@@ -157,7 +157,19 @@ export function createConnectionHandler(roomManager: RoomManager) {
 
         case 'addBot': {
           if (!currentRoomId || !currentPlayerId) return;
-          roomManager.getRoom(currentRoomId)?.addBot(currentPlayerId, msg.level);
+          roomManager.getRoom(currentRoomId)?.addBot(currentPlayerId, msg.level, msg.squad);
+          break;
+        }
+
+        case 'addSquad': {
+          if (!currentRoomId || !currentPlayerId) return;
+          roomManager.getRoom(currentRoomId)?.addSquad(currentPlayerId);
+          break;
+        }
+
+        case 'removeSquad': {
+          if (!currentRoomId || !currentPlayerId) return;
+          roomManager.getRoom(currentRoomId)?.removeSquad(currentPlayerId, msg.squad);
           break;
         }
 
@@ -222,7 +234,7 @@ export function createConnectionHandler(roomManager: RoomManager) {
 
         case 'chooseSkill': {
           if (!currentRoomId || !currentPlayerId) return;
-          roomManager.getRoom(currentRoomId)?.handleChooseSkill(currentPlayerId, msg.animal, msg.target);
+          roomManager.getRoom(currentRoomId)?.handleChooseSkill(currentPlayerId, msg.animal, msg.target, msg.ally);
           break;
         }
 
@@ -235,7 +247,7 @@ export function createConnectionHandler(roomManager: RoomManager) {
 
         case 'pickAcorn': {
           if (!currentRoomId || !currentPlayerId) return;
-          roomManager.getRoom(currentRoomId)?.handlePickAcorn(currentPlayerId, msg.id);
+          roomManager.getRoom(currentRoomId)?.handlePickAcorn(currentPlayerId, msg.id, { squad: msg.squad, ally: msg.ally });
           break;
         }
 
@@ -281,6 +293,12 @@ export function createConnectionHandler(roomManager: RoomManager) {
         case 'resumeGame': {
           if (!currentRoomId || !currentPlayerId) return;
           roomManager.getRoom(currentRoomId)?.handleResume(currentPlayerId);
+          break;
+        }
+
+        case 'surrenderRespond': {
+          if (!currentRoomId || !currentPlayerId) return;
+          roomManager.getRoom(currentRoomId)?.handleSurrenderRespond(currentPlayerId, msg.accept === true);
           break;
         }
 

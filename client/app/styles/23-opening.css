@@ -56,6 +56,15 @@
 .waiting-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; }
 .waiting-code-id { font-size: 2rem; line-height: 1; }
 
+/* 강화전 팀전의 팀 상자 — 위쪽 띠가 팀 색, 좁으면 한 줄에 하나 */
+.squad-boxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: 12px; }
+.squad-box { display: flex; flex-direction: column; gap: 6px; padding: 0 12px 10px; overflow: hidden; border: 1px solid var(--squad); }
+.squad-box-head { display: flex; align-items: center; justify-content: center; gap: 8px; margin-inline: -12px; padding: 5px 12px; min-height: 2.6rem; background: var(--squad); color: #fff; font-size: 1.1rem; font-weight: 800; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.75), 0 0 3px rgba(0, 0, 0, 0.5); }
+.squad-box-rows { flex: 1; }
+.squad-box-foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.squad-move { flex: none; width: 1.7rem; height: 1.7rem; border-radius: 0.4rem; border: 1px solid rgba(0, 0, 0, 0.35); background: var(--squad); color: #fff; font-size: 0.9rem; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
+.squad-move:hover { filter: brightness(1.12); }
+
 /* 게임 규칙 바꾸기 — 예전 강화전 혼자 놀기 설정 창의 모양(2026-12-04 요청). 가장 작은 글씨가 --rule-fs다:
    1920×1080에서 13pt(17.33px) 이상, 화면을 따라 줄되 14px 아래로는 내려가지 않는다. 글씨 크기 설정은 키울 때만 따른다 */
 .rules-sheet,

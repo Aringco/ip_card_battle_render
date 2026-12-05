@@ -39,6 +39,12 @@ const INDIVIDUAL_CONFIRM_TEXT: Record<Exclude<Confirm, null>, { title: string; d
   leave: { title: '게임을 포기하고 나가시겠습니까?', detail: '하위 순위로 확정되고 게임을 나가 점수판을 봅니다. 남은 사람들의 판은 계속됩니다.' },
 };
 
+// 강화전 팀전 — 항복은 팀 안 투표, 나가면 봇이 그 자리를 이어 둔다.
+const SQUAD_CONFIRM_TEXT: Record<Exclude<Confirm, null>, { title: string; detail: string }> = {
+  surrender: { title: '항복 투표를 열까요?', detail: '우리 팀 사람의 과반수가 찬성하면 팀 전체가 패배합니다.' },
+  leave: { title: '게임을 나가시겠습니까?', detail: '내 자리는 봇이 이어서 두고, 이 판으로는 돌아올 수 없습니다.' },
+};
+
 /** 마감 시각까지 남은 초(올림). 마감이 없으면 null. */
 function useSecondsLeft(until: number | null): number | null {
   const [left, setLeft] = useState<number | null>(null);
@@ -109,6 +115,9 @@ export function PauseMenu({
   onLeave,
   individual = false,
   ended = false,
+  squad = false,
+  surrenderVote = null,
+  onSurrenderRespond,
 }: {
   paused: boolean;
   /** 멈춘 팀 — 이 팀만 다시 시작할 수 있다(서버가 같은 규칙으로 막는다). */
@@ -143,12 +152,19 @@ export function PauseMenu({
   individual?: boolean;
   /** 판이 끝났다 — 순위가 정해져도 "관전 모드" 안내를 띄우지 않는다(곧 결과 화면이 덮는다). */
   ended?: boolean;
+  /** 강화전 팀전 — 항복이 투표이고, 나가도 판은 봇과 함께 계속된다 */
+  squad?: boolean;
+  /** 우리 팀의 항복 투표 — 판은 멈추지 않으므로 화면을 덮지 않는 띠로 보인다 */
+  surrenderVote?: { nickname: string; yes: number; need: number; voted: boolean; until: number } | null;
+  onSurrenderRespond: (accept: boolean) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [confirm, setConfirm] = useState<Confirm>(null);
   const [spectateNotice, setSpectateNotice] = useState<string | null>(null);
 
   const spectating = myTeam === null;
+  const voteLeft = useSecondsLeft(surrenderVote?.until ?? null);
+  const confirmText = squad && !spectating ? SQUAD_CONFIRM_TEXT : individual ? INDIVIDUAL_CONFIRM_TEXT : CONFIRM_TEXT;
   const waitingLeft = useSecondsLeft(pauseWaitingUntil);
   const requestLeft = useSecondsLeft(pauseRequest ? pauseRequest.receivedAt + pauseRequest.timeoutMs : null);
   const resumeVoteLeft = useSecondsLeft(resumeVote ? resumeVoteUntil : null);
@@ -274,6 +290,20 @@ export function PauseMenu({
         </div>
       )}
 
+      {surrenderVote && !spectating && (
+        <div className="surrender-vote" role="status" data-clock-free>
+          <span>
+            {surrenderVote.nickname} 님의 항복 투표 · 찬성 {surrenderVote.yes}/{surrenderVote.need} · {voteLeft ?? 0}초
+          </span>
+          {!surrenderVote.voted && (
+            <>
+              <button type="button" onClick={() => onSurrenderRespond(true)} className="wood-button wood-button-sm">찬성</button>
+              <button type="button" onClick={() => onSurrenderRespond(false)} className="wood-button wood-button-sm">반대</button>
+            </>
+          )}
+        </div>
+      )}
+
       {/* ── 멈춤 막 + 메뉴 ──────────────────────────────────────────────────
           멈춰 있을 때만 화면이 회색으로 죽는다(filter: grayscale). 메뉴만 열었을
           때는 판이 제 색으로 비쳐야 "아직 게임은 흐르고 있다"가 보인다. */}
@@ -322,10 +352,14 @@ export function PauseMenu({
                 </>
               ) : (
                 <>
-                  <h2 className="pause-title">{(individual ? INDIVIDUAL_CONFIRM_TEXT : CONFIRM_TEXT)[confirm].title}</h2>
-                  <p className="pause-note">{(individual ? INDIVIDUAL_CONFIRM_TEXT : CONFIRM_TEXT)[confirm].detail}</p>
+                  <h2 className="pause-title">{confirmText[confirm].title}</h2>
+                  <p className="pause-note">{confirmText[confirm].detail}</p>
                   <YesNo
-                    onYes={confirm === 'surrender' ? onSurrender : onLeave}
+                    onYes={() => {
+                      if (confirm === 'leave') return onLeave();
+                      onSurrender();
+                      if (squad) { setConfirm(null); if (!paused) setOpen(false); } // 투표가 끝날 때까지 판은 계속된다
+                    }}
                     onNo={() => setConfirm(null)}
                   />
                 </>

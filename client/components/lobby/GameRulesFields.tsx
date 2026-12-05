@@ -105,6 +105,11 @@ const WIN_MODE_OPTIONS = [
   { value: 'annihilate', label: '섬멸전' },
   { value: 'recovery', label: '번영전' },
 ] as const satisfies ReadonlyArray<{ value: GameSettings['winMode']; label: string }>;
+const SQUAD_ORDER_OPTIONS = [
+  { value: 'team', label: '팀 순서' },
+  { value: 'individual', label: '개인 순서' },
+] as const satisfies ReadonlyArray<{ value: GameSettings['squadOrder']; label: string }>;
+const SQUAD_ORDER_TITLE = '차례 순서 — 팀 순서: 같은 팀이 연달아 · 개인 순서: 모두 섞어서. 누가 먼저인지는 시작할 때 무작위';
 const WIN_MODE_TITLE = '승리 방식 — 섬멸전: 체력 가득(목표 점수 = 최대 체력 · 보호막)에서 시작해 상대 체력 0으로만 이긴다 · 번영전: 체력 0에서 시작해 목표 점수 도달로만 이긴다';
 const WIN_MODE_SUMMARY: Record<GameSettings['winMode'], string | null> = {
   normal: null,
@@ -222,11 +227,14 @@ export function GameRulesInputs({
   limits = SETTINGS_LIMITS,
   showSkillGrowth = false,
   hidePause = false,
+  squad = false,
 }: {
   settings: GameSettings;
   onChange: (next: GameSettings) => void;
   /** 혼자 놀기 대기실 — 일시정지가 무제한이라 두 항목을 감춘다(로비 폼의 hidePause와 같다) */
   hidePause?: boolean;
+  /** 강화전 팀전 — 선 플레이어 대신 차례 순서(팀 · 개인)를 고른다 */
+  squad?: boolean;
   /** 일반 개인전이면 선 플레이어 줄이 없다(차례 순서는 시작할 때 섞어서 정한다 — 강화 판은 [앞] · [뒤] · 무작위). */
   mode?: GameMode;
   /** 입력 범위 — 개인전 강화 방은 ENHANCE_SETTINGS_LIMITS(목표 점수 100점 단위). 서버도 같은 범위로 다시 자른다. */
@@ -269,7 +277,13 @@ export function GameRulesInputs({
   };
   return (
     <div className="rules-sheet">
-      {(mode === 'team' || showSkillGrowth) && (
+      {squad && (
+        <div className="rules-row" title={SQUAD_ORDER_TITLE}>
+          <label>차례 순서</label>
+          <ModeToggle options={SQUAD_ORDER_OPTIONS} value={settings.squadOrder} onChange={v => onChange({ ...settings, squadOrder: v })} label={SQUAD_ORDER_TITLE} still />
+        </div>
+      )}
+      {!squad && (mode === 'team' || showSkillGrowth) && (
         <div>
           <p className="rules-label">{showSkillGrowth ? '선 플레이어' : '선 플레이어 (먼저 시작하는 팀)'}</p>
           {/* 자리 선택과 같은 그림 버튼 — 글씨가 그림 안에 있으므로 라벨은 aria-label로만 싣는다 */}
@@ -341,6 +355,7 @@ export function RuleSummary({
   mode = 'team',
   enhance = false,
   pauseUnlimited = false,
+  squad = false,
 }: {
   settings: GameSettings;
   teamNames: Record<Team, string | null>;
@@ -349,6 +364,8 @@ export function RuleSummary({
   mode?: GameMode;
   /** 개인전 '강화' 방 — 규칙이 다르다는 것을 맨 앞에 알린다(턴 제한도 없다) */
   enhance?: boolean;
+  /** 강화전 팀전 */
+  squad?: boolean;
 }) {
   const individual = mode === 'individual';
   const firstTeamLabel =
@@ -380,7 +397,9 @@ export function RuleSummary({
         </div>
       )}
       <div className="flex flex-wrap gap-x-6 gap-y-1.5 justify-center">
-        {individual && enhance ? (
+        {squad ? (
+          <span>🚩 {settings.squadOrder === 'team' ? '팀 순서 (같은 팀이 연달아)' : '개인 순서 (모두 섞어서)'}</span>
+        ) : individual && enhance ? (
           // 강화 방 — 선 플레이어 [앞] · [뒤] · 무작위(대기실 목록 순서 — 2026-11-29)
           <span>{settings.firstTeam === 'A' ? '🚩 선 플레이어 앞 (목록 위부터)' : settings.firstTeam === 'B' ? '🚩 선 플레이어 뒤 (목록 아래부터)' : '🎲 차례 순서는 시작할 때 무작위'}</span>
         ) : individual ? (
@@ -406,7 +425,7 @@ export function RuleSummary({
           {pauseUnlimited
             ? '일시정지 무제한'
             : settings.pauseMaxCount > 0
-            ? `일시정지 ${individual ? '사람' : '팀'}마다 ${settings.pauseMaxCount}회 (최대 ${settings.pauseMaxMin}분)`
+            ? `일시정지 ${individual && !squad ? '사람' : '팀'}마다 ${settings.pauseMaxCount}회 (최대 ${settings.pauseMaxMin}분)`
             : '일시정지 없음'}
         </span>
       </div>

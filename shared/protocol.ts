@@ -1,4 +1,4 @@
-import type { Animal, GameEvent, GameMode, GameSettings, GameState, Place, Seat, SideId, Team } from './types';
+import type { Animal, GameEvent, GameMode, GameSettings, GameState, Place, Seat, SideId, SquadId, Team } from './types';
 import type { PlayerColorId } from './constants';
 import type { BotLevel } from './bots';
 
@@ -24,7 +24,8 @@ export type ClientMessage =
   // lobby가 없으면 예전처럼 컴퓨터 하나(팀전 B)와 곧바로 대전(옛 클라이언트 호환). 시연 이름 짝이면 lobby여도 시연(곧바로 시작). enhance면 '카드 강화' 판
   | { type: 'createSoloRoom'; nickname: string; teamName?: string; settings?: Partial<GameSettings>; enhance?: boolean; lobby?: boolean }
   // 개인전 대기실의 봇(방장만 · 시작 전만) — 사람과 섞여 앉는다. 빼기는 kickPlayer(봇의 memberId)로 한다
-  | { type: 'addBot'; level?: BotLevel }
+  // squad — 강화전 팀전에서 앉힐 팀(생략하면 가장 적은 팀)
+  | { type: 'addBot'; level?: BotLevel; squad?: SquadId }
   | { type: 'setBotLevel'; targetMemberId: string; level: BotLevel }
   // ready는 토글이다 — 값을 생략하면 "준비 완료"로 본다(옛 클라이언트 호환).
   | { type: 'ready'; ready?: boolean }
@@ -32,12 +33,15 @@ export type ClientMessage =
   // ─ 아래는 방장 전용 명령 (단, movePlayer는 자기 자신을 옮길 때만 누구나 쓸 수 있다) ─
   // 대상 지정에는 playerId가 아니라 방 안에서만 통하는 공개 식별자(memberId)를 쓴다 —
   // playerId는 재접속 자격증명이라 다른 참가자에게 노출하면 세션을 가로챌 수 있다.
-  | { type: 'movePlayer'; targetMemberId: string; team: Seat } // 관전석으로 보내는 것도 "자리 이동"이다
+  | { type: 'movePlayer'; targetMemberId: string; team: Seat; squad?: SquadId } // 관전석으로 보내는 것도 "자리 이동"이다. squad는 강화전 팀전의 팀
   | { type: 'kickPlayer'; targetMemberId: string }
   | { type: 'transferHost'; targetMemberId: string }
   | { type: 'setTeamName'; team: Team; name: string }
   | { type: 'updateSettings'; settings: Partial<GameSettings> }
-  | { type: 'setRoomMode'; mode: GameMode } // 개인전 ↔ 팀전(방 코드는 그대로). 팀전은 사람만이라 봇이 빠진다. 강화 방의 팀전은 아직 없다
+  | { type: 'setRoomMode'; mode: GameMode } // 개인전 ↔ 팀전(방 코드는 그대로). 일반전 팀전은 사람만이라 봇이 빠진다
+  // 강화전 팀전의 팀 더하기(최대 SQUAD_MAX) · 빈 팀 지우기
+  | { type: 'addSquad' }
+  | { type: 'removeSquad'; squad: SquadId }
   | { type: 'setNickname'; nickname: string } // 대기실에서 자기 이름 바꾸기(누구나)
   | { type: 'startGame' } // 방장이 직접 시작(모두 준비 완료 + 양 팀에 한 명 이상일 때만)
   | { type: 'chat'; text: string } // 대기실 채팅 — 게임이 시작된 뒤에는 서버가 무시한다
@@ -46,11 +50,13 @@ export type ClientMessage =
   | { type: 'drawCard'; place: Place }
   // 턴 종료 시 4가지 스킬 중 하나 선택. target은 개인전의 특허랑이가 노릴 상대(편 id) — 다른 기술이나
   // 팀전에서는 서버가 무시한다.
-  | { type: 'chooseSkill'; animal: Animal; target?: SideId }
+  // ally는 강화전 팀전에서 이로운 효과를 받을 아군(생략하면 나).
+  | { type: 'chooseSkill'; animal: Animal; target?: SideId; ally?: SideId }
   // 개인전 대기실에서 자기 색을 고른다(12색, 중복 불가 — 남이 쓰는 색이면 COLOR_TAKEN).
   | { type: 'selectColor'; color: PlayerColorId }
   | { type: 'passSkill' } // 턴 종료 시 "아무것도 하지 않음" 선택
-  | { type: 'pickAcorn'; id: string } // 도토리 축제 — 후보 셋 중 하나를 고른다(shared/acorn.ts)
+  // 도토리 축제 — 후보 중 하나를 고른다(shared/acorn.ts). squad · ally는 팀전 전용 카드가 고르게 하는 적 팀 · 팀원(생략하면 서버가 고른다)
+  | { type: 'pickAcorn'; id: string; squad?: SquadId; ally?: SideId }
   | { type: 'rerollAcorn'; slot: number } // 도토리 축제 — 그 칸의 후보를 다시 뽑는다(칸마다 축제에 한 번)
   | { type: 'reconnect'; roomId: string; playerId: string }
   // ─ 게임 중 메뉴(⏸) ─
@@ -64,7 +70,9 @@ export type ClientMessage =
   // 항복하기(leave 없음)와 나가기(leave: true)는 **승패 처리가 같다** — 상대 팀 승리로
   // 게임이 끝난다. 다른 점은 나가기가 그 뒤 방에서까지 빠져 로비로 돌아간다는 것뿐이다.
   // 관전자가 보내면 승패는 건드리지 않고 나가기만 처리한다(관전자는 어느 팀도 아니다).
+  // 강화전 팀전은 다르다 — 항복은 팀 안 투표(surrenderVote)이고, 나가면 봇이 그 자리를 이어 둔다.
   | { type: 'forfeit'; leave?: boolean }
+  | { type: 'surrenderRespond'; accept: boolean }
   // ─ 시연 모드 ─
   // 짝이 맞아 멈춰 선 화면에서 [계속 ▶]을 눌렀다. 시연 방이 아니면 서버가 무시한다.
   //
@@ -90,6 +98,7 @@ export type ServerMessage =
       hostMemberId: string | null;
       mode: GameMode; // 시작 전에는 방장이 바꿀 수 있다(setRoomMode)
       enhance: boolean; // 개인전 '강화' 방인지(규칙 입력 범위 · 대기실 표시) — 이것도 바뀌지 않는다
+      squads?: SquadId[]; // 강화전 팀전이면 열려 있는 팀(빈 팀도) — mode는 'individual' 그대로다
       solo?: boolean; // 혼자 놀기 대기실(봇 방) — 방 코드 · 초대 · 채팅을 감추고 [봇 추가]를 보인다. 다른 사람은 들어올 수 없다
     }
   | { type: 'kicked'; message: string }   // 방장에게 추방당해 방에서 나갔음
@@ -111,7 +120,10 @@ export type ServerMessage =
   // kind 'resume'은 개인전에서 멈추지 않은 사람이 [게임 계속하기]를 눌러 나머지에게 다시 시작을 묻는 것이다(없으면 'pause').
   | { type: 'pauseRequest'; fromTeam: SideId; fromNickname: string; timeoutMs: number; kind?: 'pause' | 'resume' }
   // 그 요청이 끝났다 — 요청자와 요청받은 쪽 **모두**에게 가서 양쪽 창을 함께 닫는다.
-  | { type: 'pauseRequestResult'; accepted: boolean; reason: 'accepted' | 'declined' | 'timeout' | 'cancelled'; kind?: 'pause' | 'resume' };
+  | { type: 'pauseRequestResult'; accepted: boolean; reason: 'accepted' | 'declined' | 'timeout' | 'cancelled'; kind?: 'pause' | 'resume' }
+  // 강화전 팀전의 항복 투표 — 그 팀의 사람들에게만. 표가 바뀔 때마다 다시 온다(voted — 나는 이미 답했다)
+  | { type: 'surrenderVote'; nickname: string; yes: number; need: number; voted: boolean; timeoutMs: number }
+  | { type: 'surrenderResult'; passed: boolean };
 
 export interface LobbyPlayer {
   memberId: string;
@@ -120,6 +132,7 @@ export interface LobbyPlayer {
   color?: PlayerColorId; // 개인전 플레이어석에 앉은 사람의 색 — 관전석·팀전에는 없다
   ready: boolean;  // 관전자는 준비할 것이 없으므로 서버가 항상 true로 유지한다
   connected: boolean;
+  squad?: SquadId; // 강화전 팀전의 팀
   bot?: BotLevel;  // 봇이면 그 난이도(사람이면 없다) — 언제나 준비 완료 · 연결됨
 }
 

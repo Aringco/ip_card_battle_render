@@ -273,6 +273,8 @@ export const PAUSE_REQUEST_TIMEOUT_SEC = 20;
 // 개인전의 투표(일시정지 요청 · 다른 사람의 다시 시작 요청) — 판에 남은 사람 **전원**이 이 시간 안에 수락해야 한다(2026-10-30).
 // 일시정지 요청은 묻는 동안 판을 멈추되 일시정지 시간(pauseMaxMin)에서 빼고, 다시 시작 요청은 이미 멈춘 시간 안에서 센다.
 export const INDIVIDUAL_PAUSE_VOTE_SEC = 30;
+// 강화전 팀전의 항복 투표 — 이 시간 안에 답하지 않으면 반대다
+export const SURRENDER_VOTE_SEC = 30;
 
 export const SHEEP_EXTRA_TIME_PER_DRAW_SEC = 10;
 // 배율이 실린 예약 뽑기가 턴 제한시간을 무한정 늘리지 않도록, 시간 연장 계산에는

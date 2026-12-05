@@ -16,6 +16,8 @@ export interface PauseContext {
   playingMember(playerId: string): PlayerConnection | null;
   sideOf(p: PlayerConnection): SideId | null;
   connectedHumansOf(side: SideId): PlayerConnection[];
+  /** 그 편과 같은 팀인 편들(자신 포함) — 강화전 팀전이 아니면 자신뿐. 같은 팀에는 묻지 않고, 횟수도 팀이 함께 쓴다 */
+  teamOf(side: SideId): SideId[];
   resetTimer(): void;
   clearTimer(): void;
   sendTo(playerId: string, msg: ServerMessage): void;
@@ -138,13 +140,13 @@ export class PauseController {
     }
     // ⚠️ 횟수는 **여기서** 깎는다(수락된 뒤가 아니라). 묻는 20초 동안에도 판이 멈추므로,
     // 거절당할 때마다 다시 요청하면 횟수 제한이 무의미해진다.
-    this.used[side] = (this.used[side] ?? 0) + 1;
+    for (const s of this.room.teamOf(side)) this.used[s] = (this.used[s] ?? 0) + 1;
 
     // 개인전 — 판에 남은 다른 사람 **전원**에게 묻는다(2026-10-30 — 그 전에는 묻지 않고 즉시 멈췄다). 모두 수락해야 멈춘 채로 남고,
     // 한 명이라도 거절하거나 INDIVIDUAL_PAUSE_VOTE_SEC 안에 다 답하지 않으면 풀린다. 묻는 동안의 시간은 일시정지 시간에서 빠진다.
     const individual = this.room.state.mode === 'individual';
     const askable = individual
-      ? this.askableIndividuals(playerId)
+      ? this.askableIndividuals(playerId, side)
       : this.room.connectedHumansOf(p.team === 'A' ? 'B' : 'A');
     if (askable.length === 0) {
       this.applyPause({ playerId, team: side, nickname: p.nickname });
@@ -170,11 +172,12 @@ export class PauseController {
   }
 
   /** 개인전에서 수락을 물을 사람 — 순위가 정해지지 않은 편의, 지금 접속해 있는, 나 아닌 사람(관전자는 자리가 없어 빠진다). */
-  private askableIndividuals(exceptPlayerId: string): PlayerConnection[] {
+  private askableIndividuals(exceptPlayerId: string, asker: SideId): PlayerConnection[] {
     const state = this.room.state;
     if (!state) return [];
+    const mates = this.room.teamOf(asker);
     return state.turnOrder
-      .filter(side => !state.teams[side]?.finish)
+      .filter(side => !state.teams[side]?.finish && !mates.includes(side))
       .flatMap(side => this.room.connectedHumansOf(side))
       .filter(o => o.playerId !== exceptPlayerId);
   }
@@ -233,7 +236,7 @@ export class PauseController {
       return;
     }
     const side = this.room.sideOf(p);
-    if (!this.by || side === this.by.team) {
+    if (!this.by || (side !== null && this.room.teamOf(this.by.team).includes(side))) {
       this.release();
       return;
     }
@@ -250,7 +253,7 @@ export class PauseController {
       this.room.sendTo(playerId, { type: 'error', code: 'PAUSE_UNAVAILABLE', message: '이미 다시 시작 요청이 진행 중이에요.' });
       return;
     }
-    const askable = this.askableIndividuals(playerId);
+    const askable = this.askableIndividuals(playerId, side);
     if (askable.length === 0) {
       this.release();
       return;
@@ -380,6 +383,7 @@ export class PauseController {
         this.room.resetTimer();
       }
       if (cpuMs !== null) this.room.computer.start(cpuMs);
+      else this.room.computer.schedule(); // 멈춘 사이 차례가 봇에게 넘어갔을 수 있다
     }
 
     this.room.broadcast({ type: 'pauseState', state: this.room.snapshot() });

@@ -19,7 +19,7 @@ export interface DuelMap {
 
 /** 개인전 1:1이면 왼쪽·오른쪽 편, 아니면 null. turnOrder는 시작할 때 정해져 바뀌지 않는다(순위가 정해져도 남는다). */
 export function duelMapOf(state: ClientGameState, playerId: string | null): DuelMap | null {
-  if (state.mode !== 'individual' || state.turnOrder.length !== 2) return null;
+  if (state.mode !== 'individual' || state.squads || state.turnOrder.length !== 2) return null; // 강화전 팀전은 1:1도 개인전 화면이다
   const left = mySideOf(state, playerId) ?? state.turnOrder[0];
   const right = state.turnOrder.find(s => s !== left);
   return right === undefined ? null : { left, right };

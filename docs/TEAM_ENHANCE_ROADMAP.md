@@ -551,7 +551,7 @@ export function targetSpec(state, animal: Animal, level: number): { ally: boolea
 `REFACTOR_ROADMAP.md`의 단계 중 **이 설계가 지나가는 길만 먼저** 하고, 나머지는 팀전을 넣은 뒤에 한다(그 문서 §2-1과 같은 순서).
 팀전은 개인전 화면만 넓히므로 옛 팀전 화면(`GameLayout` · `MobileLayout`) 쪽 리팩토링은 뒤로 미룬다.
 
-> **진행(2026-12-04)**: R0 ~ R3 끝 · **T1의 뼈대 끝**(팀 · 게이지 · 휴식 · 아군 지정 · 차례 순서 · 순위 — `server/engine/squads.ts`, 테스트 `squads.test.ts`). **팀전 전용 도토리 카드 22장 · 후보 4장 끝**(`shared/acornSquad.ts` · `server/engine/squadCards.ts`, 테스트 `squadCards.test.ts`) — T1은 끝났다. **다음은 T2(방 · 대기실)** — 할 일 목록은 [`NEXT_SESSION.md`](NEXT_SESSION.md) 맨 위.
+> **진행(2026-12-04)**: R0 ~ R3 끝 · **T1의 뼈대 끝**(팀 · 게이지 · 휴식 · 아군 지정 · 차례 순서 · 순위 — `server/engine/squads.ts`, 테스트 `squads.test.ts`). **팀전 전용 도토리 카드 22장 · 후보 4장 끝**(`shared/acornSquad.ts` · `server/engine/squadCards.ts`, 테스트 `squadCards.test.ts`) — T1은 끝났다. **T2(방 · 대기실) 끝** — [팀전] 버튼 · 팀 상자 · 시작 조건 · 일시정지 · 항복 투표 · 나간 자리 봇(`squadRoom.test.ts`). **개인전 두 화면의 판단을 훅으로 합쳤다(R4-1 · 2 · 5)**. **다음은 T3**(R4-6 · R4-7은 그 안에서) — 할 일 목록은 [`NEXT_SESSION.md`](NEXT_SESSION.md) 맨 위.
 > 순서 5(R4 일부 — 화면 정리)는 T3의 화면에만 필요해 **T3 바로 앞**으로 옮겼다.
 
 | 순서 | 단계 | 이 설계와의 관계 |
