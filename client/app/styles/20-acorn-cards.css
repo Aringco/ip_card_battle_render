@@ -123,6 +123,36 @@ b[data-rarity='rainbow'] {
 .book-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; }
 .book-box { position: relative; }
 .book-spread { position: relative; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
+/* 양옆 넘기기 단추(‹ ›, 2026-12-06 요청) — 쪽의 세로 가운데, 가죽 표지(책 상자 밖 12px) 바깥 14px. 책 상자에서 26px — NAV_SPACE 58 = 단추 44 + 26 − 표지 몫 12(COVER_PAD), GalleryBook.tsx와 짝 */
+.book-nav {
+  position: absolute;
+  top: calc(var(--tab-h) + (100% - var(--tab-h)) / 2);
+  width: calc(44px * var(--ui));
+  height: calc(44px * var(--ui));
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid #c99a5b;
+  background: radial-gradient(circle at 50% 35%, #8a5428, #4a2a10 75%);
+  box-shadow: 0 calc(4px * var(--ui)) calc(10px * var(--ui)) rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 226, 170, 0.35);
+  color: #fde9c4;
+  cursor: pointer;
+  translate: 0 -50%;
+  transition: scale 0.15s ease, filter 0.15s ease, opacity 0.2s ease;
+}
+.book-nav[data-dir='prev'] { right: calc(100% + 26px * var(--ui)); }
+.book-nav[data-dir='next'] { left: calc(100% + 26px * var(--ui)); }
+.book-nav svg { width: 58%; height: 58%; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.book-nav:hover:not(:disabled) { scale: 1.08; filter: brightness(1.15); }
+.book-nav:active:not(:disabled) { scale: 0.94; }
+.book-nav:focus-visible { outline: 2px solid #fde68a; outline-offset: 2px; }
+.book-nav:disabled { opacity: 0.3; cursor: default; }
+/* 좁은 화면(세로 폰 — GalleryBook의 NAV_OVER_MAX_W) — 자리를 비우지 않고 표지 바깥 선에 작게 걸친다. 쪽 안으로는 12px만(쪽 안여백 14px 안 · 화면 밖으로 나가지 않게) */
+.book-box[data-nav='over'] .book-nav { width: 28px; height: 28px; }
+.book-box[data-nav='over'] .book-nav[data-dir='prev'] { right: auto; left: -16px; }
+.book-box[data-nav='over'] .book-nav[data-dir='next'] { left: auto; right: -16px; }
+.book-box[data-nav='over'] .book-nav:disabled { opacity: 0; pointer-events: none; }
 
 /* ── 로비와 오갈 때(components/cards/cardsTransition.ts, 2026-12-04 요청) ──
    들어오기(enter): 위 띠가 내려오고 아래 글자가 올라오며, 닫힌 책이 오른쪽에서 중앙선까지 → 표지가 책등을 축으로 펼쳐진다.

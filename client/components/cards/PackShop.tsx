@@ -12,6 +12,11 @@ import {
   type AcornCollection, type PackRarity,
 } from '@/lib/acornCollection';
 import { ChipIcon, PackArt } from './CardsIcons';
+import { playRandomSound } from '@/lib/sounds';
+
+// 사고팔 때의 소리(2026-12-06 요청) — 팩은 상품마다(1팩 · 5팩 · 10팩), 중복 카드 판매는 받은 반도체의 자릿수로(1,000 아래 · 1,000 단위 · 10,000 이상)
+const BUY_SOUND = { p1: 'sell_small', p5: 'sell_medium', p10: 'sell_large' } as const;
+const sellSound = (chips: number) => playRandomSound(chips >= 10000 ? 'sell_large' : chips >= 1000 ? 'sell_medium' : 'sell_small');
 
 /** 상점 — 도토리 반도체로 도토리 증강팩을 산다. 하루 한 번 무료 충전, 확률 정보 공개. */
 export function PackShop() {
@@ -63,7 +68,12 @@ export function PackShop() {
               </p>
               <PlankButton
                 disabled={short}
-                onClick={() => { if (buyProduct(p.id)) setToast({ text: `${p.name} — 팩 ${count}개를 샀어요`, open: true }); }}
+                onClick={() => {
+                  if (!buyProduct(p.id)) return;
+                  const sound = BUY_SOUND[p.id as keyof typeof BUY_SOUND];
+                  if (sound) playRandomSound(sound);
+                  setToast({ text: `${p.name} — 팩 ${count}개를 샀어요`, open: true });
+                }}
               >
                 <span className="shop-price">
                   <ChipIcon className="shop-price-icon" />
@@ -76,7 +86,7 @@ export function PackShop() {
         })}
       </ul>
 
-      {col && <DuplicateSeller col={col} onSold={text => setToast({ text, open: false })} />}
+      {col && <DuplicateSeller col={col} onSold={(text, chips) => { sellSound(chips); setToast({ text, open: false }); }} />}
 
       <div className="shop-foot">
         <button type="button" className="shop-odds-btn" onClick={() => setShowOdds(true)}>확률 정보</button>
@@ -133,7 +143,7 @@ function OddsDialog({ onClose }: { onClose: () => void }) {
  * 중복 카드 판매(2026-11-28 요청) — 두 장 이상 가진 카드를 등급별 값(SELL_PRICE — 무지개빛이 가장 비싸다)에 판다.
  * 한 장은 언제나 갤러리에 남긴다. 한꺼번에 팔기는 되돌릴 수 없어 한 번 더 묻는다.
  */
-function DuplicateSeller({ col, onSold }: { col: AcornCollection; onSold: (text: string) => void }) {
+function DuplicateSeller({ col, onSold }: { col: AcornCollection; onSold: (text: string, chips: number) => void }) {
   const [confirmAll, setConfirmAll] = useState(false);
   const dups = useMemo(
     () =>
@@ -166,7 +176,7 @@ function DuplicateSeller({ col, onSold }: { col: AcornCollection; onSold: (text:
               <PlankButton onClick={() => {
                 const r = sellAllDuplicates();
                 setConfirmAll(false);
-                if (r.cards > 0) onSold(`중복 카드 ${fmt(r.cards)}장을 팔아 도토리 반도체 ${fmt(r.chips)}개를 받았어요`);
+                if (r.cards > 0) onSold(`중복 카드 ${fmt(r.cards)}장을 팔아 도토리 반도체 ${fmt(r.chips)}개를 받았어요`, r.chips);
               }}>
                 <span className="shop-price"><ChipIcon className="shop-price-icon" />+{fmt(totalChips)} 판매</span>
               </PlankButton>
@@ -192,11 +202,11 @@ function DuplicateSeller({ col, onSold }: { col: AcornCollection; onSold: (text:
                 <span className="shop-sell-meta">한 장 <ChipIcon className="shop-price-icon" />{SELL_PRICE[rarity]}</span>
               </div>
               <div className="shop-sell-actions">
-                <button type="button" onClick={() => { const g = sellCards(def.id, 1); if (g > 0) onSold(`${def.name} 1장을 팔아 반도체 ${g}개를 받았어요`); }}>
+                <button type="button" onClick={() => { const g = sellCards(def.id, 1); if (g > 0) onSold(`${def.name} 1장을 팔아 반도체 ${g}개를 받았어요`, g); }}>
                   1장 팔기
                 </button>
                 {sellable > 1 && (
-                  <button type="button" onClick={() => { const g = sellCards(def.id, sellable); if (g > 0) onSold(`${def.name} ${sellable}장을 팔아 반도체 ${fmt(g)}개를 받았어요`); }}>
+                  <button type="button" onClick={() => { const g = sellCards(def.id, sellable); if (g > 0) onSold(`${def.name} ${sellable}장을 팔아 반도체 ${fmt(g)}개를 받았어요`, g); }}>
                     {sellable}장 모두 · {fmt(sellable * SELL_PRICE[rarity])}
                   </button>
                 )}

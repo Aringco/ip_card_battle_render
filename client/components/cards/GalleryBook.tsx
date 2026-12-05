@@ -57,6 +57,10 @@ const MIN_CARD_W = 104;
 /** 모서리를 이만큼 가까이 가리키면 살짝 들춰 보인다 */
 const PEEK_R = 70;
 const AUTO_MS = 720;
+/** 양옆 넘기기 단추(‹ ›) 자리 — 단추 폭 + 가죽 표지와의 틈(20-acorn-cards.css의 .book-nav와 짝). 책이 이만큼 비켜 서서 단추가 쪽을 가리지 않는다(2026-12-06 요청) */
+const NAV_SPACE = 58;
+/** 이 폭 이하(세로 폰)에서는 자리를 비우지 않고 단추를 표지 가장자리에 작게 얹는다 — 비우면 책이 3분의 1쯤 줄어 카드를 못 읽는다 */
+const NAV_OVER_MAX_W = 640;
 /** 꼬리표 글자 — 폭이 좁아 다이아 도토리만 줄인다 */
 const TAB_NAME: Record<GalleryFamily, string> = { sheep: '실용신양', rabbit: '상표토끼', mermaid: '디자인어', tiger: '특허랑이', diamond: '다이아' };
 
@@ -71,7 +75,7 @@ interface Cfg { dir: 1 | -1; from: number; to: number }
 type Mode = 'rest' | 'peek' | 'drag' | 'auto' | 'finish' | 'return' | 'off';
 
 /** ui는 화면 배율(--ui), tab은 꼬리표 줄의 높이 */
-interface Layout { W: number; H: number; cw: number; rows: number; ui: number; tab: number }
+interface Layout { W: number; H: number; cw: number; rows: number; ui: number; tab: number; navOver: boolean }
 
 function useBookLayout(ref: React.RefObject<HTMLDivElement | null>): Layout | null {
   const [L, setL] = useState<Layout | null>(null);
@@ -85,7 +89,8 @@ function useBookLayout(ref: React.RefObject<HTMLDivElement | null>): Layout | nu
       const gap = GAP * ui;
       const padX = (PAD_X * 2 + GUTTER) * ui;
       const padY = (HEAD_H + FOOT_H + PAD_Y * 2) * ui;
-      const aw = el.clientWidth - COVER_PAD * 2 * ui;
+      const navOver = el.clientWidth <= NAV_OVER_MAX_W;
+      const aw = el.clientWidth - (COVER_PAD + (navOver ? 0 : NAV_SPACE)) * 2 * ui;
       const ah = el.clientHeight - COVER_PAD * 2 * ui - tab;
       if (aw <= 0 || ah <= 0) return;
       const gw = aw / 2 - padX;
@@ -97,7 +102,7 @@ function useBookLayout(ref: React.RefObject<HTMLDivElement | null>): Layout | nu
       const ch = Math.round((cw * 7) / 5);
       const W = Math.floor(Math.min(aw / 2, cw * COLS + gap * (COLS - 1) + padX));
       const H = Math.floor(Math.min(ah, ch * rows + gap * (rows - 1) + padY));
-      setL(l => (l && l.W === W && l.H === H && l.cw === cw && l.rows === rows && l.ui === ui ? l : { W, H, cw, rows, ui, tab }));
+      setL(l => (l && l.W === W && l.H === H && l.cw === cw && l.rows === rows && l.ui === ui && l.navOver === navOver ? l : { W, H, cw, rows, ui, tab, navOver }));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -517,6 +522,7 @@ export function GalleryBook() {
             className="book-box"
             ref={boxRef}
             data-phase={phase === 'open' ? undefined : phase}
+            data-nav={L.navOver ? 'over' : undefined}
             style={{ width: 2 * W, height: L.tab + H, ['--page-w' as string]: `${W}px`, ['--tab-h' as string]: `${L.tab}px` } as React.CSSProperties}
           >
           <div
@@ -627,12 +633,23 @@ export function GalleryBook() {
               </div>
             </div>
           )}
+          {/* 양옆 넘기기 단추 — 꼬리표 · 방향키와 같이 모서리를 들어 올리며 넘긴다(jump). 펼쳐진 동안만, 끝에서는 흐리게 */}
+          {phase === 'open' && (
+            <>
+              <button type="button" className="book-nav" data-dir="prev" aria-label="이전 장" disabled={spread <= 0} onClick={() => jump(spread - 1)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 8 12l7 7" /></svg>
+              </button>
+              <button type="button" className="book-nav" data-dir="next" aria-label="다음 장" disabled={spread >= spreads - 1} onClick={() => jump(spread + 1)}>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7" /></svg>
+              </button>
+            </>
+          )}
           </div>
         )}
       </div>
       <p className="book-hint">
         {sectionFamilyAt(spread) ? `${ACORN_FAMILY_NAME[sectionFamilyAt(spread)!]} · ` : ''}
-        모서리를 잡고 끌어 넘겨요 · 꼬리표를 누르면 그 장으로 · {spread + 1} / {spreads}
+        모서리를 잡고 끌거나 ‹ › 를 눌러 넘겨요 · 꼬리표를 누르면 그 장으로 · {spread + 1} / {spreads}
       </p>
       {zoom && <CardZoom id={zoom} count={owned[zoom] ?? 0} onClose={() => setZoom(null)} />}
     </section>
