@@ -17,7 +17,8 @@ import { RabbitFlightLayer } from '@/components/effects/RabbitFlightLayer';
 import { DecisiveHitBanner } from '@/components/effects/DecisiveHitBanner';
 import { FinisherLayer } from '@/components/effects/FinisherLayer';
 import { TurnAnnounceBanner } from '@/components/effects/TurnAnnounceBanner';
-import { TigerClawLayer } from '@/components/effects/TigerClawLayer';
+import { TigerClawLayer, shakeLevelWithTiger } from '@/components/effects/TigerClawLayer';
+import { GuardFxLayer } from '@/components/effects/GuardFxLayer';
 import { SettingsHintPopup } from '@/components/ui/SettingsHintPopup';
 import { EnhanceHeader } from './EnhanceHeader';
 import { MobileDotHub, MobileHpBar } from './mobile/MobileHpBar';
@@ -81,7 +82,9 @@ export function GameLayout({
   /** 감정표현 보내기 — 없으면 버튼을 그리지 않는다 */
   onEmote?: (emoteId: string) => void;
 }) {
-  const isShaking = animState.screenShakeLevel > 0;
+  // 특허랑이에게 내가 맞는 동안도 흔들린다(다른 사람이 맞을 때는 그 사람의 카드만 흔들린다 — 2026-12-05)
+  const shakeLevel = shakeLevelWithTiger(animState, myTeam);
+  const isShaking = shakeLevel > 0;
   // 단축키 — 장소 1~4 · 기술 Q·W·E·R · 턴 마치기 스페이스/T(개인전과 같다 — lib/useGameHotkeys.ts).
   // 시연은 스페이스·1·2·3이 대본 진행 키라 끈다.
   useGameHotkeys(paused || !!gameState.demo);
@@ -213,7 +216,7 @@ export function GameLayout({
       className={`h-[var(--app-h,100dvh)] play-bg flex flex-col relative overflow-hidden ${isShaking ? 'shake-combo' : ''}`}
       // 혼자 놀기 '카드 강화' — 카드·장소 라벨·짝 합계의 숫자를 감춘다(모든 카드가 1이다 — globals.css의 [data-enhance])
       data-enhance={gameState.enhance ? '' : undefined}
-      style={isShaking ? ({ '--shake-scale': shakeScale(animState.screenShakeLevel) } as React.CSSProperties) : undefined}
+      style={isShaking ? ({ '--shake-scale': shakeScale(shakeLevel) } as React.CSSProperties) : undefined}
     >
       {/* 모서리 잎사귀 장식 — 좌상단은 왼쪽 팀 패널 바로 위라 다른 세 모서리보다 커
           보인다는 피드백으로 살짝 줄이고, 아래로도 조금 내렸다. */}
@@ -375,8 +378,8 @@ export function GameLayout({
       <RabbitFlightLayer flights={animState.rabbitFlights} />
 
       {/* 특허랑이 행동 발동 — 화면 전체가 크게 흔들리는 타격 비네트 */}
-      {animState.tigerImpact && <div className="tiger-vignette" />}
-      <TigerClawLayer active={animState.tigerImpact} />
+      <TigerClawLayer animState={animState} me={myTeam} />
+      <GuardFxLayer animState={animState} me={myTeam} />
 
       {/* 체력 즉시 승패 — 결정타! 강조 */}
       <FinisherLayer finisher={animState.finisher} />

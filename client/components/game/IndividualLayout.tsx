@@ -19,7 +19,8 @@ import { FestivalStartBanner } from '@/components/effects/FestivalStartBanner';
 import { SweepBanner } from '@/components/effects/SweepBanner';
 import { PlayerEmoticonLayer } from '@/components/effects/PlayerEmoticonLayer';
 import { RabbitFlightLayer } from '@/components/effects/RabbitFlightLayer';
-import { TigerClawLayer } from '@/components/effects/TigerClawLayer';
+import { TigerClawLayer, shakeLevelWithTiger } from '@/components/effects/TigerClawLayer';
+import { GuardFxLayer } from '@/components/effects/GuardFxLayer';
 import { IndividualTurnBanner } from '@/components/effects/IndividualTurnBanner';
 import { RankedBanner } from '@/components/effects/RankedBanner';
 import { FinisherLayer } from '@/components/effects/FinisherLayer';
@@ -98,7 +99,9 @@ export function IndividualLayout({
     gameState, observer, activeSide, isMyChoiceTurn, isMyDrawTurn, focusSide, skillPreviewTeam, viewState, hpState: hpViewState,
     boardTurnGlow, myTeamChoosing, forcedSide,
   } = useIndividualTurn(serverState, animState, mySide, playerId);
-  const isShaking = animState.screenShakeLevel > 0;
+  // 특허랑이에게 내가 맞는 동안도 흔들린다(다른 사람이 맞을 때는 그 사람의 카드만 흔들린다 — 2026-12-05)
+  const shakeLevel = shakeLevelWithTiger(animState, mySide);
+  const isShaking = shakeLevel > 0;
   const skillPreviewGameState = withDisplayedExp(viewState, skillPreviewTeam, animState.displayedExp[skillPreviewTeam]);
   const noEligible = useAutoPass(isMyChoiceTurn, skillPreviewGameState, skillPreviewTeam, paused, onPassSkill);
 
@@ -170,7 +173,7 @@ export function IndividualLayout({
       className={`h-[var(--app-h,100dvh)] play-bg flex flex-col relative overflow-hidden ${isShaking ? 'shake-combo' : ''}`}
       // 개인전 '강화' 방 — 카드·장소 라벨·짝 합계의 숫자를 감춘다(모든 카드가 1이다 — globals.css의 [data-enhance], 팀전 GameLayout과 같다)
       data-enhance={gameState.enhance ? '' : undefined}
-      style={isShaking ? ({ '--shake-scale': shakeScale(animState.screenShakeLevel) } as React.CSSProperties) : undefined}
+      style={isShaking ? ({ '--shake-scale': shakeScale(shakeLevel) } as React.CSSProperties) : undefined}
     >
       <LeafDecoration position="tl" size={64} offsetY={12} />
       <LeafDecoration position="tr" />
@@ -405,8 +408,8 @@ export function IndividualLayout({
         label={animState.festivalProgress ? sideName(gameState, animState.festivalProgress.team) : undefined}
       />
       <RabbitFlightLayer flights={animState.rabbitFlights} />
-      {animState.tigerImpact && <div className="tiger-vignette" />}
-      <TigerClawLayer active={animState.tigerImpact} />
+      <TigerClawLayer animState={animState} me={mySide} />
+      <GuardFxLayer animState={animState} me={mySide} />
       <IndividualTurnBanner gameState={gameState} activeTeam={activeSide} mySide={mySide} />
       <FinisherLayer finisher={animState.finisher} />
       <RankedBanner banner={animState.rankBanner} gameState={gameState} />

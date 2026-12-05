@@ -15,7 +15,8 @@ import { FestivalStartBanner } from '@/components/effects/FestivalStartBanner';
 import { SheepComboLayer } from '@/components/effects/SheepComboLayer';
 import { PlayerEmoticonLayer } from '@/components/effects/PlayerEmoticonLayer';
 import { RabbitFlightLayer } from '@/components/effects/RabbitFlightLayer';
-import { TigerClawLayer } from '@/components/effects/TigerClawLayer';
+import { TigerClawLayer, shakeLevelWithTiger } from '@/components/effects/TigerClawLayer';
+import { GuardFxLayer } from '@/components/effects/GuardFxLayer';
 import { DecisiveHitBanner } from '@/components/effects/DecisiveHitBanner';
 import { FinisherLayer } from '@/components/effects/FinisherLayer';
 import { SettingsHintPopup } from '@/components/ui/SettingsHintPopup';
@@ -93,7 +94,9 @@ export function MobileLayout({
   /** 감정표현 보내기 — 없으면 버튼을 그리지 않는다 */
   onEmote?: (emoteId: string) => void;
 }) {
-  const isShaking = animState.screenShakeLevel > 0;
+  // 특허랑이에게 내가 맞는 동안도 흔들린다(다른 사람이 맞을 때는 그 사람의 카드만 흔들린다 — 2026-12-05)
+  const shakeLevel = shakeLevelWithTiger(animState, myTeam);
+  const isShaking = shakeLevel > 0;
   useGameHotkeys(paused);
   // 왼쪽은 언제나 내 팀(관전자는 팀 1) — 팀전도 이 배치를 쓴다(2026-12-04)
   const left: SideId = myTeam ?? 'A';
@@ -242,7 +245,7 @@ export function MobileLayout({
       data-enhance={gameState.enhance ? '' : undefined}
       data-cards={cardsUp || undefined}
       data-panel={panel ?? undefined}
-      style={isShaking ? ({ '--shake-scale': shakeScale(animState.screenShakeLevel) } as React.CSSProperties) : undefined}
+      style={isShaking ? ({ '--shake-scale': shakeScale(shakeLevel) } as React.CSSProperties) : undefined}
       {...swipe}
     >
       {/* 위 띠 — [단계 칩 · 내 닉네임] [타이머] [상대 닉네임 · 일시정지 자리]. 양 끝 칸(단계 칩 ↔ 일시정지 자리)이 같은 폭이라
@@ -296,7 +299,7 @@ export function MobileLayout({
       {error && <div className="m-error">{error}</div>}
 
       <aside className="m-rail m-rail-left">
-        <AnimalRail team={left} color={colorOf(left)} side="left" gameState={viewState} animState={animState} open={openIcon} onToggle={setOpenIcon} />
+        <AnimalRail team={left} color={colorOf(left)} side="left" gameState={viewState} animState={animState} me={myTeam} open={openIcon} onToggle={setOpenIcon} />
       </aside>
 
       <section className="m-view">
@@ -346,7 +349,7 @@ export function MobileLayout({
       </div>
 
       <aside className="m-rail m-rail-right">
-        <AnimalRail team={right} color={colorOf(right)} side="right" gameState={viewState} animState={animState} open={openIcon} onToggle={setOpenIcon} />
+        <AnimalRail team={right} color={colorOf(right)} side="right" gameState={viewState} animState={animState} me={myTeam} open={openIcon} onToggle={setOpenIcon} />
       </aside>
 
       <footer className="m-bottom" data-hub={gameState.enhance ? '' : undefined}>
@@ -383,8 +386,8 @@ export function MobileLayout({
         <PlayerEmoticonLayer items={bubbleItems} placement="left" scale={0.7} fit={4} />
       </div>
       <RabbitFlightLayer flights={animState.rabbitFlights} />
-      {animState.tigerImpact && <div className="tiger-vignette" />}
-      <TigerClawLayer active={animState.tigerImpact} />
+      <TigerClawLayer animState={animState} me={myTeam} />
+      <GuardFxLayer animState={animState} me={myTeam} />
       <FinisherLayer finisher={animState.finisher} />
       <DecisiveHitBanner hit={animState.decisiveHit} />
       <SettingsHintPopup turn={gameState.turn} />

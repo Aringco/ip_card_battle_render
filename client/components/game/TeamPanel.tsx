@@ -3,6 +3,7 @@ import { playerColorHex } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
 import { withDisplayedExp } from '@/lib/skills';
 import { PlayerList } from './PlayerList';
+import { CardFx } from '@/components/effects/GuardFxLayer';
 import { ScorePanel } from './ScorePanel';
 import { SPECTATOR_TEAM_PALETTE } from '@/lib/teamColors';
 
@@ -58,6 +59,7 @@ export function TeamPanel({
           ['--panel-tint' as string]: `color-mix(in srgb, ${color} 16%, transparent)`,
         }}
       >
+        <CardFx animState={animState} side={team} mine={isMine} />
         <div className="play-team-scroll relative z-[1] h-full min-h-0 flex flex-col gap-1.5 overflow-y-auto p-2">
           <div className="flex flex-nowrap items-center gap-1.5 min-w-0 text-base font-bold text-jungle-900">
             <span className="pcard-namebox">

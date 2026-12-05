@@ -7,6 +7,7 @@ import { ribbonColor } from '@/lib/squads';
 import { ScorePanel } from './ScorePanel';
 import { PinIcon } from './PinIcon';
 import { HpDots } from './PlayerCard';
+import { CardFx } from '@/components/effects/GuardFxLayer';
 
 /**
  * 개인전 왼쪽 패널 — **내** 동물별 레벨·경험치(요구 G4: 왼쪽은 자신의 정보 유지).
@@ -96,6 +97,8 @@ export function SelfPanel({
         ['--panel-tint' as string]: `color-mix(in srgb, ${color} 16%, transparent)`,
       }}
     >
+      {/* 할퀴기 · 보호막 · 회복 — 판 위의 진짜 카드에만(펼치기 · 대상 고르기의 사본은 anchors=false) */}
+      {anchors && <CardFx animState={animState} side={side} mine={isMine} />}
       {/* 핀이 있는 칸(상대 칸 · 펼친 카드)은 오른쪽 위 잎을 빼서 핀을 가리지 않게 */}
       {/* 흔들리던 잎 장식은 걷었다(2026-11-29 요청) */}
       {resting && (

@@ -9,6 +9,7 @@ import { SKILL_COLOR, SKILL_TITLE } from '@/lib/skillInfo';
 import { animalStatus } from './animalStatus';
 import { emphasize } from './emphasize';
 import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
+import { CardFx } from '@/components/effects/GuardFxLayer';
 
 // 테두리 원 — viewBox 100 기준. 둘레가 곧 그 레벨에서 채워야 할 경험치(실용신양·상표토끼 10, 디자인어·특허랑이 20 — 강화 판도 같다)다.
 const RING_R = 45;
@@ -33,8 +34,11 @@ export function AnimalRail({
   open,
   onToggle,
   color,
+  me = null,
 }: {
   team: SideId;
+  /** 보는 사람의 편 — 내 회복 · 보호막 생김은 화면 전체로 보이므로 내 열에는 겹치지 않는다(CardFx) */
+  me?: SideId | null;
   /** 개인전 — 그 사람이 대기실에서 고른 색. 열 테두리가 이 색이다(팀전은 비워 두면 왼쪽 연두 · 오른쪽 붉은색) */
   color?: string;
   /** 화면의 어느 쪽인가 — 상태 창이 판 쪽으로 펼쳐진다 */
@@ -68,6 +72,8 @@ export function AnimalRail({
           onToggle={() => onToggle(open === `${team}:${animal}` ? null : `${team}:${animal}`)}
         />
       ))}
+      {/* 폰에서는 이 열이 그 사람의 카드다 — 할퀴기 · 보호막 · 회복(CardFx) */}
+      <CardFx animState={animState} side={team} mine={me === team} />
     </div>
   );
 }

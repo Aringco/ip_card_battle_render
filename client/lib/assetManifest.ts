@@ -2,7 +2,7 @@
 // scripts/generateAssetManifest.mjs 가 public/ 을 훑어 만든다 (npm run gen:assets).
 // public/ 에 사운드나 이미지를 추가/삭제한 뒤 dev/build를 다시 돌리면 갱신된다.
 
-export type SfxName = 'sheep' | 'mermaid' | 'tiger' | 'rabbit' | 'card_flip' | 'card' | 'bomb' | 'thud' | 'bleed' | 'heal' | 'level_up' | 'promotion' | 'unpack' | 'whoosh' | 'rise' | 'healfull' | 'heal1' | 'heal2' | 'page' | 'break';
+export type SfxName = 'sheep' | 'mermaid' | 'tiger' | 'rabbit' | 'card_flip' | 'card' | 'bomb' | 'thud' | 'bleed' | 'heal' | 'level_up' | 'promotion' | 'unpack' | 'whoosh' | 'rise' | 'healfull' | 'heal1' | 'heal2' | 'page' | 'break' | 'shield_slash' | 'shield_impact' | 'shield';
 
 /** 효과음 — 접두사별 파일 목록(같은 접두사 안에서 무작위로 하나 재생) */
 export const SFX_MANIFEST: Record<SfxName, string[]> = {
@@ -81,6 +81,17 @@ export const SFX_MANIFEST: Record<SfxName, string[]> = {
     "/sounds/break_glass1.mp3",
     "/sounds/break_glass2.mp3",
     "/sounds/break_hard.mp3"
+  ],
+  "shield_slash": [
+    "/sounds/shield_slash.mp3"
+  ],
+  "shield_impact": [
+    "/sounds/shield_impact_1.mp3",
+    "/sounds/shield_impact_2.mp3",
+    "/sounds/shield_impact_3.mp3"
+  ],
+  "shield": [
+    "/sounds/shield.mp3"
   ]
 };
 

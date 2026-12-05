@@ -186,6 +186,25 @@ export interface DotPulse {
   kind: 'bleed' | 'regen';
 }
 
+/**
+ * 특허랑이가 닿는 순간(TIGER_HIT_DUR). guard — 대상의 보호막이 막았다(block — 남았다 · break — 깨졌다, 없으면 null).
+ * hurt — 체력이 실제로 깎였다. 가장자리 빛은 보호막이 막고 체력이 그대로면 흰색, 아니면 붉은색이다(2026-12-05 요청)
+ */
+export interface TigerSlash {
+  onTeam: SideId;
+  guard: 'block' | 'break' | null;
+  hurt: boolean;
+}
+/** 회복(heal) · 보호막 생김(shield) 연출 하나 — 길이는 GUARD_FX_DUR */
+export interface GuardFx {
+  id: number;
+  side: SideId;
+  kind: 'heal' | 'shield';
+}
+/** 회복은 효과 연출(EFFECT_DUR 1200) 안에 끝나고, 보호막은 회복이 함께면 그 뒤 GUARD_SHIELD_AFTER에 떠도 그 안에 끝난다. 지속 회복 틱(TICK_DUR 1000) 안에도 들어간다 */
+export const GUARD_FX_DUR: Record<GuardFx['kind'], number> = { heal: 1150, shield: 820 };
+const GUARD_SHIELD_AFTER = 330;
+
 export interface AnimationState {
   screenShakeLevel: number; // 0 = none
   leafParticleCount: number;
@@ -197,14 +216,15 @@ export interface AnimationState {
   festivalProgress: FestivalProgress | null; // 도토리 축제 예약 뽑기가 지금 몇 번째까지 소모됐는지
   rabbitFlights: RabbitFlight[];
   rabbitPressure: RabbitPressure | null;
-  tigerSlash: { onTeam: SideId } | null;
+  tigerSlash: TigerSlash | null;
   tigerRecoil: { attackerTeam: SideId } | null;
+  /** 상표토끼의 회복 · 보호막이 생기는 순간(2026-12-05 요청 — GuardFxLayer · CardFx). 나는 화면, 다른 사람은 그 사람의 정보 카드 */
+  guardFx: GuardFx[];
   /**
    * 지금 공격당하는 사람(개인전 3명+ — 특허랑이가 노린 상대, 2026-11-30 요청). 공격이 시작될 때부터 맞은 뒤 체력이 깎이는 것까지(ATTACK_FOCUS_LINGER_MS) —
    * 판의 오른쪽 칸이 잠깐 그 사람으로 바뀐다(useTopCard의 forced). 서버 연출 유예(settleTiming)도 그만큼 기다린다
    */
   attackFocus: SideId | null;
-  tigerImpact: boolean;
   mermaidPopup: { team: SideId } | null;
   scoreFlash: ReadonlyMap<string, number>; // "team:animal" → flash id (for CSS re-trigger)
   displayedExp: Record<SideId, Record<Animal, number>>; // 팀 패널에 실제로 보여주는 경험치 — 페어 카드가 팀으로 날아가 도착한 뒤에야 반영된다
@@ -335,10 +355,10 @@ export function useAnimationQueue(
   const [festivalProgress, setFestivalProgress] = useState<FestivalProgress | null>(null);
   const [rabbitFlights, setRabbitFlights] = useState<RabbitFlight[]>([]);
   const [rabbitPressure, setRabbitPressure] = useState<RabbitPressure | null>(null);
-  const [tigerSlash, setTigerSlash] = useState<{ onTeam: SideId } | null>(null);
+  const [tigerSlash, setTigerSlash] = useState<TigerSlash | null>(null);
+  const [guardFx, setGuardFx] = useState<GuardFx[]>([]);
   const [tigerRecoil, setTigerRecoil] = useState<{ attackerTeam: SideId } | null>(null);
   const [attackFocus, setAttackFocus] = useState<{ side: SideId; id: number } | null>(null);
-  const [tigerImpact, setTigerImpact] = useState(false);
   const [mermaidPopup, setMermaidPopup] = useState<{ team: SideId } | null>(null);
   const [scoreFlash, setScoreFlash] = useState<ReadonlyMap<string, number>>(EMPTY_SCORE_MAP);
   const [hpPulse, setHpPulse] = useState<ReadonlyMap<SideId, HpPulse>>(EMPTY_HP_PULSE_MAP);
@@ -640,6 +660,15 @@ export function useAnimationQueue(
     setAttackFocus({ side, id });
     sched(() => setAttackFocus(prev => (prev?.id === id ? null : prev)), ms);
   };
+  // 회복 · 보호막 생김 연출(2026-12-05 요청) — 지금부터 delayMs 뒤에 띄우고 GUARD_FX_DUR 뒤에 걷는다. 보호막은 생기는 순간 shield.mp3
+  const addGuardFx = (side: SideId, kind: GuardFx['kind'], delayMs = 0) => {
+    sched(() => {
+      const id = ++floatIdCounter;
+      setGuardFx(prev => [...prev, { id, side, kind }]);
+      if (kind === 'shield') playRandomSound('shield');
+      sched(() => setGuardFx(prev => prev.filter(g => g.id !== id)), GUARD_FX_DUR[kind]);
+    }, delayMs);
+  };
 
   const CAPTION_DUR: Record<CaptionItem['tier'], number> = { pair: 800, effect: 950 };
   const addCaption = (
@@ -724,8 +753,8 @@ export function useAnimationQueue(
     setRabbitFlights([]);
     setRabbitPressure(null);
     setTigerSlash(null);
+    setGuardFx([]);
     setTigerRecoil(null);
-    setTigerImpact(false);
     setAttackFocus(null);
     setMermaidPopup(null);
     setScoreFlash(EMPTY_SCORE_MAP);
@@ -1345,7 +1374,8 @@ export function useAnimationQueue(
         sched(() => {
           // 배율·추가 뽑기 가림을 이 효과만큼 푼다 — 마지막 효과면 통째로 걷어 서버 진실로 맞춘다(위 teamPatch)
           // 지속 효과 묶음은 이 효과 직후의 값으로 — 뒤에 지속 효과(enhanceTick)가 남아 있을 수 있어 여기서 걷지 않는다(타임라인 끝에서 걷는다)
-          if (skillEv.status) setStatusPatch(skillEv.status);
+          // 특허랑이는 발톱이 닿는 순간에 바꾼다(아래) — 보호막 띠가 그때 깨지고 깨지는 소리(ShieldGauge)도 그때 난다
+          if (skillEv.status && animal !== 'tiger') setStatusPatch(skillEv.status);
           if (skillEv === lastEffect) {
             setTeamPatch({});
           } else {
@@ -1411,6 +1441,15 @@ export function useAnimationQueue(
           // 강화전 팀전 — 효과를 받는 아군의 카드를 그동안 맨 위에 세운다(더미 밑이면 연출이 갈 곳이 없다)
           if (skillEv.ally) focusFor(skillEv.ally, EFFECT_DUR);
 
+          // 회복 · 보호막 생김(2026-12-05 요청) — 받는 사람이 나면 화면(GuardFxLayer), 아니면 그 사람의 정보 카드(CardFx).
+          // 보호막은 회복과 따로 센다(체력이 가득 차 회복이 0이어도 보호막은 생긴다). 둘 다면 회복 뒤에 보호막이 뜬다
+          const healed = animal === 'rabbit' && myHpDelta > 0;
+          const shielded = (skillEv.shieldAdded ?? 0) > 0;
+          if (healed) addGuardFx(to, 'heal');
+          if (shielded) addGuardFx(to, 'shield', healed ? GUARD_SHIELD_AFTER : 0);
+          // 개인전 3명+ — 회복한 사람의 카드를 그동안 맨 위에(내 카드면 forced가 상대 목록에 없어 그대로다)
+          if ((healed || shielded) && multiSide && !skillEv.ally) focusFor(to, EFFECT_DUR);
+
           if (animal === 'rabbit') {
             // 상표토끼 — 보드 여기저기서 토끼떼가 우르르 체력 구슬로 달려가는 연출
             playRandomSound('rabbit');
@@ -1435,22 +1474,32 @@ export function useAnimationQueue(
             sched(() => setMermaidPopup(null), MERMAID_POPUP_DUR);
             addFloat(`×${multiplierAfter}`, to, 'bonus');
           } else if (animal === 'tiger') {
-            // 특허랑이 — 공격자 반동 + 피격자 슬래시/비네트, 양쪽 체력 구슬이 동시에 움직인다.
-            // 개인전 3명+ — 맞는 사람을 판의 오른쪽에 세운다(공격 시작부터 체력이 깎인 뒤 여운까지 — attackFocus)
-            if (multiSide) {
-              focusFor(opp, TIGER_RECOIL_DUR + TIGER_HIT_DUR + 80 + ATTACK_FOCUS_LINGER_MS);
-            }
+            // 특허랑이 — 공격자 반동 → 맞는 사람의 정보 카드에 할퀴기(ClawMarks, 2026-12-05 요청), 양쪽 체력이 동시에 움직인다.
+            // 화면 전체의 발톱 · 붉은 가장자리 · 화면 흔들림은 **내가 맞을 때만**이다 — 레이아웃이 tigerSlash.onTeam을 내 편과 견준다(TigerClawLayer).
             setTigerRecoil({ attackerTeam: team });
             sched(() => setTigerRecoil(null), TIGER_RECOIL_DUR);
             sched(() => {
-              setTigerSlash({ onTeam: opp });
-              setTigerImpact(true);
+              // 개인전 3명+ — 반동은 공격자의 카드에서 보이고, 발톱이 닿는 순간 맞는 사람의 카드로 바꿨다가 여운 뒤 돌아온다(attackFocus).
+              // 끝나는 시각은 공격 시작부터 세던 때와 같다 — 서버 연출 유예(settleTiming)는 그대로다
+              if (multiSide) focusFor(opp, TIGER_HIT_DUR + 80 + ATTACK_FOCUS_LINGER_MS);
+              // 보호막(2026-12-05 요청) — 막고 남았으면 block(보호막 아이콘 · 빛 두 번), 깨졌으면 break(깨진 방패 · 번쩍 · 파편)
+              const absorbed = !skillEv.evaded && (skillEv.shieldAbsorbed ?? 0) > 0;
+              const guard = !absorbed ? null : (skillEv.status?.shield?.[opp] ?? 0) > 0 ? 'block' : 'break';
+              setTigerSlash({ onTeam: opp, guard, hurt: oppHpDelta < 0 });
+              // 한 박자 뒤에 — 3명+는 바로 위 focusFor로 오른쪽 체력 막대가 맞는 사람의 것으로 새로 그려진다. 같은 커밋에 보호막이 0이 되면
+              // 새 막대가 처음부터 0으로 그려져 깨짐(조각 · 깨지는 소리)을 못 본다. 먼저 옛 값으로 그려진 뒤 깎이게 한다
+              if (skillEv.status) { const st = skillEv.status; sched(() => setStatusPatch(st), 0); }
               revealHp();
-              setScreenShakeLevel(2); // 발톱자국이 슉 그어지는 순간 화면이 짧게 흔들린다
-              if (!finishing) playRandomSound('tiger');
+              // 소리 — 보호막이 있는 상대를 할퀴면 shield_slash(발톱 소리 대신), 막고 남았으면 shield_impact_* 하나를 더한다.
+              // 깨지면 보호막 띠(ShieldGauge)가 0이 되는 이 순간 깨지는 소리를 낸다 — 여기서 또 틀면 두 번 울린다
+              if (!finishing) {
+                if (!guard) playRandomSound('tiger');
+                else {
+                  playRandomSound('shield_slash');
+                  if (guard === 'block') sched(() => playRandomSound('shield_impact'), 90);
+                }
+              }
               sched(() => setTigerSlash(null), TIGER_HIT_DUR);
-              sched(() => setTigerImpact(false), 600);
-              sched(() => setScreenShakeLevel(0), SHAKE_PULSE_DUR);
               if (oppHpDelta < 0) {
                 pulseHp(opp, 'loss');
                 if (myHpDelta > 0) pulseHp(team, 'gain');
@@ -1555,6 +1604,8 @@ export function useAnimationQueue(
         const left = ev.turnsLeft > 0 ? ` (남은 ${ev.turnsLeft}턴)` : '';
         const cut = ev.healCutUsed ? ` (회복 -${ev.healCutUsed}% 적용)` : '';
         addCaption(bleed ? `출혈! 체력 -${ev.amount}${left}` : `지속 회복! 체력 +${ev.amount}${left}${cut}`, 'effect', at, { team: ev.team });
+        // 지속 회복에서 생긴 보호막(도토리 카드) — 그 순간 보호막 연출(TICK_DUR 안에 끝난다)
+        if ((ev.shieldAdded ?? 0) > 0) sched(() => addGuardFx(ev.team, 'shield'), at);
         sched(() => {
           setStatusPatch(ev.status);
           const delta = bleed ? -ev.amount : ev.amount;
@@ -1659,8 +1710,8 @@ export function useAnimationQueue(
       // 연출이 전부 걷혀 있어야 한다 — 각자 자기 타이머로도 지워지지만, 혹시라도
       // 늦게 남아있는 게 있다면 여기서 확실하게 마무리한다.
       setTigerSlash(null);
+      setGuardFx([]);
       setTigerRecoil(null);
-      setTigerImpact(false);
       setAttackFocus(null);
       setRabbitPressure(null);
       setHpPulse(EMPTY_HP_PULSE_MAP);
@@ -1753,9 +1804,9 @@ export function useAnimationQueue(
     rabbitFlights,
     rabbitPressure,
     tigerSlash,
+    guardFx,
     tigerRecoil,
     attackFocus: attackFocus?.side ?? null,
-    tigerImpact,
     mermaidPopup,
     scoreFlash,
     displayedExp,

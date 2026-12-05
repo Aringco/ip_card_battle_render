@@ -20,7 +20,8 @@ import { FestivalStartBanner } from '@/components/effects/FestivalStartBanner';
 import { SheepComboLayer } from '@/components/effects/SheepComboLayer';
 import { PlayerEmoticonLayer } from '@/components/effects/PlayerEmoticonLayer';
 import { RabbitFlightLayer } from '@/components/effects/RabbitFlightLayer';
-import { TigerClawLayer } from '@/components/effects/TigerClawLayer';
+import { TigerClawLayer, shakeLevelWithTiger } from '@/components/effects/TigerClawLayer';
+import { GuardFxLayer } from '@/components/effects/GuardFxLayer';
 import { RankedBanner } from '@/components/effects/RankedBanner';
 import { FinisherLayer } from '@/components/effects/FinisherLayer';
 import { SettingsHintPopup } from '@/components/ui/SettingsHintPopup';
@@ -99,7 +100,9 @@ export function MobileIndividualLayout({
     gameState, observer, activeSide, isMyChoiceTurn, isMyDrawTurn, focusSide, skillPreviewTeam, viewState, hpState,
     boardTurnGlow, myTeamChoosing, forcedSide,
   } = useIndividualTurn(serverState, animState, mySide, playerId);
-  const isShaking = animState.screenShakeLevel > 0;
+  // 특허랑이에게 내가 맞는 동안도 흔들린다(다른 사람이 맞을 때는 그 사람의 카드만 흔들린다 — 2026-12-05)
+  const shakeLevel = shakeLevelWithTiger(animState, mySide);
+  const isShaking = shakeLevel > 0;
   const enhance = !!gameState.enhance;
 
   // ── 오른쪽에 세울 상대 — 지금 차례인 상대, 내 차례에는 직전 상대. 내가 노린 상대는 잠깐 그 자리를 빌린다.
@@ -261,7 +264,7 @@ export function MobileIndividualLayout({
       data-cards={cardsUp || undefined}
       data-panel={panel ?? undefined}
       data-individual=""
-      style={isShaking ? ({ '--shake-scale': shakeScale(animState.screenShakeLevel) } as React.CSSProperties) : undefined}
+      style={isShaking ? ({ '--shake-scale': shakeScale(shakeLevel) } as React.CSSProperties) : undefined}
       {...swipe}
     >
       <header className="m-top">
@@ -319,7 +322,7 @@ export function MobileIndividualLayout({
             {(gameState.enhance.acorn.sides[leftSide]?.owned ?? []).map(o => <span key={o.id} className="m-acorn-target" data-acorn-id={o.id} />)}
           </span>
         )}
-        <AnimalRail key={gameState.squads && leftSide} team={leftSide} side="left" color={leftColor} gameState={viewState} animState={animState} open={openIcon} onToggle={setOpenIcon} />
+        <AnimalRail key={gameState.squads && leftSide} team={leftSide} side="left" color={leftColor} gameState={viewState} animState={animState} me={mySide} open={openIcon} onToggle={setOpenIcon} />
       </aside>
 
       <section className="m-view">
@@ -440,7 +443,7 @@ export function MobileIndividualLayout({
       <aside className="m-rail m-rail-right">
         {/* key — 오른쪽 사람이 바뀌면 새로 그린다. 같은 칸을 이어 쓰면 직전 사람과의 레벨 차이를 "레벨업"으로 읽었다 */}
         {rightSide && (
-          <AnimalRail key={rightSide} team={rightSide} side="right" color={rightColor} gameState={viewState} animState={animState} open={openIcon} onToggle={setOpenIcon} />
+          <AnimalRail key={rightSide} team={rightSide} side="right" color={rightColor} gameState={viewState} animState={animState} me={mySide} open={openIcon} onToggle={setOpenIcon} />
         )}
       </aside>
 
@@ -472,8 +475,8 @@ export function MobileIndividualLayout({
         <PlayerEmoticonLayer items={bubbleItems} placement="left" scale={0.7} fit={4} />
       </div>
       <RabbitFlightLayer flights={animState.rabbitFlights} />
-      {animState.tigerImpact && <div className="tiger-vignette" />}
-      <TigerClawLayer active={animState.tigerImpact} />
+      <TigerClawLayer animState={animState} me={mySide} />
+      <GuardFxLayer animState={animState} me={mySide} />
       <FinisherLayer finisher={animState.finisher} />
       <RankedBanner banner={animState.rankBanner} gameState={gameState} />
       <SettingsHintPopup turn={gameState.turn} />
