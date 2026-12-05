@@ -1,13 +1,15 @@
 'use client';
 
 import { openAcornShelf } from '../acorn/AcornLayer';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Animal, ClientGameState, Place, SideId } from 'shared';
-import { ANIMALS, emoteById, enhanceCardTier, maxTurnOf, needsTarget } from 'shared';
-import type { AnimationState, PlayerEmoticon } from '@/hooks/useAnimationQueue';
+import { ANIMALS, enhanceCardTier, maxTurnOf } from 'shared';
+import type { AnimationState } from '@/hooks/useAnimationQueue';
+import { useAutoPass, useBubbles, useIndividualTurn } from '@/hooks/useIndividualTurn';
+import { useTargetPicking } from '@/hooks/useTargetPicking';
 import type { ReceivedEmote } from '@/hooks/useWebSocket';
-import { canUseSkill, finishingMove, levelOf, withDisplayedExp, withDisplayedHp, withDisplayedTeams } from '@/lib/skills';
-import { isFinished, opponentOrder, sideColor, sideName, withDisplayedFinish } from '@/lib/individual';
+import { finishingMove, levelOf, withDisplayedExp } from '@/lib/skills';
+import { sideColor, sideName } from '@/lib/individual';
 import { useRightOpponent } from '@/lib/useRightOpponent';
 import { useGameHotkeys } from '@/lib/useGameHotkeys';
 import { PLAY_ASSETS } from '@/lib/playAssets';
@@ -25,7 +27,6 @@ import { EmotePicker } from '../EmotePicker';
 import { GameBoard } from '../GameBoard';
 import { SkillChoiceBar } from '../SkillChoiceBar';
 import { IndividualPrompt } from '../IndividualPrompt';
-import type { TargetSkill } from '../TargetPicker';
 import { AnimalRail } from './AnimalRail';
 import { MobileDotHub, MobileHpBar } from './MobileHpBar';
 import { MyCardSheet } from './MyCardSheet';
@@ -91,30 +92,18 @@ export function MobileIndividualLayout({
   emotes: ReceivedEmote[];
   onEmote: (emoteId: string) => void;
 }) {
-  const gameState = useMemo(() => withDisplayedFinish(serverState, animState.hiddenFinish), [serverState, animState.hiddenFinish]);
+  // ── 차례 판단 — PC IndividualLayout과 함께 쓴다(hooks/useIndividualTurn.ts)
+  const {
+    gameState, observer, activeSide, isMyChoiceTurn, isMyDrawTurn, focusSide: leftSide, skillPreviewTeam, viewState, hpState,
+    boardTurnGlow, myTeamChoosing, forcedSide,
+  } = useIndividualTurn(serverState, animState, mySide, playerId);
   const isShaking = animState.screenShakeLevel > 0;
-  const finished = isFinished(gameState, mySide);
-  const observer = mySide === null || finished;
-  const activeSide = gameState.teams[animState.displayedActiveTeam] ? animState.displayedActiveTeam : gameState.activeTeam;
-
-  // ── 차례 판단 — IndividualLayout과 같다
-  const isMyChoiceTurn = !animState.isSettling && !observer && gameState.pendingChoice === mySide;
-  const isMyDrawTurn = !animState.isSettling && !observer && gameState.pendingChoice === null && activeSide === mySide;
-  const isMyPlayerTurn =
-    !observer && playerId !== null && gameState.memberIds[activeSide]?.[animState.displayedActivePlayerIndex] === playerId;
-  const leftSide: SideId = mySide ?? activeSide;
-  const skillPreviewTeam = mySide ?? gameState.pendingChoice ?? activeSide;
-  const viewState = withDisplayedTeams(gameState, animState.displayedTeamPatch, animState.displayedStatus);
-  const hpState = withDisplayedHp(viewState, animState.displayedHp);
-  const choiceStageVisible = gameState.pendingChoice !== null && !animState.isSettling;
-  const myTeamChoosing = !observer && choiceStageVisible && gameState.pendingChoice === mySide;
-  const boardTurnGlow = isMyPlayerTurn && !choiceStageVisible;
   const enhance = !!gameState.enhance;
 
   // ── 오른쪽에 세울 상대 — 지금 차례인 상대, 내 차례에는 직전 상대. 내가 노린 상대는 잠깐 그 자리를 빌린다.
   //   세워 둔 상대가 탈락하면 "탈락"을 잠깐 보인 뒤 다음 생존 상대로 바꾼다(lib/useRightOpponent.ts — PC 강화 판과 같다).
   //   정보 카드(docs/OPPONENT_CARDS_ROADMAP.md) — 위 띠의 상대 이름을 누르면 상대 카드가 판 위에 펼쳐진다(한 번 누름 = focus · 판 오른쪽 미리보기, 한 번 더 = 고정).
-  const { opponents, rightSide, attackShow, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, leftSide, activeSide, true, animState.isSettling, animState.finisher?.side ?? animState.rankBanner?.team ?? animState.attackFocus);
+  const { rightSide, attackShow, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, leftSide, activeSide, animState.isSettling, forcedSide);
   const [fanOpen, setFanOpen] = useState(false);
 
   // ── 단계 표시 · 카드 레벨 붙들기(팀전 MobileLayout과 같다)
@@ -140,14 +129,7 @@ export function MobileIndividualLayout({
   const cardExp = useRef(animState.displayedExp[skillPreviewTeam]);
   if (!holdLevels) cardExp.current = animState.displayedExp[skillPreviewTeam];
   const skillPreviewGameState = withDisplayedExp(viewState, skillPreviewTeam, cardExp.current);
-  const noEligible = isMyChoiceTurn && !ANIMALS.some(a => canUseSkill(skillPreviewGameState, skillPreviewTeam, a));
-
-  const noActionMs = gameState.settings.noActionTimeSec * 1000;
-  useEffect(() => {
-    if (!noEligible || paused) return;
-    const t = setTimeout(() => onPassSkill(), noActionMs);
-    return () => clearTimeout(t);
-  }, [noEligible, paused, noActionMs, onPassSkill]);
+  const noEligible = useAutoPass(isMyChoiceTurn, skillPreviewGameState, skillPreviewTeam, paused, onPassSkill);
 
   // ── 카드 띠 — 내 행동 선택 단계 · 고른 뒤 잠깐 · 레벨업 연출 동안 · 스와이프로 연 동안
   const [linger, setLinger] = useState(false);
@@ -177,59 +159,11 @@ export function MobileIndividualLayout({
   }, [enhance, skillPreviewTeam, fxKey]);
 
   // ── 공격 대상 고르기
-  const [picking, setPicking] = useState<TargetSkill | null>(null);
-  const [pickFocus, setPickFocus] = useState<SideId | null>(null);
-  const targets = useMemo(() => opponents.filter(s => !isFinished(gameState, s)), [opponents, gameState]);
-  useEffect(() => {
-    if (!isMyChoiceTurn) {
-      setPicking(null);
-      setPickFocus(null);
-    }
-  }, [isMyChoiceTurn]);
+  const closeFan = useCallback(() => setFanOpen(false), []);
+  const { picking, pickFocus, setPickFocus, pickCell, targets, handleChoose, handlePick, cancelPick } = useTargetPicking({
+    gameState, preview: skillPreviewGameState, mySide, isMyChoiceTurn, skipSingle: true, onOpen: closeFan, onUse: holdCards, showAttacked, onChooseSkill,
+  });
   useGameHotkeys(paused || picking !== null);
-
-  // 대상을 고르는 기술 — 카드를 바닥에 찍는 연출(SkillChoiceBar의 slam)은 대상을 고른 직후로 미룬다(취소하면 버린다)
-  const pendingSlam = useRef<(() => void) | null>(null);
-  // 고른 기술 카드의 칸 — 대상 고르기가 복제해 화면 아래 가운데로 들어 올린다(TargetPicker useSkillLift)
-  const [pickCell, setPickCell] = useState<HTMLElement | null>(null);
-  const handleChoose = useCallback(
-    (animal: Animal, slam: () => void, cell: HTMLElement | null) => {
-      const level = mySide ? levelOf(skillPreviewGameState, mySide, animal) : 0;
-      if ((animal === 'tiger' || animal === 'mermaid') && needsTarget(gameState, animal, level)) {
-        if (targets.length === 1) {
-          holdCards();
-          showAttacked(targets[0]);
-          onChooseSkill(animal, targets[0]);
-          return;
-        }
-        if (targets.length > 0) {
-          pendingSlam.current = slam;
-          setPickCell(cell);
-          setPicking(animal);
-          setPickFocus(null);
-          setFanOpen(false);
-          return true;
-        }
-        return;
-      }
-      holdCards();
-      onChooseSkill(animal);
-    },
-    [mySide, skillPreviewGameState, gameState, targets, holdCards, showAttacked, onChooseSkill],
-  );
-  const handlePick = useCallback(
-    (target: SideId) => {
-      if (!picking) return;
-      holdCards();
-      pendingSlam.current?.();
-      pendingSlam.current = null;
-      showAttacked(target);
-      onChooseSkill(picking, target);
-      setPicking(null);
-      setPickFocus(null);
-    },
-    [picking, holdCards, showAttacked, onChooseSkill],
-  );
   const handlePass = useCallback(() => {
     holdCards();
     onPassSkill();
@@ -296,13 +230,7 @@ export function MobileIndividualLayout({
   }, [openIcon]);
 
   // 감정표현 · 연출 표정 — 화면에 있는 두 사람(왼쪽 · 오른쪽)의 풍선만 자리를 찾는다
-  const bubbleItems = useMemo<PlayerEmoticon[]>(() => {
-    const fromPlayers = emotes.flatMap(e => {
-      const item = emoteById(e.emoteId);
-      return item ? [{ id: -e.id, team: e.side, playerIndex: 0, src: item.src, emote: true }] : [];
-    });
-    return fromPlayers.length ? [...animState.emoticons, ...fromPlayers] : animState.emoticons;
-  }, [emotes, animState.emoticons]);
+  const bubbleItems = useBubbles(emotes, animState.emoticons);
 
   const nameOf = useCallback((side: SideId) => sideName(gameState, side), [gameState]);
   const leftColor = sideColor(gameState, leftSide);
@@ -451,10 +379,7 @@ export function MobileIndividualLayout({
           focus={pickFocus}
           onFocus={setPickFocus}
           onPick={handlePick}
-          onCancel={() => {
-            setPicking(null);
-            setPickFocus(null);
-          }}
+          onCancel={cancelPick}
         />
       )}
 

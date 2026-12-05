@@ -368,6 +368,9 @@ server/room.ts         ← `export * from './room/Room';` 한 줄(가져오는 �
    `AcornLayer`)을 **자리마다 지금 값 그대로(옵션)** 옮긴다 — 한 자리 = 한 커밋, measureIndividual · measureMobile "움직인 상자 0".
    ⚠️ 가운데 카드 필드의 카드 줄(`AnimalStackArea`)은 연출이 카드를 id로 찾아 날리므로 **R6 뒤에** 옮긴다.
 
+> **진행(2026-12-04)**: 개인전 두 화면의 R4-1 · R4-2 · R4-5 끝 — `hooks/useIndividualTurn.ts`(차례 판단 · 자동 턴 마치기 · 감정표현 풍선) · `hooks/useTargetPicking.ts`. 측정 화면 55개(펼치기 · 초점 · 내 카드 · 대상 고르기 포함) 차이 0.
+> R4-6 · R4-7은 왼쪽 더미 · 팀별 상자가 **실제로 생기는 T3 안에서** 만든다(쓰는 곳 없이 먼저 만들면 짐작이 된다) — 커밋은 그대로 나눈다.
+
 ### 완료 기준
 
 - 단계마다 §1-1 · §1-2의 해당 화면 측정(PC → `measurePlay`/`measureIndividual`, 폰 → `measureMobile`) "움직인 상자 0".

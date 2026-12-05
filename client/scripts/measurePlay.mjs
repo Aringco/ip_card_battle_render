@@ -14,7 +14,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { KINDS, freeze, launch, openGame, pool, toChoice } from './lib/playHarness.mjs';
+import { KINDS, freeze, launch, openGame, pool, sleep, toChoice } from './lib/playHarness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SHOTS = path.join(here, '..', 'play-shots');
@@ -80,6 +80,22 @@ await pool(jobs, 3, async ({ kind, view, name }) => {
       await game.page.screenshot({ path: path.join(SHOTS, `${label}.png`) });
     };
     await take(name, RANDOM_INSIDE);
+    if (view.w !== 1366 && ['enhance-3', 'enhance-8'].includes(kind)) {
+      // 상대 정보 카드 펼치기 → 한 사람 자세히 → (PC) 내 카드 펼치기
+      const press = async (sel, times = 1) => {
+        for (let i = 0; i < times; i++) { await game.page.$eval(sel, e => e.click()); await sleep(150); }
+      };
+      await press(view.phone ? '.m-name-btn' : '.play-cell-exp-b');
+      await take(`${name}+펼침`, RANDOM_INSIDE);
+      await press('.ofan[data-open] .ofan-cell', view.phone ? 2 : 1);
+      await take(`${name}+자세히`, RANDOM_INSIDE);
+      await press('.ofan-scrim');
+      if (!view.phone) {
+        await press('.play-cell-exp-a');
+        await take(`${name}+내 카드`, RANDOM_INSIDE);
+        await press('.ofan-scrim');
+      }
+    }
     if (KINDS[kind].enhance && KINDS[kind].players <= 3) {
       for (let i = 0; !(await toChoice(game.page)) && i < 12; i++) {
         tries++;
@@ -87,6 +103,16 @@ await pool(jobs, 3, async ({ kind, view, name }) => {
         game = await openGame(browser, kind, view);
       }
       await take(`${name}+행동`, RANDOM_AFTER_DRAW);
+      if (kind === 'enhance-3' && view.w !== 1366) {
+        // 특허랑이 → 대상 고르기(폰은 한 번 눌러 고르고 한 번 더)
+        for (let i = 0; i < (view.phone ? 2 : 1); i++) {
+          await game.page.evaluate(() => [...document.querySelectorAll('.play-cards-grid button, .m-cards button')].find(b => b.textContent.includes('특허랑이')).click());
+          await sleep(150);
+        }
+        await sleep(600);
+        if (!(await game.page.$('.tpick-slot'))) throw new Error('대상 고르기가 열리지 않았다');
+        await take(`${name}+대상`, RANDOM_AFTER_DRAW);
+      }
     }
   } catch (e) {
     problems.push(`${name}: ${e.message}`);

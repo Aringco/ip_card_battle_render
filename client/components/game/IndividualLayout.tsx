@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useState } from 'react';
 import type { Animal, ClientGameState, Place, SideId } from 'shared';
-import { ANIMALS, emoteById, needsTarget } from 'shared';
-import type { AnimationState, PlayerEmoticon } from '@/hooks/useAnimationQueue';
+import type { AnimationState } from '@/hooks/useAnimationQueue';
+import { useAutoPass, useBubbles, useIndividualTurn } from '@/hooks/useIndividualTurn';
+import { useTargetPicking } from '@/hooks/useTargetPicking';
 import type { ReceivedEmote } from '@/hooks/useWebSocket';
-import { canUseSkill, finishingMove, levelOf, withDisplayedExp, withDisplayedHp, withDisplayedTeams } from '@/lib/skills';
-import { finishTone, isFinished, opponentOrder, sideColor, sideName, withDisplayedFinish } from '@/lib/individual';
+import { finishingMove, withDisplayedExp } from '@/lib/skills';
+import { finishTone, isFinished, opponentOrder, sideColor, sideName } from '@/lib/individual';
 import { useRightOpponent } from '@/lib/useRightOpponent';
 import { OpponentFan, fanOrder } from './OpponentFan';
 import { OpponentStack } from './OpponentStack';
@@ -31,7 +32,6 @@ import { IndividualPrompt } from './IndividualPrompt';
 import { SelfPanel } from './SelfPanel';
 import { OpponentList } from './OpponentList';
 import { TargetPicker } from './TargetPicker';
-import type { TargetSkill } from './TargetPicker';
 import { EmotePicker } from './EmotePicker';
 import { GameBoard } from './GameBoard';
 import { SheepProgressBar } from './SheepProgressBar';
@@ -92,51 +92,21 @@ export function IndividualLayout({
   emotes: ReceivedEmote[];
   onEmote: (emoteId: string) => void;
 }) {
-  // 순위("n위 · 탈락")는 그 "n위 확정!" 연출이 재생된 뒤에야 보인다 — 아래는 모두 이 가린 상태를 읽는다(lib/individual.ts withDisplayedFinish)
-  const gameState = useMemo(() => withDisplayedFinish(serverState, animState.hiddenFinish), [serverState, animState.hiddenFinish]);
+  // 차례 판단 — 폰 개인전 화면과 함께 쓴다(hooks/useIndividualTurn.ts)
+  const {
+    gameState, observer, activeSide, isMyChoiceTurn, isMyDrawTurn, focusSide, skillPreviewTeam, viewState, hpState: hpViewState,
+    boardTurnGlow, myTeamChoosing, forcedSide,
+  } = useIndividualTurn(serverState, animState, mySide, playerId);
   const isShaking = animState.screenShakeLevel > 0;
-  const finished = isFinished(gameState, mySide);
-  // 조작할 수 없는 시점 — 처음부터 관전자이거나, 순위가 정해져 판에서 빠진 사람.
-  const observer = mySide === null || finished;
-  // ⚠️ 화면상 차례(displayedActiveTeam)는 훅이 gameState 없이 마운트되면 초기값이 'A'다(팀전의 첫 편).
-  //    개인전에는 그런 편이 없으므로, 재접속·새로고침으로 들어온 첫 렌더에는 서버가 알려준 차례로 대신한다 —
-  //    안 그러면 관전자 화면이 없는 편 'A'의 경험치를 읽다가 터진다(훅이 다음 이펙트에서 값을 맞추기 전 한 번).
-  const activeSide = gameState.teams[animState.displayedActiveTeam] ? animState.displayedActiveTeam : gameState.activeTeam;
-
-  // 정산 연출이 끝난 뒤에만 내 조작을 연다(팀전과 같은 기준).
-  const isMyChoiceTurn = !animState.isSettling && !observer && gameState.pendingChoice === mySide;
-  const isMyDrawTurn =
-    !animState.isSettling && !observer && gameState.pendingChoice === null && activeSide === mySide;
-  const isMyPlayerTurn =
-    !observer && playerId !== null && gameState.memberIds[activeSide]?.[animState.displayedActivePlayerIndex] === playerId;
-
-  // 왼쪽 패널과 체력 칸이 보여주는 편 — 나. 관전자는 지금 차례인 사람을 대신 본다(읽기 전용).
-  const focusSide: SideId = mySide ?? activeSide;
-  // 기술 카드는 내 것을, 관전자는 지금 고르고 있는(없으면 지금 차례인) 사람의 것을 보여준다.
-  const skillPreviewTeam = mySide ?? gameState.pendingChoice ?? activeSide;
-  // 배율·추가 뽑기는 연출 전 값으로(팀전 GameLayout과 같다 — useAnimationQueue의 displayedTeamPatch)
-  const viewState = withDisplayedTeams(gameState, animState.displayedTeamPatch, animState.displayedStatus);
-  const skillPreviewGameState = withDisplayedExp(
-    viewState,
-    skillPreviewTeam,
-    animState.displayedExp[skillPreviewTeam],
-  );
-  // 강화 방은 쿨타임까지 본다 — canUseSkill이 레벨 · 쿨타임을 함께 본다(서버 eligibleAnimals와 같은 규칙, 팀전 GameLayout과 같다)
-  const noEligible = isMyChoiceTurn && !ANIMALS.some(a => canUseSkill(skillPreviewGameState, skillPreviewTeam, a));
-  // 체력도 연출 전 값으로 — 기술 효과 · 짝 효과 · 출혈/지속 회복이 재생되는 순간에 움직인다(useAnimationQueue의 displayedHp)
-  const hpViewState = withDisplayedHp(viewState, animState.displayedHp);
-
-  // 화면에 행동 선택 단계가 실제로 떠 있는 순간(서버는 뽑기 직후 pendingChoice를 세우지만 화면은 정산이 끝나야 뜬다).
-  const choiceStageVisible = gameState.pendingChoice !== null && !animState.isSettling;
-  const boardTurnGlow = isMyPlayerTurn && !choiceStageVisible;
-  const myTeamChoosing = !observer && choiceStageVisible && gameState.pendingChoice === mySide;
+  const skillPreviewGameState = withDisplayedExp(viewState, skillPreviewTeam, animState.displayedExp[skillPreviewTeam]);
+  const noEligible = useAutoPass(isMyChoiceTurn, skillPreviewGameState, skillPreviewTeam, paused, onPassSkill);
 
   // ─ 강화 방 PC의 오른쪽 상대(2026-11-25 요청 — 1:1과 같은 판을 쓰고 오른쪽 정보만 차례에 따라 바뀐다).
   //   규칙은 모바일 개인전(MobileIndividualLayout)과 같다: 지금 차례인 상대, 내 차례에는 직전 상대 그대로,
   //   내가 다른 상대를 노리면 그 상대를 잠깐(useRightOpponent의 ATTACK_SHOW_MS) 세워 깎이는 체력 · 붙는 상태를 보여 준다.
   //   세워 둔 상대가 탈락하면 "탈락"을 잠깐 보인 뒤 다음 생존 상대로 바꾼다(lib/useRightOpponent.ts).
   //   정보 카드(docs/OPPONENT_CARDS_ROADMAP.md) — 오른쪽 상대 칸을 누르면 상대 카드가 왼쪽으로 펼쳐지고(fanOpen), 가리키면 미리보기 · 누르면 고정.
-  const { rightSide, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, focusSide, activeSide, true, animState.isSettling, animState.finisher?.side ?? animState.rankBanner?.team ?? animState.attackFocus);
+  const { rightSide, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, focusSide, activeSide, animState.isSettling, forcedSide);
   const [fanOpen, setFanOpen] = useState(false);
   // 내 정보 카드 펼치기(2026-11-29 요청 — PC도 내 카드를 펼쳐 자세히 본다, 상대 펼치기와 같은 판 · 왼쪽에서 오른쪽으로). 둘은 함께 열리지 않는다
   const [selfOpen, setSelfOpen] = useState(false);
@@ -145,82 +115,20 @@ export function IndividualLayout({
   const barTeam = preview ?? skillPreviewTeam;
   const barState = preview ? withDisplayedExp(viewState, preview, animState.displayedExp[preview]) : skillPreviewGameState;
 
-  // ─ 상대 선택 — 특허랑이, 그리고 강화 방의 Lv.6+ 디자인어(shared의 needsTarget) ─
-  const [picking, setPicking] = useState<TargetSkill | null>(null);
-  const targets = useMemo(
-    () => opponentOrder(gameState, mySide, mySide).filter(s => !isFinished(gameState, s)),
-    [gameState, mySide],
-  );
-  // 차례가 끝났거나(시간초과 등) 내 선택 차례가 아니게 되면 열어 둘 이유가 없다.
-  useEffect(() => {
-    if (!isMyChoiceTurn) setPicking(null);
-  }, [isMyChoiceTurn]);
-  // ─ 단축키 — 장소 1~4 · 기술 Q·W·E·R · 턴 마치기 스페이스/T(모든 판 공통 — lib/useGameHotkeys.ts). 감정표현 I·A·S·D·F는 EmotePicker.
-  // 특허랑이 대상 고르기 중에는 받지 않는다(그 화면은 숫자 키를 따로 쓴다).
+  // 상대 선택 — 1:1 판(시작 인원 2명)은 상대가 하나뿐이라 창을 띄우지 않는다
+  const { picking, pickCell, targets, handleChoose, handlePick, cancelPick } = useTargetPicking({
+    gameState, preview: skillPreviewGameState, mySide, isMyChoiceTurn,
+    skipSingle: gameState.turnOrder.length === 2, showAttacked, onChooseSkill,
+  });
+  // 단축키 — 대상 고르기 중에는 받지 않는다(그 화면은 숫자 키를 따로 쓴다)
   useGameHotkeys(paused || picking !== null);
-
-  // 대상을 고르는 기술 — 카드를 바닥에 찍는 연출(SkillChoiceBar의 slam)은 대상을 고른 직후로 미룬다(모바일과 같다, 취소하면 버린다)
-  const pendingSlam = useRef<(() => void) | null>(null);
-  // 고른 기술 카드의 칸 — 대상 고르기가 복제해 화면 아래 가운데로 들어 올린다(TargetPicker useSkillLift)
-  const [pickCell, setPickCell] = useState<HTMLElement | null>(null);
-  const handleChoose = useCallback(
-    (animal: Animal, slam: () => void, cell: HTMLElement | null) => {
-      const level = mySide ? levelOf(skillPreviewGameState, mySide, animal) : 0;
-      if ((animal === 'tiger' || animal === 'mermaid') && needsTarget(gameState, animal, level)) {
-        // 1:1 판(시작 인원 2명)은 상대가 하나뿐이라 고를 것이 없다 — 화면을 띄우지 않고 그 사람을 바로 지목한다.
-        if (gameState.turnOrder.length === 2 && targets.length === 1) {
-          showAttacked(targets[0]);
-          onChooseSkill(animal, targets[0]);
-          return;
-        }
-        if (targets.length > 0) {
-          pendingSlam.current = slam;
-          setPickCell(cell);
-          setPicking(animal);
-          return true;
-        }
-        return;
-      }
-      onChooseSkill(animal);
-    },
-    [targets, gameState, mySide, skillPreviewGameState, onChooseSkill, showAttacked],
-  );
-  const handlePick = useCallback(
-    (target: SideId) => {
-      if (picking) {
-        pendingSlam.current?.();
-        showAttacked(target);
-        onChooseSkill(picking, target);
-      }
-      pendingSlam.current = null;
-      setPicking(null);
-    },
-    [picking, onChooseSkill, showAttacked],
-  );
-
-  // 고를 수 있는 기술이 하나도 없으면 방의 noActionTimeSec 뒤에 "아무것도 하지 않음"이 자동으로 눌린 것처럼
-  // 처리한다(팀전과 같은 안전장치 — 멈춰 있는 동안에는 세지 않는다).
-  const noActionMs = gameState.settings.noActionTimeSec * 1000;
-  useEffect(() => {
-    if (!noEligible || paused) return;
-    const t = setTimeout(() => onPassSkill(), noActionMs);
-    return () => clearTimeout(t);
-  }, [noEligible, paused, noActionMs, onPassSkill]);
 
   // 상대(또는 지금 차례인 사람)의 턴일 때 카드 필드에 그 사람 색으로 은은한 빛(요구 G3).
   // 기준은 화면상 차례(displayedActiveTeam) — 서버의 activeTeam은 연출보다 먼저 넘어간다.
   const glowOn = gameState.phase === 'playing' && !isFinished(gameState, activeSide) && activeSide !== mySide;
   const opponents = opponentOrder(gameState, mySide, mySide);
 
-  // 감정표현은 연출 표정과 같은 풍선 줄에 세운다 — 같은 사람에게 둘이 겹치면 큐처럼 아래로 붙는다.
-  // id는 음수로 둬 연출 쪽 순번(양수)과 겹치지 않게 한다(React key).
-  const bubbleItems = useMemo<PlayerEmoticon[]>(() => {
-    const fromPlayers = emotes.flatMap(e => {
-      const item = emoteById(e.emoteId);
-      return item ? [{ id: -e.id, team: e.side, playerIndex: 0, src: item.src, emote: true }] : [];
-    });
-    return fromPlayers.length ? [...animState.emoticons, ...fromPlayers] : animState.emoticons;
-  }, [emotes, animState.emoticons]);
+  const bubbleItems = useBubbles(emotes, animState.emoticons);
   // 감정표현은 판에 앉은 사람만(순위가 정해져 빠진 사람도 — 아직 판을 보고 있다). 처음부터 관전자는 못 쓴다.
   const canEmote = mySide !== null && gameState.phase === 'playing';
 
@@ -506,7 +414,7 @@ export function IndividualLayout({
           turnDeadline={turnDeadline}
           paused={paused}
           onPick={handlePick}
-          onCancel={() => setPicking(null)}
+          onCancel={cancelPick}
         />
       )}
     </div>

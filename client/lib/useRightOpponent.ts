@@ -35,8 +35,6 @@ export function useRightOpponent(
   /** 왼쪽 칸에 선 편(나 — 관전자면 지금 차례인 사람) */
   leftSide: SideId,
   activeSide: SideId,
-  /** false면 노린 상대를 잠깐 세우지 않는다(PC는 강화 판에서만 오른쪽이 한 사람이다) */
-  attackEnabled = true,
   /** 연출 중(animState.isSettling) — 노린 상대는 그 연출이 다 끝날 때까지 세워 둔다(아래 ②) */
   settling = false,
   /**
@@ -92,13 +90,13 @@ export function useRightOpponent(
   }, [attackDue, settling]);
   const showAttacked = useCallback(
     (target: SideId) => {
-      if (!attackEnabled || target === baseRight) return;
+      if (target === baseRight) return;
       setAttackShow(target);
       setAttackDue(false);
       clearGameTimeout(attackTimer.current);
       attackTimer.current = gameTimeout(() => setAttackDue(true), ATTACK_SHOW_MS);
     },
-    [attackEnabled, baseRight],
+    [baseRight],
   );
 
   // ④ 미리보기 · 고정
