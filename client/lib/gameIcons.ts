@@ -9,6 +9,11 @@ export const GAME_ICON = {
    * 그 전에는 delapouite/healing-shield). 화면을 채우는 크기로 뜨므로 PNG를 그대로 쓰면 큰 화면에서 번진다
    */
   shield: '/game_icons/custom/shield.svg',
+  /**
+   * 회복 십자(상표토끼의 회복 입자) — 빛을 그림에 구워 넣었다. CSS filter(drop-shadow)로 빛을 주면 움직이는 입자 26개를 담은 상자의
+   * 빛을 매 프레임 다시 계산해 화면 회복의 부하가 세 배쯤 됐다(2026-12-05 실측). CSS(.heal-cross)가 쓰고 여기서는 미리 받아 두기만 한다
+   */
+  healCross: '/game_icons/custom/heal-cross.svg',
   /** 깨진 방패(보호막이 깨짐) — lorc/slashed-shield */
   slashedShield: `${BASE}/lorc/slashed-shield.svg`,
 } as const;

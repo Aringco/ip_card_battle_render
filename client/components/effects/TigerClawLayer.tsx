@@ -45,25 +45,22 @@ const SCREEN_W = 160;
 const SCREEN_H = 90;
 const SCREEN_LINES = mirror(clawLines(SCREEN_W, -2, 92, 22, 7, 80), SCREEN_W);
 
-function Slashes({ lines, width, height, edge, hot }: { lines: ClawLine[]; width: number; height: number; edge: number; hot?: boolean }) {
+// shade — 발톱 아래 비켜 깐 짙은 그림자 한 겹(화면). CSS filter(drop-shadow)는 사라지는 동안 매 프레임 흐림을 다시 계산해 GPU 부하가 두 배였다(2026-12-05 실측)
+function Slashes({ lines, width, height, edge, hot, shade }: { lines: ClawLine[]; width: number; height: number; edge: number; hot?: boolean; shade?: boolean }) {
   // 줄마다 마스크가 따로 있어야 한다 — id가 겹치면 모든 줄이 첫 마스크를 따른다
   const uid = useId().replace(/[^\w-]/g, '');
   return (
     <>
       {lines.map((l, i) => {
         const id = `claw${uid}-${i}`;
-        const style = {
-          ['--i' as string]: i,
-          // 다 그은 뒤 긋던 쪽으로 살짝 밀리며 사라진다
-          ['--dx' as string]: `${((l.e[0] - l.s[0]) * 0.08).toFixed(2)}px`,
-          ['--dy' as string]: `${((l.e[1] - l.s[1]) * 0.08).toFixed(2)}px`,
-        } as CSSProperties;
+        const style = { ['--i' as string]: i } as CSSProperties;
         return (
           <g key={i} className="claw-line" style={style}>
             <mask id={id} maskUnits="userSpaceOnUse" x={-width} y={-height} width={width * 3} height={height * 3}>
               <path className="claw-reveal" d={`M${l.s} Q${l.c} ${l.e}`} pathLength={1} fill="none" stroke="#fff" strokeWidth={l.w * edge * 1.6} />
             </mask>
             <g className="claw-cut" mask={`url(#${id})`}>
+              {shade && <path className="claw-shade" d={crescent(l, l.w * edge)} transform="translate(0.6 1.4)" />}
               <path className="claw-edge" d={crescent(l, l.w * edge)} />
               <path className="claw-core" d={crescent(l, l.w)} />
               {hot && <path className="claw-hot" d={crescent(l, l.w * 0.35)} />}
@@ -75,22 +72,30 @@ function Slashes({ lines, width, height, edge, hot }: { lines: ClawLine[]; width
   );
 }
 
+/** 다 그은 뒤 그림째 긋던 쪽으로 밀리는 양(상자의 %) — 세 줄의 평균 방향의 8%. 줄마다 움직이면 svg를 매 프레임 다시 그린다(.claw-fx) */
+function fadeShift(lines: ClawLine[], width: number, height: number): CSSProperties {
+  const avg = (k: 0 | 1) => lines.reduce((s, l) => s + (l.e[k] - l.s[k]), 0) / lines.length;
+  return {
+    ['--fx-dx' as string]: `${((avg(0) * 0.08 * 100) / width).toFixed(2)}%`,
+    ['--fx-dy' as string]: `${((avg(1) * 0.08 * 100) / height).toFixed(2)}%`,
+  } as CSSProperties;
+}
+const CARD_SHIFT = fadeShift(CARD_LINES, CARD_W, CARD_H);
+const SCREEN_SHIFT = fadeShift(SCREEN_LINES, SCREEN_W, SCREEN_H);
+
 /** 맞는 사람의 정보 카드 위 할퀴기 — 카드에는 GuardFxLayer의 CardFx가 단다(보호막 · 회복과 함께) — 카드(.play-panel-body · 폰의 동물 열) 안에 겹쳐 그린다. 카드와 함께 흔들린다 */
 export function ClawMarks() {
   return (
+    // 번쩍 · 남는 자국 · 발톱은 따로 된 상자다 — 상자째 투명도 · 위치만 움직여야 svg를 다시 그리지 않는다(부하, 2026-12-05)
     <div className="claw-card" aria-hidden>
-      <svg className="claw-fx" viewBox={`0 0 ${CARD_W} ${CARD_H}`} preserveAspectRatio="none">
-        <rect className="claw-flash" x={0} y={0} width={CARD_W} height={CARD_H} />
-        {/* 남는 자국 — 0.5초쯤 남았다가 사라진다 */}
+      <div className="claw-flash" />
+      {/* 남는 자국 — 0.5초쯤 남았다가 사라진다 */}
+      <svg className="claw-marks" viewBox={`0 0 ${CARD_W} ${CARD_H}`} preserveAspectRatio="none">
         {CARD_LINES.map((l, i) => (
-          <path
-            key={i}
-            className="claw-mark"
-            style={{ ['--i' as string]: i } as CSSProperties}
-            d={`M${l.s} Q${l.c} ${l.e}`}
-            vectorEffect="non-scaling-stroke"
-          />
+          <path key={i} className="claw-mark" d={`M${l.s} Q${l.c} ${l.e}`} vectorEffect="non-scaling-stroke" />
         ))}
+      </svg>
+      <svg className="claw-fx" style={CARD_SHIFT} viewBox={`0 0 ${CARD_W} ${CARD_H}`} preserveAspectRatio="none">
         <Slashes lines={CARD_LINES} width={CARD_W} height={CARD_H} edge={1.9} />
       </svg>
     </div>
@@ -107,8 +112,8 @@ export function TigerClawLayer({ animState, me }: { animState: AnimationState; m
   return (
     <div className="tiger-hurt" aria-hidden>
       <div className="tiger-hurt-edge" data-tone={slash.guard && !slash.hurt ? 'white' : undefined} />
-      <svg className="claw-fx claw-screen" viewBox={`0 0 ${SCREEN_W} ${SCREEN_H}`} preserveAspectRatio="xMidYMid slice">
-        <Slashes lines={SCREEN_LINES} width={SCREEN_W} height={SCREEN_H} edge={1.7} hot />
+      <svg className="claw-fx claw-screen" style={SCREEN_SHIFT} viewBox={`0 0 ${SCREEN_W} ${SCREEN_H}`} preserveAspectRatio="xMidYMid slice">
+        <Slashes lines={SCREEN_LINES} width={SCREEN_W} height={SCREEN_H} edge={1.7} hot shade />
       </svg>
     </div>
   );

@@ -71,11 +71,11 @@
   height: 100%;
   overflow: visible;
   pointer-events: none;
-  --lead: 0ms;
-  --step: 45ms;
-  --reveal: 110ms;
-  --fade: 260ms;
+  /* 다 그은 뒤 그림째 긋던 쪽으로 밀리며 사라진다 — 줄마다(svg 안의 g) 움직이면 svg를 매 프레임 다시 그려 부하가 컸다(2026-12-05 실측).
+     svg 상자째 움직이면 합성만 한다. 세 줄은 거의 나란해 같은 쪽으로 민다(--fx-dx · --fx-dy — TigerClawLayer가 정한다) */
+  animation: clawFade var(--fade) ease-in calc(var(--lead) + 2 * var(--step) + var(--reveal)) forwards;
 }
+@keyframes clawFade { to { opacity: 0; transform: translate(var(--fx-dx, 0), var(--fx-dy, 0)); } }
 .claw-line { --d: calc(var(--lead) + var(--i) * var(--step)); }
 .claw-reveal {
   stroke-dasharray: 1 2;
@@ -83,8 +83,6 @@
   animation: clawReveal var(--reveal) cubic-bezier(0.2, 0.8, 0.3, 1) var(--d) forwards;
 }
 @keyframes clawReveal { to { stroke-dashoffset: 0; } }
-.claw-cut { animation: clawCut var(--fade) ease-in calc(var(--d) + var(--reveal)) forwards; }
-@keyframes clawCut { to { opacity: 0; transform: translate(var(--dx), var(--dy)); } }
 .claw-edge { fill: #f0997b; opacity: 0.85; }
 .claw-core { fill: #fff; }
 
@@ -96,20 +94,30 @@
   border-radius: inherit;
   overflow: hidden;
   pointer-events: none;
+  /* 카드가 바뀌어 보인 뒤(--lead) 긋는다 */
+  --lead: 100ms;
+  --step: 45ms;
+  --reveal: 110ms;
+  --fade: 260ms;
 }
-.claw-card .claw-fx { --lead: 100ms; }
 /* 폰의 동물 열(그 사람의 카드) — 할퀴는 동안만 기준 상자가 된다 */
 .m-rail-list:has(> .claw-card) { position: relative; }
-.claw-flash { fill: #fff; opacity: 0; animation: clawFlash 90ms linear calc(var(--lead) + 90ms); }
+.claw-flash { position: absolute; inset: 0; background: #fff; opacity: 0; animation: clawFlash 90ms linear calc(var(--lead) + 90ms); }
 @keyframes clawFlash { from { opacity: 0.35; } to { opacity: 0; } }
+/* 남는 자국 — 따로 된 svg 상자째 나타났다 사라진다(투명도만) */
+.claw-marks {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  animation: clawMark 560ms linear calc(var(--lead) + var(--reveal)) forwards;
+}
 .claw-mark {
-  --d: calc(var(--lead) + var(--i) * var(--step));
   fill: none;
   stroke: #d85a30;
   stroke-width: 2.5px;
   stroke-linecap: round;
-  opacity: 0;
-  animation: clawMark 560ms linear calc(var(--d) + var(--reveal)) forwards;
 }
 @keyframes clawMark { 0%, 60% { opacity: 0.9; } 100% { opacity: 0; } }
 
@@ -122,11 +130,13 @@
   overflow: hidden;
 }
 .claw-screen {
+  --lead: 0ms;
   --step: 60ms;
   --reveal: 150ms;
   --fade: 300ms;
-  filter: drop-shadow(0 6px 10px rgba(0, 0, 0, 0.45));
+  /* 그림자는 filter가 아니라 svg 안의 한 겹(.claw-shade) — 사라지는 동안 흐림을 다시 계산하지 않게 */
 }
+.claw-screen .claw-shade { fill: rgba(0, 0, 0, 0.38); }
 .claw-screen .claw-edge { fill: #b91c1c; opacity: 0.95; }
 .claw-screen .claw-core { fill: #f97316; }
 .claw-screen .claw-hot { fill: #fef08a; }
@@ -148,8 +158,8 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .claw-screen, .claw-flash { display: none; }
-  .claw-reveal, .claw-cut { animation: none; }
-  .claw-cut { opacity: 0; }
+  .claw-reveal, .claw-fx { animation: none; }
+  .claw-fx { opacity: 0; }
 }
 
 /* ── 상표토끼의 회복 · 보호막 (2026-12-05 요청 — GuardFxLayer.tsx) ──────────
@@ -218,18 +228,16 @@
     inset 0 0 22vmin 5vmin rgba(203, 213, 225, 0.5);
 }
 
-/* 십자 입자 — 한 덩어리 모양(clip-path)이라 가운데 이음매가 없다. 빛은 묶음에 한 번(filter) */
+/* 십자 입자 — 한 덩어리 모양(한 path)이라 가운데 이음매가 없다. 움직임은 transform · opacity뿐 */
 .heal-crosses { position: absolute; inset: 0; }
-.heal-crosses-screen { filter: drop-shadow(0 0 0.7vmin rgba(74, 222, 128, 0.95)); }
-.heal-crosses-card { filter: drop-shadow(0 0 3px rgba(74, 222, 128, 0.95)); }
 .heal-cross {
   position: absolute;
   bottom: calc(var(--size) * var(--ux) * -1);
   width: calc(var(--size) * var(--ux));
   aspect-ratio: 1;
   translate: -50% 0;
-  background: linear-gradient(180deg, #dcfce7 0%, #4ade80 45%, #22c55e 100%);
-  clip-path: polygon(36% 0, 64% 0, 64% 36%, 100% 36%, 100% 64%, 64% 64%, 64% 100%, 36% 100%, 36% 64%, 0 64%, 0 36%, 36% 36%);
+  /* 빛까지 구운 그림(lib/gameIcons.ts의 healCross) — 상자에 filter를 걸면 매 프레임 빛을 다시 계산한다 */
+  background: url('/game_icons/custom/heal-cross.svg') center / contain no-repeat;
   opacity: 0;
   animation-name: healRise;
   animation-timing-function: cubic-bezier(0.25, 0.6, 0.4, 1);
