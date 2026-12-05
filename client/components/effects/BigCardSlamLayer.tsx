@@ -15,7 +15,7 @@ import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
  * 줄의 진짜 카드는 닿는 순간 나타난다(useAnimationQueue가 그때 reveal한다) — 이 층은 날아가는 사본만 그린다.
  *
  * 움직임은 모두 WAAPI다(SkillQuake와 같은 이유 — 카드들의 transform 연출과 겹치지 않게 이웃 카드에는 translate · rotate만 쓴다).
- * 시간은 item.dur · item.land(shared enhanceSlamMs · enhanceSlamLandMs — 서버 연출 유예도 같은 값을 쓴다).
+ * 시간은 item.dur · item.land(shared planDraws — 서버 연출 유예도 같은 값을 쓴다).
  */
 
 // 배수별 세기 — 0(×5) ~ 1(×10000 무지개). 가운데에서 커지는 배율 · 흙먼지 · 흔들림이 이것을 따른다.

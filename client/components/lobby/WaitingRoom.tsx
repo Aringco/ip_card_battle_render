@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { BotLevel, GameMode, GameSettings, LobbyChatMessage, LobbyPlayer, PlayerColorId, Seat, SquadId, Team } from 'shared';
 import {
@@ -995,10 +995,19 @@ function HostRulesPanel({
     if (!open) setDraft(settings);
   }, [settings, open]);
 
+  // 펼치면 규칙이 창 맨 위로 온다 — 위의 명단에 밀려 한두 줄만 보이지 않게. scrollIntoView는 잠근 바깥 상자까지 밀어 올린다
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = panel.current?.closest('.waiting-scroll');
+    if (!open || !box) return;
+    const dy = panel.current!.getBoundingClientRect().top - box.getBoundingClientRect().top;
+    box.scrollBy({ top: dy / (box.currentCSSZoom ?? 1), behavior: 'smooth' });
+  }, [open]);
+
   const dirty = JSON.stringify(draft) !== JSON.stringify(settings);
 
   return (
-    <div className="board-panel">
+    <div ref={panel} className="board-panel">
       <button
         type="button"
         onClick={() => setOpen(o => !o)}

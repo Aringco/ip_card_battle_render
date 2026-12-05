@@ -24,7 +24,8 @@ import {
   rollDrawStep,
   enhancePlaceDrawRange,
   drawPlanMs,
-  drawTiming,
+  DRAW_TIMING,
+  drawPace,
   planDraws,
   splitEnhanceCount,
   enhanceDenomTier,
@@ -895,22 +896,23 @@ describe('연출 유예 — 컴퓨터의 다음 수가 큰 연쇄 뽑기 연출 
     return processPlayerAction(s, 'forest_road', rng).events.filter(e => /draw/i.test(e.type));
   };
 
-  it.each([[100, 3500], [1000, 3000], [10_000, 2000], [100_000, 1200], [1_000_000, 1200]])(
-    '%i장을 뽑으면 전체 연출이 %ims를 넘지 않고, 컴퓨터도 그만큼만 기다린다', (pending, limit) => {
-      const events = drawOf(pending);
-      const ms = drawPlanMs(planDraws(events, true));
-      expect(ms).toBeLessThanOrEqual(limit + 20);
-      expect(ms).toBeGreaterThan(limit * 0.8);
-      expect(settleGraceMs(events, true)).toBe(ms);
-    });
-
-  it('10장까지는 기본 속도 — 큰 카드(×5)가 닿은 뒤에 다음 장이 나온다', () => {
-    const plan = planDraws(drawOf(4), true);
-    expect(plan.every(d => d.timing.slot === drawTiming(true).slot)).toBe(true);
-    for (const d of plan) if (d.slam) expect(d.next).toBeGreaterThanOrEqual(d.slam.land);
+  it.each([40, 95, 300, 999, 10_000, 100_000, 1_000_000])('%i장을 뽑아도 전체 연출은 8초 안이고, 컴퓨터도 그만큼만 기다린다', pending => {
+    const events = drawOf(pending);
+    const ms = drawPlanMs(planDraws(events, true));
+    expect(ms).toBeLessThanOrEqual(8000);
+    expect(settleGraceMs(events, true)).toBe(ms);
   });
 
-  it('만 장부터는 동물마다 가장 큰 카드 한 장만 쿵 떨어진다(그 아래는 ×5부터 모두)', () => {
+  it('장당 빠르기 — 10장까지 기본 속도, 십만 장부터 두 배(그보다 빨라지지 않는다)', () => {
+    expect([1, 10, 1000, 100_000, 10_000_000].map(drawPace)).toEqual([1, 1, 0.75, 0.5, 0.5]);
+    expect(planDraws(drawOf(0), true).every(d => d.timing.slot === DRAW_TIMING.slot)).toBe(true);
+  });
+
+  it('큰 카드는 겹쳐 떠오르지 않는다 — 앞 카드가 닿은 뒤에 다음 장이 나온다', () => {
+    for (const n of [4, 100, 999, 5000, 100_000]) for (const d of planDraws(drawOf(n), true)) if (d.slam) expect(d.next).toBeGreaterThanOrEqual(d.slam.land);
+  });
+
+  it('백 장부터는 동물마다 가장 큰 카드 한 장만 쿵 떨어진다(그 아래는 ×5부터 모두)', () => {
     const slamNums = (pending: number) => {
       const events = drawOf(pending);
       const plan = planDraws(events, true);
@@ -920,7 +922,7 @@ describe('연출 유예 — 컴퓨터의 다음 수가 큰 연쇄 뽑기 연출 
     const big = slamNums(20_000);
     expect(big.slammed.length).toBe(new Set(big.draws.map(c => c.animal)).size);
     for (const c of big.slammed) expect(c.num).toBe(Math.max(...big.draws.filter(d => d.animal === c.animal).map(d => d.num)));
-    const mid = slamNums(1000);
+    const mid = slamNums(60);
     expect(mid.slammed.length).toBe(mid.draws.filter(c => c.num >= 5).length);
   });
 

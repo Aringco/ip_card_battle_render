@@ -17,7 +17,10 @@
   --flow-gap: 16px;
   --flow-cards: 1;
   --flow-strip: calc(var(--kw) * var(--flow-cards) + var(--flow-gap) * (var(--flow-cards) - 1));
+  /* 방 설정창의 배율 — 화면에 비례해 창 · 글씨 · 버튼이 함께 커진다(2026-12-05 요청. 1920×1080에서 약 1.23배, 작은 화면 · 폰은 1배). tan(atan2(a, b)) = a ÷ b */
+  --room-zoom: max(1, min(tan(atan2(100vw, 1480px)), tan(atan2(var(--app-h, 100vh), 880px))));
 }
+.waiting-board { zoom: var(--room-zoom, 1); }
 .lobby-safe[data-cards='2'] { --flow-cards: 2; }
 /* 장면이 바뀌면 배치가 **그 자리에서** 바뀐다(높이를 천천히 바꾸면 카드의 도착 자리를 잘못 잰다) — 로고는 투명도만 바뀐다 */
 .lobby-hero-slot { transition: opacity 250ms ease; }
@@ -27,7 +30,7 @@
   top: 50%;
   bottom: auto;
   transform: translate(-50%, -50%);
-  width: min(100vw - 1.5rem, 61rem + var(--flow-strip) + var(--flow-gap));
+  width: min(100vw - 1.5rem, 61rem * var(--room-zoom) + var(--flow-strip) + var(--flow-gap));
   height: calc(var(--app-h, 100vh) - 3rem);
   max-width: none;
   max-height: none;
@@ -51,7 +54,7 @@
 /* 설정창의 머리줄 — 일반전/강화전 · 개인전/팀전 · 방 코드 · 복사 버튼. 모두 가운데(2026-12-04 요청) */
 .room-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 28px; }
 .room-head-mode { display: flex; align-items: center; gap: 12px; }
-.room-head .mode-toggle-button { font-size: 1.05rem; padding-inline: 0.9rem; }
+.room-head .mode-toggle-button { font-size: 1.15rem; padding-inline: 0.9rem; }
 .room-head .mode-toggle-button:disabled { opacity: 0.5; cursor: default; }
 .waiting-code { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 10px; }
 .waiting-code-id { font-size: 2rem; line-height: 1; }
@@ -65,11 +68,11 @@
 .squad-move { flex: none; width: 1.7rem; height: 1.7rem; border-radius: 0.4rem; border: 1px solid rgba(0, 0, 0, 0.35); background: var(--squad); color: #fff; font-size: 0.9rem; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8); }
 .squad-move:hover { filter: brightness(1.12); }
 
-/* 게임 규칙 바꾸기 — 예전 강화전 혼자 놀기 설정 창의 모양(2026-12-04 요청). 가장 작은 글씨가 --rule-fs다:
-   1920×1080에서 13pt(17.33px) 이상, 화면을 따라 줄되 14px 아래로는 내려가지 않는다. 글씨 크기 설정은 키울 때만 따른다 */
+/* 게임 규칙 바꾸기 — 예전 강화전 혼자 놀기 설정 창의 모양(2026-12-04 요청). 가장 작은 글씨가 --rule-fs다(창 배율 --room-zoom이 곱해진다):
+   1920×1080에서 13pt(17.33px) 이상, 작은 화면에서도 14px 아래로는 내려가지 않는다. 글씨 크기 설정은 키울 때만 따른다 */
 .rules-sheet,
 .rules-foot,
-.rules-note { --rule-fs: calc(clamp(14px, 0.45vw + 0.82vh, 26px) * max(1, var(--font-scale-user, 1.12) / 1.12)); font-size: var(--rule-fs); }
+.rules-note { --rule-fs: calc(15px * max(1, var(--font-scale-user, 1.12) / 1.12)); font-size: var(--rule-fs); }
 .rules-sheet {
   display: flex;
   flex-direction: column;
@@ -95,6 +98,7 @@
 .rules-foot > button { font-size: 1.1em; }
 .rules-note { text-align: center; color: #8a7660; }
 @media (orientation: landscape) and (max-height: 500px), (orientation: portrait) and (max-width: 767px) {
+  .rules-sheet, .rules-foot, .rules-note { --rule-fs: calc(14px * max(1, var(--font-scale-user, 1.12) / 1.12)); }
   .rules-foot { position: static; background: none; }
 }
 

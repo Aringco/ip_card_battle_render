@@ -270,7 +270,8 @@
   background: rgba(0, 0, 0, 0.6);
   animation: acornFadeIn 0.25s ease-out both;
 }
-.acorn-shelf-dim:not([data-viewing]) { animation: acornFadeIn 0.25s ease-out both, acornShelfOut 0.35s ease-in 3.6s forwards; } /* 연출 2.6초 + 드러난 카드 1초 — ACORN_GET_MS(4초)와 짝 */
+/* 얻기 창은 닫힐 때만 사라지는 애니메이션을 건다(AcornLayer가 3.5초에 data-closing) — 처음부터 지연으로 걸어 두면 4초 내내 화면 전체를 따로 그려 합친다 */
+.acorn-shelf-dim[data-closing] { animation: acornShelfOut 0.35s ease-in 0.1s forwards; }
 @keyframes acornShelfOut { to { opacity: 0; } }
 .acorn-shelf {
   max-width: 100%;
@@ -332,10 +333,23 @@
 .acorn-rise[data-skin='rainbow'] { --rise-tone: #d9a8ff; }
 .acorn-rise[data-skin='diamond'] { --rise-tone: #4ff0ff; }
 @keyframes acornRiseIn {
-  0%   { opacity: 0; transform: translateY(70%) scale(1); filter: drop-shadow(0 0 0 var(--rise-tone)); }
-  14%  { opacity: 1; transform: translateY(0) scale(1.1); filter: drop-shadow(0 0 18px var(--rise-tone)); }
-  86%  { transform: translateY(0) scale(1.1); filter: drop-shadow(0 0 22px var(--rise-tone)); }
-  100% { opacity: 1; transform: translateY(0) scale(1); filter: drop-shadow(0 0 0 var(--rise-tone)); }
+  0%   { opacity: 0; transform: translateY(70%) scale(1); }
+  14%  { opacity: 1; transform: translateY(0) scale(1.1); }
+  86%  { transform: translateY(0) scale(1.1); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+/* 카드 둘레의 빛 — 한 번 그려 두고 밝기만 바꾼다(filter: drop-shadow는 매 프레임 다시 그린다) */
+.acorn-rise::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--card-radius);
+  box-shadow: 0 0 42px 2px var(--rise-tone);
+  animation: acornRiseGlow 2600ms ease-in-out both;
+}
+@keyframes acornRiseGlow {
+  0%, 100% { opacity: 0; }
+  14%, 86% { opacity: 1; }
 }
 /* 승격 층에 없는 두 단계(작은 = 브론즈 · 다이아) */
 .enh-promo[data-tier='bronze'] .enh-promo-glow {
@@ -352,8 +366,8 @@
 }
 .enh-promo[data-tier='bronze'] .enh-promo-edge { box-shadow: 0 0 12px 4px rgba(240, 184, 138, 0.95), 0 0 26px 8px rgba(184, 105, 58, 0.6); }
 .enh-promo[data-tier='diamond'] .enh-promo-edge { box-shadow: 0 0 12px 4px rgba(120, 245, 255, 0.95), 0 0 26px 8px rgba(10, 143, 168, 0.6); }
-.enh-promo[data-tier='bronze'] .enh-promo-ring { box-shadow: 0 0 22px 8px rgba(232, 162, 108, 0.9), inset 0 0 14px 4px rgba(240, 184, 138, 0.8); }
-.enh-promo[data-tier='diamond'] .enh-promo-ring { box-shadow: 0 0 22px 8px rgba(80, 240, 255, 0.9), inset 0 0 14px 4px rgba(160, 250, 255, 0.8); }
+.enh-promo[data-tier='bronze'] .enh-promo-ring { --ring: rgba(236, 172, 120, 0.75); }
+.enh-promo[data-tier='diamond'] .enh-promo-ring { --ring: rgba(100, 243, 255, 0.75); }
 /* 목록 보기 — 한 줄에 카드 하나(배지 · 이름 · 단계 · 효과) */
 .acorn-list {
   list-style: none;

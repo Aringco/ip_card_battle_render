@@ -65,6 +65,7 @@ export function AcornLayer({ state, me, events, turnDeadline, settling, paused, 
   // 리롤을 보냈지만 서버 답이 아직인 칸 — 두 번 누르지 않게 그 사이에도 잠근다
   const [rerolling, setRerolling] = useState<number[]>([]);
   const [getting, setGetting] = useState<{ id: string; tier: AcornTier; key: number } | null>(null);
+  const [closing, setClosing] = useState(0); // 닫히는 중인 얻기 연출의 key
   const [viewing, setViewing] = useState<{ side: SideId; mode: AcornShelfMode; key: number } | null>(null);
   const seenEvents = useRef<ClientGameEvent[] | null>(null);
 
@@ -118,6 +119,7 @@ export function AcornLayer({ state, me, events, turnDeadline, settling, paused, 
     hide();
     const raf = requestAnimationFrame(hide); // 배지는 같은 갱신의 다음 커밋에 생길 수 있다
     const start = gameTimeout(() => {
+      setClosing(key);
       const src = document.querySelector('.acorn-rise')?.getBoundingClientRect();
       const dst = document.querySelector(badgeSel(id))?.getBoundingClientRect();
       if (!src || !dst || src.width === 0) return release(id, false);
@@ -157,7 +159,7 @@ export function AcornLayer({ state, me, events, turnDeadline, settling, paused, 
   let layer: React.ReactNode = null;
   if (getting) {
     const owned = acorn.sides[me ?? '']?.owned ?? [];
-    layer = <AcornShelf key={getting.key} title="도토리 카드 획득!" owned={owned} incoming={getting} />;
+    layer = <AcornShelf key={getting.key} title="도토리 카드 획득!" owned={owned} incoming={getting} closing={closing === getting.key} />;
   } else if (showPicker && offer && myOptions) {
     const rerolled = offer.rerolled?.[me ?? ''];
     const targets = chosen ? acornTargets(state, me!, chosen) : [];
@@ -298,12 +300,13 @@ function PickTimer({ deadline }: { deadline: number | null }) {
  * onClose가 있으면 보기 창(닫기 버튼 · 바깥 누르기로 닫힌다)이고 [카드] · [목록] · [요약] 보기를 고를 수 있다.
  * [요약](2026-11-25)은 같은 효과끼리 합산해 지금 유효한 효과만 보인다(shared의 acornSummary — 상한이 있는 것은 상한까지).
  */
-function AcornShelf({ title, owned, side, incoming, initialMode = 'cards', onClose }: {
+function AcornShelf({ title, owned, side, incoming, closing, initialMode = 'cards', onClose }: {
   title: string;
   owned: AcornOwned[];
   /** 보기 창의 그 편 도토리 상태 — [요약]의 남은 효과(충전 · 턴마다)를 읽는다 */
   side?: AcornSide;
   incoming?: { id: string; tier: AcornTier };
+  closing?: boolean;
   initialMode?: AcornShelfMode;
   onClose?: () => void;
 }) {
@@ -313,7 +316,7 @@ function AcornShelf({ title, owned, side, incoming, initialMode = 'cards', onClo
   const slots = cards.length + (incoming ? 1 : 0);
   const empty = owned.length === 0 && !incoming;
   return (
-    <div className="acorn-shelf-dim" onClick={onClose} data-viewing={onClose ? '' : undefined}>
+    <div className="acorn-shelf-dim" onClick={onClose} data-closing={closing || undefined}>
       <div className="acorn-shelf" onClick={e => e.stopPropagation()} role="dialog" aria-label={title}>
         <div className="acorn-shelf-head">
           <AcornIcon /> {title}

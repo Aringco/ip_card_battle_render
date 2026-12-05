@@ -10,7 +10,7 @@ const skill = (animal: string, hpAfter: Record<string, number>) => ({ type: 'ski
 const tick = (hpAfter: Record<string, number>) => ({ type: 'enhanceTick', team: 'p2', kind: 'bleed', amount: 12, turnsLeft: 0, hpAfter });
 
 test.each([
-  ['카드 세 장 뽑기', 2265, 4290, ev(draw(1), draw(2), draw(3))],
+  ['카드 세 장 뽑기', 4290, 4290, ev(draw(1), draw(2), draw(3))],
   ['짝 셋(동물 둘) + 싹쓸이', 6240, 6240, ev(collect('sheep'), collect('sheep'), collect('tiger'), { type: 'sweep', team: 'p1', bonus: {}, cards: [] })],
   ['상표토끼 + 지속 효과 둘', 4500, 4500, ev(skill('rabbit', { p1: 50, p2: 40 }), tick({ p1: 50, p2: 40 }), tick({ p1: 50, p2: 28 }))],
   ['특허랑이 — 1:1', 1500, 1500, ev(skill('tiger', { p1: 50, p2: 40 }))],

@@ -1,6 +1,6 @@
 import type { Animal, GameSettings, Place, SecondComp, SideId } from './types';
 import { PLACE_ANIMALS } from './types';
-import { ENHANCE_DRAW_PACE, SETTINGS_LIMITS, THRESHOLDS, clampSettings } from './constants';
+import { SETTINGS_LIMITS, THRESHOLDS, clampSettings } from './constants';
 import type { AcornState } from './acorn';
 import type { SettingsLimits } from './constants';
 
@@ -136,15 +136,10 @@ export function enhanceDenomTier(num: number): number {
 export const ENHANCE_SLAM_FROM = 5;
 /**
  * 큰 카드 하나의 연출 길이(ms) — 화면 가운데로 커지며 떠올랐다가 제자리에 쿵 떨어진다(화면 BigCardSlam · CSS .big-card-slam).
- * 다음 장은 앞 장이 닿은 뒤(enhanceSlamLandMs)에 떠오른다. 서버의 연출 유예(room.ts settleTimelineMs)도 이 값을 쓴다.
+ * 많이 뽑으면 짧아진다(drawPlan.ts) — 화면과 서버의 연출 유예가 그 계획을 함께 읽는다.
  */
 export function enhanceSlamMs(num: number): number {
-  const base = num >= 10000 ? 1000 : num >= 1000 ? 900 : num >= 100 ? 780 : num >= 10 ? 680 : 600;
-  return Math.round(base * ENHANCE_DRAW_PACE);
-}
-/** 큰 카드가 제자리에 닿는 순간(연출 시작부터 ms) — 그때 카드가 줄에 나타나고 흙먼지 · 충격파가 퍼진다. 다음 큰 카드는 이때 떠오른다. */
-export function enhanceSlamLandMs(num: number): number {
-  return Math.round(enhanceSlamMs(num) * 0.8);
+  return num >= 10000 ? 1000 : num >= 1000 ? 900 : num >= 100 ? 780 : num >= 10 ? 680 : 600;
 }
 
 /**
