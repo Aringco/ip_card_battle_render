@@ -240,6 +240,8 @@ export interface ClientGameState extends GameState {
   activePlayerNickname: string;
   /** 시연 모드일 때만 실린다. 없으면 평범한 게임이다. */
   demo?: DemoView;
+  /** 강화전 팀전 — 시작 룰렛이 끝날 때까지 남은 ms. 그동안 서버는 조작을 받지 않는다 */
+  orderRouletteMs?: number;
   // 남은 턴 제한시간(ms) — 서버가 이 상태를 직렬화하는 순간을 기준으로 잰 "상대 시간"이다.
   // 예전에는 서버 시계의 절대 시각(turnDeadline)을 그대로 보냈는데, 그러면 클라이언트 PC
   // 시계가 서버와 어긋난 만큼 표시가 그대로 틀어졌다(엉뚱한 숫자에서 시작해 0에 멈춰

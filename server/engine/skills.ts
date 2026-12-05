@@ -44,11 +44,11 @@ import {
   capHeal,
   canUseSkill,
   levelOf,
+  squadCardsOf,
   squadSkillPct,
 } from 'shared';
 import type { AcornRescue, Animal, GameEvent, GameState, SideId } from 'shared';
 import { acornHit, acornProcExtra, addShield, consumeAcornBoost } from './acorn';
-import { squadCardsOf } from './squadCards';
 
 export { levelOf };
 

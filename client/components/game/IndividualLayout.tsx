@@ -5,8 +5,9 @@ import { useAutoPass, useBubbles, useIndividualTurn } from '@/hooks/useIndividua
 import { useTargetPicking } from '@/hooks/useTargetPicking';
 import type { ReceivedEmote } from '@/hooks/useWebSocket';
 import { finishingMove, withDisplayedExp } from '@/lib/skills';
-import { finishTone, isFinished, opponentOrder, sideColor, sideName } from '@/lib/individual';
-import { useRightOpponent } from '@/lib/useRightOpponent';
+import { finishTone, isFinished, sideColor, sideName } from '@/lib/individual';
+import { boardSides } from '@/lib/squads';
+import { useTopCard } from '@/lib/useTopCard';
 import { OpponentFan, fanOrder } from './OpponentFan';
 import { OpponentStack } from './OpponentStack';
 import { useGameHotkeys } from '@/lib/useGameHotkeys';
@@ -83,7 +84,7 @@ export function IndividualLayout({
   playerId: string | null;
   onPlaceClick: (place: Place) => void;
   /** target은 특허랑이를 고른 뒤 상대 선택 화면에서 정한 편 id — 다른 기술은 비워 보낸다 */
-  onChooseSkill: (animal: Animal, target?: SideId) => void;
+  onChooseSkill: (animal: Animal, target?: SideId, ally?: SideId) => void;
   onPassSkill: () => void;
   error: string | null;
   animState: AnimationState;
@@ -103,10 +104,18 @@ export function IndividualLayout({
 
   // ─ 강화 방 PC의 오른쪽 상대(2026-11-25 요청 — 1:1과 같은 판을 쓰고 오른쪽 정보만 차례에 따라 바뀐다).
   //   규칙은 모바일 개인전(MobileIndividualLayout)과 같다: 지금 차례인 상대, 내 차례에는 직전 상대 그대로,
-  //   내가 다른 상대를 노리면 그 상대를 잠깐(useRightOpponent의 ATTACK_SHOW_MS) 세워 깎이는 체력 · 붙는 상태를 보여 준다.
-  //   세워 둔 상대가 탈락하면 "탈락"을 잠깐 보인 뒤 다음 생존 상대로 바꾼다(lib/useRightOpponent.ts).
+  //   내가 다른 상대를 노리면 그 상대를 잠깐(useTopCard의 ATTACK_SHOW_MS) 세워 깎이는 체력 · 붙는 상태를 보여 준다.
+  //   세워 둔 상대가 탈락하면 "탈락"을 잠깐 보인 뒤 다음 생존 상대로 바꾼다(lib/useTopCard.ts).
+  //   왼쪽은 나 하나다. 강화전 팀전이면 우리 팀의 더미 — 평소 나, 팀원 차례 · 내가 돕는 순간에는 그 팀원.
   //   정보 카드(docs/OPPONENT_CARDS_ROADMAP.md) — 오른쪽 상대 칸을 누르면 상대 카드가 왼쪽으로 펼쳐지고(fanOpen), 가리키면 미리보기 · 누르면 고정.
-  const { rightSide, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, focusSide, activeSide, animState.isSettling, forcedSide);
+  const { left: leftSides, right: rightSides } = boardSides(gameState, mySide, focusSide);
+  const common = { gameState, activeSide, settling: animState.isSettling, forced: forcedSide };
+  const leftCard = useTopCard({ ...common, pool: leftSides, home: mySide });
+  const rightCard = useTopCard({ ...common, pool: rightSides, skip: leftCard.top });
+  const leftSide = leftCard.top ?? focusSide;
+  const rightSide = rightCard.top;
+  const { pinned, togglePin } = rightCard;
+  const preview = rightCard.preview ?? leftCard.preview;
   const [fanOpen, setFanOpen] = useState(false);
   // 내 정보 카드 펼치기(2026-11-29 요청 — PC도 내 카드를 펼쳐 자세히 본다, 상대 펼치기와 같은 판 · 왼쪽에서 오른쪽으로). 둘은 함께 열리지 않는다
   const [selfOpen, setSelfOpen] = useState(false);
@@ -116,9 +125,9 @@ export function IndividualLayout({
   const barState = preview ? withDisplayedExp(viewState, preview, animState.displayedExp[preview]) : skillPreviewGameState;
 
   // 상대 선택 — 1:1 판(시작 인원 2명)은 상대가 하나뿐이라 창을 띄우지 않는다
-  const { picking, pickCell, targets, handleChoose, handlePick, cancelPick } = useTargetPicking({
+  const { picking, pickCell, pickKind, shown, targets, handleChoose, handlePick, cancelPick } = useTargetPicking({
     gameState, preview: skillPreviewGameState, mySide, isMyChoiceTurn,
-    skipSingle: gameState.turnOrder.length === 2, showAttacked, onChooseSkill,
+    skipSingle: gameState.turnOrder.length === 2, showAttacked: rightCard.showAttacked, showHelped: leftCard.showAttacked, onChooseSkill,
   });
   // 단축키 — 대상 고르기 중에는 받지 않는다(그 화면은 숫자 키를 따로 쓴다)
   useGameHotkeys(paused || picking !== null);
@@ -126,7 +135,6 @@ export function IndividualLayout({
   // 상대(또는 지금 차례인 사람)의 턴일 때 카드 필드에 그 사람 색으로 은은한 빛(요구 G3).
   // 기준은 화면상 차례(displayedActiveTeam) — 서버의 activeTeam은 연출보다 먼저 넘어간다.
   const glowOn = gameState.phase === 'playing' && !isFinished(gameState, activeSide) && activeSide !== mySide;
-  const opponents = opponentOrder(gameState, mySide, mySide);
 
   const bubbleItems = useBubbles(emotes, animState.emoticons);
   // 감정표현은 판에 앉은 사람만(순위가 정해져 빠진 사람도 — 아직 판을 보고 있다). 처음부터 관전자는 못 쓴다.
@@ -176,7 +184,7 @@ export function IndividualLayout({
           displayedActiveTeam={activeSide}
           displayedActivePlayerIndex={0}
           isSettling={animState.isSettling}
-          left={focusSide}
+          left={leftSide}
           right={rightSide}
           nameOf={side => sideName(gameState, side)}
           prompt={<IndividualPrompt {...promptProps} part="text" />}
@@ -211,7 +219,9 @@ export function IndividualLayout({
             }}
             title="눌러서 내 정보 카드 펼치기"
           >
-            {enhPc ? (
+            {gameState.squads ? (
+              <OpponentStack edge="left" gameState={viewState} animState={animState} mySide={mySide} sides={leftSides} top={leftSide} turnKey={activeSide} />
+            ) : enhPc ? (
               // 내 정보도 정보 카드의 틀(도토리 카드와 같은 5:7 테 — 2026-11-29 요청)
               <div className="pcard-frame pcard-frame-board" data-finish={finishTone(gameState, focusSide)} style={{ ['--pc' as string]: sideColor(gameState, focusSide) }}>
                 <SelfPanel side={focusSide} mySide={mySide} gameState={viewState} animState={animState} card />
@@ -262,7 +272,7 @@ export function IndividualLayout({
             title={enhPc ? '눌러서 상대 정보 카드 펼치기' : undefined}
           >
             {!enhPc ? (
-              <OpponentList gameState={hpViewState} animState={animState} sides={opponents} />
+              <OpponentList gameState={hpViewState} animState={animState} sides={rightSides} />
             ) : rightSide ? (
               // key — 오른쪽 사람이 바뀌면 새로 그린다(아래 체력 구슬과 같은 이유 — 직전 사람과의 레벨 차이를 레벨업으로 읽지 않게)
               // 상대 정보 카드 더미 — 상대가 셋 이상이면 나머지가 아래에 쌓이고, 상대 차례가 오면 맨 위가 더미 밑으로 들어간다(OpponentStack)
@@ -270,7 +280,7 @@ export function IndividualLayout({
                 gameState={viewState}
                 animState={animState}
                 mySide={mySide}
-                sides={fanOrder(gameState, mySide, activeSide)}
+                sides={fanOrder(rightSides, activeSide)}
                 top={rightSide}
                 turnKey={activeSide}
                 pinned={pinned === rightSide}
@@ -282,7 +292,7 @@ export function IndividualLayout({
           {/* 도토리 카드 더미(강화 방 — 1:1과 같다, 2026-11-28 요청). 일반 개인전은 그 자리가 비어 있다 */}
           {hasAcorn && <div className={cls.hp}>
             {enhPc ? (
-              <AcornDeck gameState={hpViewState} side={focusSide} label={mySide !== null ? '나' : sideName(gameState, focusSide)} />
+              <AcornDeck key={gameState.squads && leftSide} gameState={hpViewState} side={leftSide} label={leftSide === mySide ? '나' : sideName(gameState, leftSide)} />
             ) : (
               <TeamTotalPanel
                 team={focusSide}
@@ -321,13 +331,14 @@ export function IndividualLayout({
             <div className="enh-mid">
               {/* 체력 — 모바일과 같은 막대(2026-11-28 요청). 내 막대는 초록, 상대는 그 사람이 고른 색(관전 시점이면 왼쪽도 그 사람 색) */}
               <div className="enh-hp" data-side="left">
-                <MobileHpBar team={focusSide} side="left" gameState={hpViewState} animState={animState} mine={!observer} color={mySide === null ? sideColor(gameState, focusSide) : undefined} />
+                {/* 강화전 팀전은 내 막대도 사람 색이다 */}
+                <MobileHpBar key={gameState.squads && leftSide} team={leftSide} side="left" gameState={hpViewState} animState={animState} mine={!observer && leftSide === mySide} color={mySide === null || gameState.squads ? sideColor(gameState, leftSide) : undefined} />
               </div>
               <div className="enh-hp" data-side="right">
                 {/* key — 오른쪽 사람이 바뀌면 새 막대로(직전 사람과의 체력 차이를 깎임 · 오름으로 그리지 않게) */}
                 <MobileHpBar key={rightSide} team={rightSide} side="right" gameState={hpViewState} animState={animState} mine={false} color={sideColor(gameState, rightSide)} />
               </div>
-              {gameState.enhance && <div className="enh-dots"><MobileDotHub gameState={hpViewState} left={focusSide} right={rightSide} /></div>}
+              {gameState.enhance && <div className="enh-dots"><MobileDotHub gameState={hpViewState} left={leftSide} right={rightSide} /></div>}
             </div>
           )}
 
@@ -336,15 +347,15 @@ export function IndividualLayout({
             <OpponentFan
               open={fanOpen && picking === null && !paused}
               gameState={hpViewState}
-              sides={fanOrder(gameState, mySide, activeSide)}
+              sides={fanOrder(rightSides, activeSide)}
               activeSide={activeSide}
-              preview={preview}
+              preview={rightCard.preview}
               pinned={pinned}
               mode="hover"
               animState={animState}
               mySide={mySide}
               className="ofan-pc"
-              onPreview={setPreview}
+              onPreview={rightCard.setPreview}
               onPin={togglePin}
               onClose={() => setFanOpen(false)}
             />
@@ -353,16 +364,17 @@ export function IndividualLayout({
           <OpponentFan
             open={selfOpen && picking === null && !paused}
             gameState={hpViewState}
-            sides={[focusSide]}
+            sides={leftSides}
             activeSide={activeSide}
-            preview={null}
+            preview={leftCard.preview}
             pinned={null}
             mode="hover"
             animState={animState}
             mySide={mySide}
             className="ofan-pc ofan-pc-self"
-            self
-            onPreview={() => {}}
+            self={!gameState.squads}
+            canPin={false}
+            onPreview={leftCard.setPreview}
             onPin={() => {}}
             onClose={() => setSelfOpen(false)}
           />
@@ -406,11 +418,13 @@ export function IndividualLayout({
           previewState={skillPreviewGameState}
           team={mySide}
           sourceCell={pickCell}
-          animState={enhPc ? animState : undefined}
+          animState={animState}
           mySide={mySide}
           animal={picking}
+          kind={pickKind}
+          shown={shown}
           targets={targets}
-          lethalTargets={mySide && picking === 'tiger' ? finishingMove(skillPreviewGameState, mySide, 'tiger').targets : []}
+          lethalTargets={mySide ? finishingMove(skillPreviewGameState, mySide, picking).targets : []}
           turnDeadline={turnDeadline}
           paused={paused}
           onPick={handlePick}

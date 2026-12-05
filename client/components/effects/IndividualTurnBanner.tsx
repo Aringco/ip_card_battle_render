@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { ClientGameState, SideId } from 'shared';
+import { squadOf } from 'shared';
 import { sideColor, sideName } from '@/lib/individual';
 import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
@@ -44,13 +45,14 @@ export function IndividualTurnBanner({
 
     const color = sideColor(gameState, activeTeam);
     const mine = mySide !== null && activeTeam === mySide;
+    const ally = !!gameState.squads && mySide !== null && squadOf(gameState, mySide) === squadOf(gameState, activeTeam);
     const id = ++idCounter;
     setAnnouncement(
       mine
         ? { id, text: '내 차례', tier: 'mine' }
         : {
             id,
-            text: `${sideName(gameState, activeTeam)} 님 차례`,
+            text: `${ally ? '우리 팀 ' : ''}${sideName(gameState, activeTeam)} 님 차례`,
             tier: 'enemy',
             // 그 사람의 색으로 테두리·글자·그림자를 맞춘다(색 옆에 이름이 있으므로 색만으로 구분하지 않는다).
             style: {

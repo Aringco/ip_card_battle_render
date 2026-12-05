@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ClientGameState, SideId } from 'shared';
-import { isFinished, opponentOrder } from './individual';
+import { isFinished } from './individual';
 import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
-// 개인전 3명 이상 — 오른쪽 한 칸에 세울 상대(PC 강화 판 IndividualLayout · 모바일 MobileIndividualLayout이 함께 쓴다).
-//   ① 지금 차례인 상대, 내 차례에는 직전 상대 그대로.
+// 여럿이 나눠 쓰는 칸 하나의 **맨 위 카드** — 오른쪽(상대)과 강화전 팀전의 왼쪽(우리 팀)이 함께 쓴다(PC IndividualLayout · 폰 MobileIndividualLayout).
+//   ① 지금 차례인 사람. 아니면 — 주인(home)이 있는 칸은 그 사람(왼쪽 = 나), 없는 칸은 직전에 둔 사람(오른쪽).
 //   ② 내가 다른 상대를 노리면 그 상대를 ATTACK_SHOW_MS 동안 세워 깎이는 체력 · 붙는 상태를 보여 준다.
 //   ③ 세워 둔 상대가 탈락하면(화면에 "n위 · 탈락"이 드러난 순간 — gameState는 withDisplayedFinish를 거친 것)
 //      그 문구를 FINISH_HOLD_MS 동안 보여 준 뒤 **차례 순서의 다음 생존 상대**로 바꾼다(2026-11-28 요청).
@@ -18,39 +18,41 @@ export const ATTACK_SHOW_MS = 4500;
 /** 탈락한 상대를 오른쪽에 남겨 두는 시간 — "n위 확정!" 알림(useAnimationQueue RANK_BANNER_DUR 1.7초)이 떠 있는 동안 */
 const FINISH_HOLD_MS = 1700;
 
-/** gone 다음 차례부터 한 바퀴 돌며 처음 만나는 생존 상대(나는 뺀다). 없으면 null(판이 끝났다). */
-function survivorAfter(state: ClientGameState, gone: SideId, me: SideId | null): SideId | null {
+/** gone 다음 차례부터 한 바퀴 돌며 처음 만나는 생존자. 없으면 null(판이 끝났다). */
+function survivorAfter(state: ClientGameState, gone: SideId, pool: readonly SideId[]): SideId | null {
   const order = state.turnOrder;
   const at = order.indexOf(gone);
   for (let i = 1; i <= order.length; i++) {
     const s = order[(at + i) % order.length];
-    if (s !== me && s !== gone && !isFinished(state, s)) return s;
+    if (s !== gone && pool.includes(s) && !isFinished(state, s)) return s;
   }
   return null;
 }
 
-export function useRightOpponent(
-  gameState: ClientGameState,
-  mySide: SideId | null,
-  /** 왼쪽 칸에 선 편(나 — 관전자면 지금 차례인 사람) */
-  leftSide: SideId,
-  activeSide: SideId,
+export function useTopCard({ gameState, pool: opponents, home = null, skip = null, activeSide, settling, forced }: {
+  gameState: ClientGameState;
+  /** 이 칸에 설 수 있는 사람들(lib/squads.ts의 boardSides) */
+  pool: readonly SideId[];
+  /** 이 칸의 주인 — 주면 평소에 이 사람이 선다 */
+  home?: SideId | null;
+  /** 다른 칸에 이미 선 사람(관전자의 왼쪽) — 여기에는 세우지 않는다 */
+  skip?: SideId | null;
+  activeSide: SideId;
   /** 연출 중(animState.isSettling) — 노린 상대는 그 연출이 다 끝날 때까지 세워 둔다(아래 ②) */
-  settling = false,
+  settling: boolean;
   /**
    * ⓪ 지금 순위가 정해지는 사람(마무리 연출 animState.finisher → "n위 확정!" animState.rankBanner) — 무엇보다 먼저 오른쪽에 세운다(2026-11-30 요청:
    * 화면에 없는 사람이 쓰러지면 마무리 연출이 그릴 체력 막대가 없어 소리만 났다). 연출이 끝나면 다시 아래 규칙대로.
    */
-  forced: SideId | null = null,
-) {
-  const opponents = opponentOrder(gameState, mySide, mySide);
+  forced: SideId | null;
+}) {
   const lastOpp = useRef<SideId | null>(null);
   // 탈락한 사람의 차례(출혈로 쓰러진 그 차례 등)는 기억하지 않는다 — 기억하면 아래 ③에서 바꾼 자리를 다시 덮는다
-  if (activeSide !== leftSide && opponents.includes(activeSide) && !isFinished(gameState, activeSide)) {
-    lastOpp.current = activeSide;
-  }
-  let baseRight: SideId | null =
-    lastOpp.current && opponents.includes(lastOpp.current)
+  const turnHere = activeSide !== skip && opponents.includes(activeSide) && !isFinished(gameState, activeSide);
+  if (turnHere) lastOpp.current = activeSide;
+  let baseRight: SideId | null = home !== null
+    ? (turnHere ? activeSide : home)
+    : lastOpp.current && opponents.includes(lastOpp.current)
       ? lastOpp.current
       : (opponents.find(s => !isFinished(gameState, s)) ?? opponents[0] ?? null);
 
@@ -63,7 +65,7 @@ export function useRightOpponent(
     return () => clearGameTimeout(t);
   }, [gone]);
   if (gone && retired === gone) {
-    const next = survivorAfter(gameState, gone, mySide);
+    const next = survivorAfter(gameState, gone, opponents);
     if (next) {
       lastOpp.current = next;
       baseRight = next;
@@ -111,12 +113,10 @@ export function useRightOpponent(
   const togglePin = useCallback((side: SideId) => setPinned(p => (p === side ? null : side)), []);
   const validPreview = preview !== null && opponents.includes(preview) ? preview : null;
   const validPinned = pinned !== null && opponents.includes(pinned) ? pinned : null;
-  const validForced = forced !== null && forced !== leftSide && opponents.includes(forced) ? forced : null;
+  const validForced = forced !== null && forced !== skip && opponents.includes(forced) ? forced : null;
 
   return {
-    opponents,
-    baseRight,
-    rightSide: validForced ?? validPreview ?? attackShow ?? validPinned ?? baseRight,
+    top: validForced ?? validPreview ?? attackShow ?? validPinned ?? baseRight,
     attackShow,
     showAttacked,
     preview: validPreview,

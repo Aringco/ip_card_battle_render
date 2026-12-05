@@ -343,7 +343,7 @@ export function targetSpec(state, animal: Animal, level: number): { ally: boolea
 
 - 새 효과 종류(`AcornEffect.k`): `reorder` · `reverse` · `teamFirst` · `restAdd { scope: 'squad' \| 'all' }` · `restAura { scope }` · `restCut` · `restCutAura` · `returnShield` ·
   `gaugeGuard` · `gaugeBonus` · `gaugeHit` · `teamStat { stat, v }` · `allyBoost` · `expShare` · `chainBoost` · `avengeBleed` · `avengeHeal`.
-- **다시 정하기**(`sq01`): 다음 바퀴가 시작될 때 적용(바퀴 도중에 바꾸면 한 사람이 연달아 두 번 두거나 건너뛰어진다). 화면은 시작 룰렛(`OrderRoulette`)을 다시 돌린다 — 이벤트 `orderRoulette` 재사용,
+- **다시 정하기**(`sq01`): 다음 바퀴가 시작될 때 적용(바퀴 도중에 바꾸면 한 사람이 연달아 두 번 두거나 건너뛰어진다). 화면은 시작 룰렛(`OrderRoulette`)을 다시 돌린다 — 이벤트 `orderChanged`,
   서버는 그 길이만큼 연출 유예를 둔다. 후공 보상은 시작 때 한 번뿐이라 다시 주지 않는다.
 - **거꾸로**(`sq02`): `GameState.turnDir: 1 | -1`을 뒤집는다. `nextActiveSide`가 방향을 따라 걷는다. 다음 차례부터 적용.
   ⚠️ 판의 턴 수(`state.turn`)는 "차례 순서의 끝을 지나 처음으로 돌아올 때" 오른다 — 거꾸로 흐르면 "처음을 지나 끝으로 넘어갈 때"로 바뀐다.
@@ -361,11 +361,9 @@ export function targetSpec(state, animal: Animal, level: number): { ally: boolea
 - ⚠️ 고르기 창(`AcornLayer` — PC 화면 폭 60% · 모바일 · 가로 폰)과 서버 시간초과 대신 고르기(`autoPickAcorns`)가 **3장을 전제로** 짜였는지 확인하고 4장 배치를 잰다.
 - 봇의 고르기: 팀전 전용 카드에 점수를 매기는 규칙을 더한다(§9).
 
-### 5-4. 팀전 전용 카드의 표시 — 나중에 정한다
+### 5-4. 팀전 전용 카드의 표시 — 깃발(사용자 2026-12-04)
 
-- 팀전 전용 카드는 기존 카드와 **한눈에 구분**되어야 한다(사용자 요청). 디자인(테두리 · 무늬)이나 아이콘(예: 깃발 · 두 사람 · 방패)은 **추후 결정**.
-- 그 전까지 구현은 **표식 자리만** 둔다: `AcornCard`에 `data-squad-card` 속성을 달고, 카드 앞면 왼쪽 위에 아이콘 칸(`.acorn-squad-mark`)을 비워 둔다 —
-  디자인이 정해지면 CSS · 그림만 넣는다.
+- 팀전 전용 카드는 기존 카드와 **한눈에 구분**되어야 한다(사용자 요청). 앞면 왼쪽 위에 **두 사람이 그려진 빨간 깃발**을 단다(`.acorn-card-flag`).
 - **갤러리 북 · 상점 팩에도 넣는다**(사용자 U6 — `app/cards/`):
   - 갤러리 북(`GalleryBook`): "팀전" 꼬리표의 묶음을 하나 더한다(묶음마다 첫 쪽에 꼬리표 — 지금 규칙). 크게 보기(`CardZoom`)의 설명(`lib/acornDetail.ts`)에 팀전 전용 효과 문구를 더한다.
   - 상점 팩(`rollPack` · `lib/acornCollection.ts`): 카드 목록에서 뽑으므로 팀전 전용 카드도 같은 단계 확률로 섞여 나온다. [확률 정보](`packOdds()`)는 같은 함수에서 나오므로 따로 고칠 것이 없다.
@@ -378,8 +376,8 @@ export function targetSpec(state, animal: Animal, level: number): { ally: boolea
 - 방 규칙 칸: 팀전이면 선 플레이어 [앞] · [뒤] · [무작위] 대신 **[팀 순서] / [개인 순서]**(`GameSettings.squadOrder: 'team' | 'individual'`).
   - **팀 순서**: 팀 순서를 무작위로 정하고, 같은 팀은 **연달아** 둔다 — 예: 파랑 → 빨강이면 파1 → 파2 → 빨1 → 빨2 → 파1 … (팀 안 순서도 무작위).
   - **개인 순서**: 모든 사람을 팀과 무관하게 무작위로 섞는다(같은 팀이 연달아 둘 수 있다).
-- **시작할 때 룰렛**으로 그 순서를 보여 준다. 서버가 시작 순간 정하고(`initIndividualGame` — 섞기 결과를 `turnOrder`에 그대로) 이벤트 `orderRoulette { squadOrder: SquadId[]; turnOrder: SideId[] }`를 첫 갱신에 싣는다.
-  화면은 룰렛을 돌린 뒤 판을 연다. 서버는 그 길이(`TL_ROULETTE_MS`, shared)만큼 첫 턴 타이머 · 봇의 첫 수를 미룬다(`settleGraceMs`에 더한다).
+- **시작할 때 룰렛**으로 그 순서를 보여 준다. 서버가 시작 순간 정하고(`initIndividualGame` — 섞기 결과를 `turnOrder`에 그대로) 스냅샷에 남은 룰렛 시간 `orderRouletteMs`를 싣는다(이벤트가 아니라 시간이라 새로고침해도 맞다).
+  화면은 룰렛을 돌린 뒤 판을 연다. 서버는 그 길이(`ORDER_ROULETTE_MS`, `shared/timeline.ts`)만큼 첫 턴 타이머 · 봇의 첫 수를 미룬다(`Room.rouletteMs`).
 - **후공 보상(경험치) 확대**(팀 순서는 앞 팀이 유리하다):
   - 팀 순서: 팀 자리 t(0 … 팀 수 − 1)마다 `기본 몫 × t/(팀 수 − 1) × ENHANCE_SQUAD_COMP_SCALE`을 그 팀원 모두에게.
   - 개인 순서: 지금 개인전의 자리 비례 그대로.
@@ -493,7 +491,7 @@ export function targetSpec(state, animal: Animal, level: number): { ally: boolea
 | 왼쪽 맨 위 카드 | 나 | 평소 나 · 팀원 차례엔 그 팀원 · 아군에게 기술을 쓰면 그 아군을 `ATTACK_SHOW_MS`(4.5초) · 그 사람의 게이지 연출 동안은 그 사람(`forced`) |
 | 오른쪽 위 | 상대 더미 · 펼치기 · 핀 | 더미는 그대로(적군만 — `enemiesOf`, 카드마다 팀 리본). **펼치기는 아래 "적군 펼치기" 배치** |
 | 가운데 줄 체력 막대 | 왼쪽 나 · 오른쪽 상대 | 왼쪽 = 왼쪽 맨 위 사람 · 오른쪽 = 오른쪽 맨 위 사람(둘 다 사람 색) |
-| 팀 게이지 | — | 위 띠(`EnhanceHeader`) 양 끝 이름 **아래 줄**: 왼쪽 우리 팀 · 오른쪽 = 오른쪽 사람의 팀. 가운데 아래에는 안내 문구가 떠 있고(2026-12-04), 이름 옆은 작은 창에서 자리가 없다. 오른쪽 펼치기 판 머리에는 적 팀 전부. **[시안을 그려 구현 전에 확인]** |
+| 팀 게이지 | — | 위 띠(`EnhanceHeader`) 양 끝 이름 **아래 줄**: 왼쪽 우리 팀 · 오른쪽 = 오른쪽 사람의 팀. 가운데 아래에는 안내 문구가 떠 있고(2026-12-04), 이름 옆은 작은 창에서 자리가 없다. 오른쪽 펼치기 판 머리에는 적 팀 전부. **판의 양 끝에 맞춘다**(사용자 2026-12-04) |
 | 위 띠의 차례 표시 | 내 차례 · 상대 차례 | 팀원 차례는 "우리 팀 차례 · 이름"(내 차례와 다른 색) |
 | 아래 도토리 더미 | 나 · 오른쪽 상대 | 우리 팀 · 오른쪽 사람의 팀(§5) |
 
@@ -506,7 +504,7 @@ export function targetSpec(state, animal: Animal, level: number): { ally: boolea
   `state.squads`면 null을 돌려주게 한다(PC · 모바일 · 결과 화면이 모두 그 값으로 갈린다). 편의 수로 "3명 이상"을 가르는 곳(`settleTiming.ts`의 `hpAfter` 길이 > 2 · 화면의 `attackFocus`)도 함께 본다.
 - 카드를 눌러 펼쳐 보는 것은 이 화면에 이미 있으므로 팀전에서 따로 만들지 않는다. 1:1 · 일반전 팀전 화면(`GameLayout`)에는 아직 없다(보류 — 2026-12-04). R4-6이 끝나면 그쪽에도 붙이기 쉽다.
 - 연출 표식(`data-team-score-row` · `data-player-anchor` · `data-rabbit-target` · `data-hp-bar`)은 **화면에 보이는 사람에게만** 있다. 더미 밑 팀원이 효과를 받으면 연출이 갈 곳이 없으므로, **효과 · 게이지 연출을 받는 사람을 그 순간 맨 위로** 올린다(오른쪽의 `forced`와 같은 장치를 왼쪽에도).
-- `useRightOpponent`를 왼쪽에도 쓸 수 있게 일반화한다(리팩토링 §10의 R4-6).
+- 맨 위 카드 훅은 왼쪽 · 오른쪽이 함께 쓴다(`useTopCard`).
 
 ### 8-4. 대상 고르기
 
@@ -519,7 +517,7 @@ export function targetSpec(state, animal: Animal, level: number): { ally: boolea
 
 ### 8-5. 시작 룰렛 · 결과 화면
 
-- `OrderRoulette`(새 오버레이, z는 판 위 · 멈춤 메뉴 아래): 팀 색 칸이 도는 원판 → 팀 순서 → 팀마다 팀원 순서가 줄로 펼쳐짐. 개인 순서면 사람 칸 하나의 원판.
+- `OrderRoulette`(구현 끝): 순서 칸마다 이름이 돌다가 1번부터 차례로 멈춘다(예전 이벤트전 룰렛의 모양). 팀 순서면 팀 칸 안에 팀원 순서, 개인 순서면 사람마다 한 칸.
   `gameTimeout`으로 건다(멈추면 함께 멈춘다 — `lib/gameClock.ts`).
 - 결과 화면: `IndividualEndScreen`을 넓혀 **팀 순위**(공동 순위 표시) + 팀 안 사람별 통계(끝낸 횟수 · 탈락 횟수 · 목표 달성 횟수 · 지금의 기술 사용 통계).
   팀이 1위로 빠진 뒤에도 판이 계속되면, 그 팀원은 관전 시점으로 남은 판을 본다(개인전에서 순위가 정해진 사람과 같다).
@@ -529,7 +527,7 @@ export function targetSpec(state, animal: Animal, level: number): { ally: boolea
 - 왼쪽 동물 열 · 체력 막대 = 왼쪽 맨 위 사람(§8-3 규칙).
 - 왼쪽 → 오른쪽 손짓: 내 정보(`MyCardSheet`) 대신 **우리 팀 펼치기**(내 카드가 맨 앞 · 오른쪽에 팀 도토리 요약).
 - 오른쪽 → 왼쪽: 적군 펼치기(지금 그대로, 리본만).
-- 팀 게이지: 위 띠 양 끝(단계 칩 · [일시정지] 자리 안쪽) — 시안 확인 대상.
+- 팀 게이지: 이름 줄 아래, 가운데 판의 양 끝(PC와 같다).
 
 ---
 
@@ -551,7 +549,7 @@ export function targetSpec(state, animal: Animal, level: number): { ally: boolea
 `REFACTOR_ROADMAP.md`의 단계 중 **이 설계가 지나가는 길만 먼저** 하고, 나머지는 팀전을 넣은 뒤에 한다(그 문서 §2-1과 같은 순서).
 팀전은 개인전 화면만 넓히므로 옛 팀전 화면(`GameLayout` · `MobileLayout`) 쪽 리팩토링은 뒤로 미룬다.
 
-> **진행(2026-12-04)**: R0 ~ R3 끝 · **T1의 뼈대 끝**(팀 · 게이지 · 휴식 · 아군 지정 · 차례 순서 · 순위 — `server/engine/squads.ts`, 테스트 `squads.test.ts`). **팀전 전용 도토리 카드 22장 · 후보 4장 끝**(`shared/acornSquad.ts` · `server/engine/squadCards.ts`, 테스트 `squadCards.test.ts`) — T1은 끝났다. **T2(방 · 대기실) 끝** — [팀전] 버튼 · 팀 상자 · 시작 조건 · 일시정지 · 항복 투표 · 나간 자리 봇(`squadRoom.test.ts`). **개인전 두 화면의 판단을 훅으로 합쳤다(R4-1 · 2 · 5)**. **다음은 T3**(R4-6 · R4-7은 그 안에서) — 할 일 목록은 [`NEXT_SESSION.md`](NEXT_SESSION.md) 맨 위.
+> **진행(2026-12-04)**: R0 ~ R3 끝 · **T1의 뼈대 끝**(팀 · 게이지 · 휴식 · 아군 지정 · 차례 순서 · 순위 — `server/engine/squads.ts`, 테스트 `squads.test.ts`). **팀전 전용 도토리 카드 22장 · 후보 4장 끝**(`shared/acornSquad.ts` · `server/engine/squadCards.ts`, 테스트 `squadCards.test.ts`) — T1은 끝났다. **T2(방 · 대기실) 끝** — [팀전] 버튼 · 팀 상자 · 시작 조건 · 일시정지 · 항복 투표 · 나간 자리 봇(`squadRoom.test.ts`). **개인전 두 화면의 판단을 훅으로 합쳤다(R4-1 · 2 · 5)**. **T3(게임 화면) 끝** — 시작 룰렛까지(2026-12-05), R4-7만 남았다. 다음은 T4의 나머지 · T5 — 할 일 목록은 [`NEXT_SESSION.md`](NEXT_SESSION.md) 맨 위.
 > 순서 5(R4 일부 — 화면 정리)는 T3의 화면에만 필요해 **T3 바로 앞**으로 옮겼다.
 
 | 순서 | 단계 | 이 설계와의 관계 |
@@ -578,7 +576,7 @@ export function targetSpec(state, animal: Animal, level: number): { ally: boolea
 
 ## 11. 미정 — 구현 전에 사용자에게 확인
 
-없음(2026-12-04). 구현 중 새로 생기면 여기에 적고 멈춘다. 시안을 그려 확인받을 것: 팀 게이지의 자리(§8-3 · §8-6), 팀전 전용 카드의 표시(§5-4).
+없음(2026-12-04). 구현 중 새로 생기면 여기에 적고 멈춘다.
 
 ## 정해진 것(질의응답 기록)
 

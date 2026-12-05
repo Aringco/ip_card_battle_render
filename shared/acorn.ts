@@ -541,6 +541,10 @@ export function acornStatsOf(side: Pick<AcornSide, 'owned' | 'team'> | undefined
 
 type WithAcorn = { enhance?: { acorn?: AcornState | null } | null; settings: Pick<GameSettings, 'targetScore'> };
 
+/** 이 사람이 가진 팀전 전용 도토리 카드 */
+export function squadCardsOf(state: WithAcorn, side: SideId): AcornCardDef[] {
+  return (acornSideOf(state, side)?.owned ?? []).map(o => acornCard(o.id)).filter((c): c is AcornCardDef => c?.scope === 'squad');
+}
 export function acornSideOf(state: WithAcorn, side: SideId): AcornSide | undefined {
   return state.enhance?.acorn?.sides[side];
 }

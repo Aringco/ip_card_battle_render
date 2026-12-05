@@ -19,12 +19,12 @@ const PASS_INDEX = 4; // 기술 카드 띠의 다섯 번째 칸 = [턴 마치기
  * 언젠가 어긋난다. 누를 수 없는 버튼은 disabled라 click()이 먹지 않는다.
  *
  * `disabled`면 아무 키도 받지 않는다 — 멈춤, 개인전의 특허랑이 대상 고르기(숫자 키를 따로 쓴다), **시연**(스페이스·1·2·3이 대본 진행 키다).
- * 멈춤 메뉴(.pause-dim)가 열려 있을 때도 받지 않는다(메뉴 뒤에서 판이 움직인다).
+ * 멈춤 메뉴(.pause-dim) · 차례 순서 룰렛이 떠 있을 때도 받지 않는다(메뉴 뒤에서 판이 움직인다).
  */
 export function useGameHotkeys(disabled: boolean): void {
   useEffect(() => {
     if (disabled) return;
-    const blocked = () => !!document.querySelector('.pause-dim');
+    const blocked = () => !!document.querySelector('.pause-dim, .order-roulette');
     const onKey = (e: KeyboardEvent) => {
       if (ignoreHotkey(e) || blocked()) return;
       if (e.code in PLACE_KEYS) {

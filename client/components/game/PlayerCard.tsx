@@ -37,15 +37,18 @@ export function HpDots({ gameState, side }: { gameState: ClientGameState; side: 
 export function TargetPreviewTag({ gameState, side, preview }: { gameState: ClientGameState; side: SideId; preview: TargetPreview }) {
   return (
     <span className="pcard-preview" aria-live="polite">
-      {preview.multBefore !== undefined ? (
+      {preview.draws !== undefined ? (
+        <span className="tabular-nums">추가 뽑기 <b>+{preview.draws}장</b></span>
+      ) : preview.multBefore !== undefined ? (
         <span className="tabular-nums">
           배율 ×{preview.multBefore} → <b>×{preview.multAfter}</b>
         </span>
       ) : (
         <span className="tabular-nums">
           ♥ {preview.hp} → <b>{preview.hpAfter}</b>
-          <em className="pcard-delta"> ({(preview.hpAfter ?? preview.hp) - preview.hp >= 0 ? '±0' : `−${preview.hp - (preview.hpAfter ?? preview.hp)}`})</em>
+          <em className="pcard-delta" data-up={(preview.hpAfter ?? 0) > preview.hp || undefined}> ({(preview.hpAfter ?? preview.hp) - preview.hp > 0 ? `+${preview.hpAfter! - preview.hp}` : preview.hpAfter === preview.hp ? '±0' : `−${preview.hp - (preview.hpAfter ?? preview.hp)}`})</em>
           {preview.shieldHit ? <span className="pcard-shield-hit"> · 보호막 −{preview.shieldHit}</span> : null}
+          {preview.shieldAdd ? <span className="pcard-shield-hit"> · 보호막 +{preview.shieldAdd}</span> : null}
         </span>
       )}
       <HpDots gameState={gameState} side={side} />

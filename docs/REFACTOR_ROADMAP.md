@@ -126,7 +126,7 @@ R1 · R2 · R3은 서버 테스트가 지켜 주므로 먼저 한다. R4 · R6�
 팀전은 개인전 화면(`IndividualLayout` · `MobileIndividualLayout`)만 넓히므로 옛 팀전 화면 쪽 R4는 뒤다.
 
 1. R0 → R1 → R2 → R3 (위 그대로)
-2. **R4 일부** — 개인전 두 화면만: R4-1(individual 쪽) · R4-2 · R4-5, 그리고 **R4-6(새)**: 상대 더미 · 펼치기 · 맨 위 카드 규칙(`useRightOpponent` ·
+2. **R4 일부** — 개인전 두 화면만: R4-1(individual 쪽) · R4-2 · R4-5, 그리고 **R4-6(새)**: 상대 더미 · 펼치기 · 맨 위 카드 규칙(`useTopCard` ·
    `OpponentStack` · `OpponentFan`)을 왼쪽(우리 팀) · 오른쪽 공용으로 일반화(방향 인자). 동작은 지금 그대로(왼쪽은 아직 쓰지 않는다).
    **R4-7(새)**: 카드 겹침 공통 부품 — 가운데 카드 필드만 빼고(그것은 R6 뒤).
 3. 팀전 구현 T1~T5(그 설계서 §10) — 리팩토링 커밋과 섞지 않는다.
@@ -360,7 +360,7 @@ server/room.ts         ← `export * from './room/Room';` 한 줄(가져오는 �
    `IndividualLayout`과 `MobileIndividualLayout`의 같은 블록을 옮긴다. 두 쪽 `handleChoose`가 다르면(PC는 `TargetPicker`, 폰은 팬 닫기 등) 차이를
    콜백 인자로 받는다.
 6. **R4-6 더미 · 펼치기 방향 일반화**(2026-11-30 추가 — 강화전 팀전의 "우리 팀 더미"가 이 위에 선다, §2-1):
-   `useRightOpponent`(우선순위 forced › 미리보기 › 방금 노린 상대 › 고정 › 자동)를 한쪽 칸 공용 훅으로, `OpponentStack` · `OpponentFan`에
+   `useTopCard`(우선순위 forced › 미리보기 › 방금 노린 상대 › 고정 › 자동)를 한쪽 칸 공용 훅으로, `OpponentStack` · `OpponentFan`에
    `side: 'left' | 'right'`(층이 쌓이는 쪽 · 펼쳐지는 방향)를 더한다. 기본값은 지금 동작('right') — 화면은 하나도 바뀌지 않아야 한다(measureIndividual 0).
 7. **R4-7 카드 겹침 공통 부품**(2026-11-30 추가 — 사용자 요청 "겹침은 모든 판 공통 디자인으로 재사용", `TEAM_ENHANCE_ROADMAP.md` §8-0):
    `client/components/ui/CardSpread.tsx` + `useCardSpread` + CSS `.card-spread` — 폭이 모자랄 때만 겹침 · 묶음 지원 · 카드마다 `isolation: isolate`와 앞 카드일수록 높은 z ·
@@ -399,7 +399,7 @@ server/room.ts         ← `export * from './room/Room';` 한 줄(가져오는 �
 | `lib/assets/` | `assetManifest.ts` · `lobbyAssets.ts` · `playAssets.ts` · `preload.ts` · `sounds.ts` · `bgm.ts` |
 | `lib/input/` | `hotkeys.ts` · `demoKeys.ts` |
 | `lib/view/` | `mobileLayout.ts` · `fullscreen.ts` · `textFit.ts` · `teamColors.ts` · `seatInfo.ts` · `skin.ts` |
-| `hooks/` | `useGameHotkeys.ts` · `useRightOpponent.ts`(이름이 use로 시작하는 훅은 hooks로) |
+| `hooks/` | `useGameHotkeys.ts` · `useTopCard.ts`(이름이 use로 시작하는 훅은 hooks로) |
 
 ⚠️ **`lib/assetManifest.ts`는 스크립트가 만든다** — `client/scripts/generateAssetManifest.mjs`의 출력 경로(`outFile`)를 함께 고친다. 안 고치면
 다음 `npm run dev`(predev)가 옛 자리에 새 파일을 만든다.

@@ -22,7 +22,9 @@ export function TipHpLine({ gameState, side, preview }: { gameState: ClientGameS
     </span>
   );
   let top: ReactNode;
-  if (preview?.multBefore !== undefined) {
+  if (preview?.draws !== undefined) {
+    top = <>이 기술을 쓰면 추가 뽑기 <b>+{preview.draws}장</b></>;
+  } else if (preview?.multBefore !== undefined) {
     top = <>이 기술을 쓰면 배율 ×{preview.multBefore} → <b>×{preview.multAfter}</b></>;
   } else if (preview) {
     const after = preview.hpAfter ?? preview.hp;

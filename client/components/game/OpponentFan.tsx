@@ -3,9 +3,11 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Animal, ClientGameState, SideId } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
-import { finishLabel, finishTone, isFinished, opponentOrder, sideColor, sideName } from '@/lib/individual';
+import { finishLabel, finishTone, isFinished, sideColor, sideName } from '@/lib/individual';
+import { groupBySquad, squadColor } from '@/lib/squads';
 import { PlayerCard } from './PlayerCard';
 import { SelfPanel } from './SelfPanel';
+import { SquadGauge } from './SquadGauge';
 import { TipHpLine } from './TipHpLine';
 import { PlayerInfoCols } from './PlayerInfoCols';
 import { AcornSummaryTip } from './acorn/AcornSummaryTip';
@@ -27,9 +29,8 @@ function turnText(gameState: ClientGameState, side: SideId, activeSide: SideId):
   return '';
 }
 
-/** 펼친 카드의 순서 — 지금 차례인 상대가 맨 왼쪽, 그다음 차례 순서대로(내 차례면 내 다음 사람부터 — opponentOrder) */
-export function fanOrder(gameState: ClientGameState, mySide: SideId | null, activeSide: SideId): SideId[] {
-  const base = opponentOrder(gameState, mySide, mySide);
+/** 펼친 카드의 순서 — 지금 차례인 상대가 맨 왼쪽, 그다음 차례 순서대로. base = 차례 순서의 상대들(lib/squads.ts의 boardSides) */
+export function fanOrder(base: SideId[], activeSide: SideId): SideId[] {
   const at = base.indexOf(activeSide);
   return at <= 0 ? base : [...base.slice(at), ...base.slice(0, at)];
 }
@@ -59,6 +60,7 @@ export function OpponentFan({
   mySide = null,
   className = '',
   self = false,
+  canPin = true,
   onPreview,
   onPin,
   onClose,
@@ -79,10 +81,13 @@ export function OpponentFan({
    * 초점을 풀면(빈 곳 · Esc · 카드를 한 번 더) 접힌다
    */
   self?: boolean;
+  /** 강화전 팀전의 우리 팀 펼치기에는 고정이 없다 */
+  canPin?: boolean;
   onPreview: (side: SideId | null) => void;
   onPin: (side: SideId) => void;
   onClose: () => void;
 }) {
+  const noPin = self || !canPin;
   const [focusState, setFocus] = useState<SideId | null>(null);
   const focus = self ? (open ? (sides[0] ?? null) : null) : focusState;
   // 모바일(focus) 목록 — 한 번 누르면 그 카드가 앞으로(초점 표시), 한 번 더 누르면 자세히(2026-11-29 요청)
@@ -102,7 +107,7 @@ export function OpponentFan({
     if (!open || !animState) return;
     const mine = root.current?.closest('.enh-frame')?.querySelector<HTMLElement>(':scope > .play-cell-exp-a .pcard-frame');
     const r = mine?.getBoundingClientRect();
-    const rowH = root.current?.querySelector<HTMLElement>('.ofan-row, .ofan-detail')?.clientHeight ?? 0;
+    const rowH = root.current?.querySelector<HTMLElement>('.sq-box-row, .ofan-row:not([data-squads]), .ofan-detail')?.clientHeight ?? 0;
     if (r && r.width > 0 && rowH > 0) {
       const h = Math.min(r.height, rowH);
       setDims({ w: (r.width * h) / r.height, h });
@@ -151,11 +156,7 @@ export function OpponentFan({
     preview_(side);
   };
   const pinAndClose = (side: SideId) => {
-    if (self) {
-      onClose();
-      return;
-    }
-    onPin(side);
+    if (!noPin) onPin(side);
     onClose();
   };
   const press = (side: SideId) => (e: React.MouseEvent<HTMLElement>) => {
@@ -186,7 +187,7 @@ export function OpponentFan({
         role="option"
         aria-selected={pinned === side}
         tabIndex={0}
-        title={self ? (focused ? '한 번 더 누르면 접기' : '') : focused ? '한 번 더 누르면 고정' : mode === 'focus' && tapFront !== side ? '누르면 앞으로' : '누르면 자세히'}
+        title={noPin && focused ? '한 번 더 누르면 접기' : self ? '' : focused ? '한 번 더 누르면 고정' : mode === 'focus' && tapFront !== side ? '누르면 앞으로' : '누르면 자세히'}
         onPointerEnter={enter(side)}
         onClick={press(side)}
         onKeyDown={e => {
@@ -208,8 +209,8 @@ export function OpponentFan({
           hpBar
           anchors={false}
           // 내 카드에는 핀이 없다(고정은 오른쪽 상대 칸의 일이다)
-          pinned={self ? undefined : pinned === side}
-          onPinClick={self ? undefined : () => pinAndClose(side)}
+          pinned={noPin ? undefined : pinned === side}
+          onPinClick={noPin ? undefined : () => pinAndClose(side)}
           // 초점 창에서는 동물 줄을 누르면 오른쪽에 그 기술의 설명(툴팁 대신 — 오른쪽 상자가 같은 내용을 보인다)
           rowTips={!focused}
           onAnimalTap={focused ? animal => setSkill(animal) : undefined}
@@ -230,6 +231,18 @@ export function OpponentFan({
 
   const sizeVars = animState && dims ? { ['--w' as string]: `${dims.w}px`, ['--ch' as string]: `${dims.h}px` } : {};
 
+  const slot = (side: SideId, i: number, list: SideId[]) => (
+    <div
+      key={side}
+      className="ofan-slot"
+      data-front={front === side || undefined}
+      // 앞 카드의 둥근 왼쪽 모서리 자리에 뒤 카드의 테 색을 깐다(22-player-cards.css — 뒤 카드의 까만 몸통이 비쳤다)
+      style={i > 0 ? ({ ['--prev-pc' as string]: sideColor(gameState, list[i - 1]) } as React.CSSProperties) : undefined}
+    >
+      {card(side, false)}
+    </div>
+  );
+
   return (
     <div ref={root} className={`ofan ${className}`} data-open={open || undefined} data-focus={focus !== null || undefined} inert={!open} aria-hidden={!open}>
       {open && <div className="ofan-scrim" onClick={onClose} onPointerDown={e => e.stopPropagation()} />}
@@ -244,7 +257,7 @@ export function OpponentFan({
           {self
             ? '빈 곳 · 바깥을 누르면 접기'
             : focus !== null
-              ? '카드를 한 번 더 누르면 고정 · 빈 곳을 누르면 목록으로'
+              ? `카드를 한 번 더 누르면 ${noPin ? '접기' : '고정'} · 빈 곳을 누르면 목록으로`
               : mode === 'hover'
                 ? '가리키면 판에 그 사람의 정보 · 누르면 자세히'
                 : tapFront !== null
@@ -255,19 +268,18 @@ export function OpponentFan({
           <div
             className="ofan-row"
             data-variant={animState ? 'panel' : 'card'}
+            data-squads={gameState.squads && ''}
             style={{ ['--n' as string]: sides.length, ...sizeVars }}
           >
-            {sides.map((side, i) => (
-              <div
-                key={side}
-                className="ofan-slot"
-                data-front={front === side || undefined}
-                // 앞 카드의 둥근 왼쪽 모서리 자리에 뒤 카드의 테 색을 깐다(22-player-cards.css — 뒤 카드의 까만 몸통이 비쳤다)
-                style={i > 0 ? ({ ['--prev-pc' as string]: sideColor(gameState, sides[i - 1]) } as React.CSSProperties) : undefined}
-              >
-                {card(side, false)}
-              </div>
-            ))}
+            {/* 강화전 팀전 — 팀마다 그 팀 색 상자 하나(머리에 팀 게이지) */}
+            {gameState.squads
+              ? groupBySquad(gameState, sides).map(g => (
+                  <div key={g.squad} className="sq-box" style={{ ['--n' as string]: g.sides.length, ['--sq' as string]: squadColor(g.squad!) }}>
+                    <SquadGauge gameState={gameState} side={g.sides[0]} mySide={mySide} />
+                    <div className="sq-box-row">{g.sides.map(slot)}</div>
+                  </div>
+                ))
+              : sides.map(slot)}
           </div>
         ) : (
           <div className="ofan-detail" data-variant={animState ? 'panel' : 'card'} style={sizeVars}>
@@ -288,7 +300,7 @@ export function OpponentFan({
                 <p className="ofan-info-turn">{turnText(gameState, focus, activeSide)}</p>
                 <div className="ofan-info-hp"><TipHpLine gameState={gameState} side={focus} /></div>
                 <p className="ofan-info-hint">
-                  {self ? '카드를 한 번 더 누르거나 바깥을 누르면 접기' : '카드를 한 번 더 누르거나 핀을 누르면 고정 · 바깥을 누르면 판으로'}
+                  {noPin ? '카드를 한 번 더 누르거나 바깥을 누르면 접기' : '카드를 한 번 더 누르거나 핀을 누르면 고정 · 바깥을 누르면 판으로'}
                 </p>
               </div>
               <PlayerInfoCols gameState={gameState} side={focus} skill={skill} onSkill={setSkill} />

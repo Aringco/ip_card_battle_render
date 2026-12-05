@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Animal, Place, SideId } from 'shared';
-import { squadOf } from 'shared';
+import { ORDER_ROULETTE_MS, squadOf } from 'shared';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { useAnimationQueue } from '@/hooks/useAnimationQueue';
 import { AcornLayer } from '@/components/game/acorn/AcornLayer';
@@ -11,6 +11,7 @@ import { GameLayout } from '@/components/game/GameLayout';
 import { IndividualLayout } from '@/components/game/IndividualLayout';
 import { GameEndScreen } from '@/components/game/GameEndScreen';
 import { IndividualEndScreen } from '@/components/game/IndividualEndScreen';
+import { OrderRoulette } from '@/components/effects/OrderRoulette';
 import { PauseMenu } from '@/components/game/PauseMenu';
 import { RotateHint } from '@/components/game/RotateHint';
 import { playBgm } from '@/lib/bgm';
@@ -56,6 +57,9 @@ export default function GamePage() {
     [emotes, duelKey],
   );
   const animState = useAnimationQueue(viewEvents, viewState);
+  // 강화전 팀전의 시작 룰렛 — 걸릴 시간(ms). null = 아직 모름 · 0 = 끝났거나 없음
+  const [startSpin, setStartSpin] = useState<number | null>(null);
+  if (startSpin === null && gameState) setStartSpin(gameState.orderRouletteMs ?? 0);
   // 가로로 눕힌 폰 — 모바일 배치로 그린다(시연만 PC 화면)
   const mobileScreen = useMobileLayout();
   // 강화전 겉모양(일시정지 버튼 · 메뉴 버튼을 CSS로 — lib/skin.ts) — 일반전도 같은 디자인이다(2026-12-04)
@@ -113,8 +117,8 @@ export default function GamePage() {
 
   const handleChooseSkill = useCallback(
     // target은 개인전의 특허랑이가 노릴 상대(편 id) — 팀전·다른 기술은 비워 보낸다.
-    (animal: Animal, target?: SideId) => {
-      chooseSkill(animal, target);
+    (animal: Animal, target?: SideId, ally?: SideId) => {
+      chooseSkill(animal, target, ally);
     },
     [chooseSkill],
   );
@@ -207,6 +211,16 @@ export default function GamePage() {
   // 강화전 팀전 — 같은 팀이 멈춘 판은 내가 멈춘 것과 같다(누구든 다시 시작한다)
   const asMine = <T extends { team: SideId }>(who: T | null): T | null =>
     who && mySide !== null && gameState.squads && squadOf(gameState, who.team) === squadOf(gameState, mySide) ? { ...who, team: mySide } : who;
+
+  // 룰렛이 멈출 때까지 판을 그리지 않는다 — 첫 차례가 미리 비치고, 차례 알림이 막 뒤에서 지나간다
+  if (startSpin) {
+    return (
+      <div className="play-bg h-dvh">
+        <OrderRoulette state={gameState} me={mySide} ms={startSpin} onDone={() => setStartSpin(0)} />
+        <RotateHint />
+      </div>
+    );
+  }
 
   // 개인전에서 나간 사람 — 판이 아직 이어지고 있어도 나간 순간까지의 순위표를 본다. 로비로는 이 화면의 버튼으로 간다
   // (방에서는 이미 빠졌으니 다시 나가기를 보낼 필요가 없다).
@@ -348,6 +362,7 @@ export default function GamePage() {
       )}
       {/* 게임 중 메뉴(⏸) — 판 바깥에 둔다. GameLayout 안에 넣으면 결정타 연출의
           화면 흔들기(transform)가 쌓임 맥락을 만들어 이 창까지 함께 흔들린다. */}
+      {animState.orderSpin && <OrderRoulette state={gameState} me={mySide} ms={ORDER_ROULETTE_MS} />}
       <PauseMenu
         paused={gameState.paused}
         pausedBy={asMine(gameState.pausedBy)}

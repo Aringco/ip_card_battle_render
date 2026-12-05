@@ -2,9 +2,10 @@
 
 import type { ReactNode } from 'react';
 import type { ClientGameState, SideId } from 'shared';
-import { festivalDrawInfoAt, maxTurnOf } from 'shared';
+import { festivalDrawInfoAt, maxTurnOf, squadOf } from 'shared';
 import { PLAY_ASSETS } from '@/lib/playAssets';
 import { AcornFestivalBadge } from './acorn/AcornBadges';
+import { SquadGauge } from './SquadGauge';
 
 /**
  * PC 카드 강화 판의 위 띠(2026-11-07 — 그림 들보 · 팻말 · 나무 알약을 CSS로 바꿨다). 모바일 위 띠(.m-top)를 본떠
@@ -47,11 +48,14 @@ export function EnhanceHeader({
     ? nameOf(displayedActiveTeam)
     : gameState.teams[displayedActiveTeam]?.members[displayedActivePlayerIndex] ?? gameState.teamNames[displayedActiveTeam];
   // 관전 시점에는 "우리/상대"가 없다 — 그 사람 이름의 차례로만 쓴다
-  const tone = myTeam === null ? 'neutral' : displayedActiveTeam === myTeam ? 'mine' : 'enemy';
-  const whose = tone === 'mine' ? '내 차례' : tone === 'enemy' ? '상대 차례' : `${nickname} 차례`;
+  const ally = !!gameState.squads && myTeam !== null && squadOf(gameState, myTeam) === squadOf(gameState, displayedActiveTeam);
+  const tone = myTeam === null ? 'neutral' : displayedActiveTeam === myTeam ? 'mine' : ally ? 'ally' : 'enemy';
+  const whose = { mine: '내 차례', ally: '우리 팀 차례', enemy: '상대 차례', neutral: `${nickname} 차례` }[tone];
 
   return (
     <header className="enh-top">
+      {gameState.squads && <SquadGauge gameState={gameState} side={left} mySide={myTeam} at="left" />}
+      {gameState.squads && right && <SquadGauge key={squadOf(gameState, right)} gameState={gameState} side={right} mySide={myTeam} at="right" />}
       <div className="enh-top-side">
         <span className="m-name" data-tone={myTeam !== null && myTeam === right ? 'enemy' : 'mine'} title={label(left)}>
           {label(left)}

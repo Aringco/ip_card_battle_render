@@ -1,6 +1,6 @@
 import {
   ACORN_FLY_AT, ACORN_FLY_MS, ATTACK_FOCUS_LINGER_MS, COLLECT_FLING_DUR, COLLECT_GROUP_GAP, EFFECT_DUR, EMPTY_GAP, FESTIVAL_DUR, FESTIVAL_START_INFO_DUR,
-  RANK_BANNER_DUR, SHAKE_CHECK_DUR, SWEEP_BANNER_DUR, SWEEP_CARD_STEP, SWEEP_REFILL_COUNT, SWEEP_TAIL, TICK_DUR, TIGER_HIT_DUR, TIGER_RECOIL_DUR,
+  ORDER_ROULETTE_MS, RANK_BANNER_DUR, SHAKE_CHECK_DUR, SQUAD_GAUGE_DUR, SQUAD_REST_DUR, SWEEP_BANNER_DUR, SWEEP_CARD_STEP, SWEEP_REFILL_COUNT, SWEEP_TAIL, TICK_DUR, TIGER_HIT_DUR, TIGER_RECOIL_DUR,
   drawPlanMs, finisherLeadMs, finisherTargets, planDraws,
 } from 'shared';
 import type { Animal, GameEvent } from 'shared';
@@ -65,7 +65,10 @@ function settleTimelineMs(events: GameEvent[], enhance: boolean): number {
       cursor += ev.animal === 'tiger' ? TL_TIGER_MS : EFFECT_DUR;
       if (ev.animal === 'tiger' && Object.keys(ev.hpAfter).length > 2) cursor += ATTACK_FOCUS_LINGER_MS;
     }
-    else if (ev.type === 'ranked') cursor += RANK_BANNER_DUR;
+    else if (ev.type === 'ranked' || ev.type === 'squadFinished') cursor += RANK_BANNER_DUR;
+    else if (ev.type === 'squadGauge') cursor += SQUAD_GAUGE_DUR;
+    else if (ev.type === 'restReduced' || ev.type === 'restSkipped') cursor += SQUAD_REST_DUR;
+    else if (ev.type === 'orderChanged') cursor += ORDER_ROULETTE_MS;
   }
   cursor += events.filter(e => e.type === 'enhanceTick').length * TICK_DUR;
   // 마무리 연출(승패를 정한 체력 변화 앞 — shared finisherTargets) 동안은 판이 흐르지 않는다.

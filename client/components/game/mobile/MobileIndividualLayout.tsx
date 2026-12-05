@@ -3,14 +3,15 @@
 import { openAcornShelf } from '../acorn/AcornLayer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Animal, ClientGameState, Place, SideId } from 'shared';
-import { ANIMALS, enhanceCardTier, maxTurnOf } from 'shared';
+import { ANIMALS, enhanceCardTier, maxTurnOf, squadOf } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
 import { useAutoPass, useBubbles, useIndividualTurn } from '@/hooks/useIndividualTurn';
 import { useTargetPicking } from '@/hooks/useTargetPicking';
 import type { ReceivedEmote } from '@/hooks/useWebSocket';
 import { finishingMove, levelOf, withDisplayedExp } from '@/lib/skills';
 import { sideColor, sideName } from '@/lib/individual';
-import { useRightOpponent } from '@/lib/useRightOpponent';
+import { boardSides } from '@/lib/squads';
+import { useTopCard } from '@/lib/useTopCard';
 import { useGameHotkeys } from '@/lib/useGameHotkeys';
 import { PLAY_ASSETS } from '@/lib/playAssets';
 import { EffectLayer } from '@/components/effects/EffectLayer';
@@ -26,6 +27,7 @@ import { SettingsHintPopup } from '@/components/ui/SettingsHintPopup';
 import { EmotePicker } from '../EmotePicker';
 import { GameBoard } from '../GameBoard';
 import { SkillChoiceBar } from '../SkillChoiceBar';
+import { SquadGauge } from '../SquadGauge';
 import { IndividualPrompt } from '../IndividualPrompt';
 import { AnimalRail } from './AnimalRail';
 import { MobileDotHub, MobileHpBar } from './MobileHpBar';
@@ -56,7 +58,7 @@ type Panel = 'cards' | 'mine' | 'oppList' | 'oppDetail';
  * 개인전(3명 이상) 모바일(가로 폰) 화면 — 팀전 모바일 배치(MobileLayout)와 같은 모양에, 상대가 여럿인 것만 다르다.
  *
  * - 왼쪽은 나, 오른쪽은 **지금 차례인 상대**(내 차례에는 마지막으로 차례였던 상대). 두 열 · 이름 · 체력 막대는 그 사람이 대기실에서 고른 색이다.
- *   내가 오른쪽에 없는 상대를 노리면 그 상대를 잠깐(useRightOpponent의 ATTACK_SHOW_MS) 오른쪽에 세워 깎이는 체력 · 붙는 상태를 보여 준다.
+ *   내가 오른쪽에 없는 상대를 노리면 그 상대를 잠깐(useTopCard의 ATTACK_SHOW_MS) 오른쪽에 세워 깎이는 체력 · 붙는 상태를 보여 준다.
  * - 손짓: 오른쪽 → 왼쪽은 **상대 목록**(한 사람을 고른 채 한 번 더 밀면 그 사람의 카드 상세), 왼쪽 → 오른쪽은 내 카드 상세(상세 · 목록이
  *   열려 있으면 한 단계씩 닫는다), 아래 → 위는 기술 카드 띠(위 → 아래로 닫는다). 다른 곳을 누르면 닫힌다.
  * - 공격 카드(특허랑이 · 강화 방 Lv.6+ 디자인어 — needsTarget)는 대상 고르기 창(TargetPicker의 focus 모드 — 정보 카드)을 띄운다. 한 번 눌러 고르고, 한 번 더
@@ -84,7 +86,7 @@ export function MobileIndividualLayout({
   mySide: SideId | null;
   playerId: string | null;
   onPlaceClick: (place: Place) => void;
-  onChooseSkill: (animal: Animal, target?: SideId) => void;
+  onChooseSkill: (animal: Animal, target?: SideId, ally?: SideId) => void;
   onPassSkill: () => void;
   error: string | null;
   animState: AnimationState;
@@ -94,17 +96,26 @@ export function MobileIndividualLayout({
 }) {
   // ── 차례 판단 — PC IndividualLayout과 함께 쓴다(hooks/useIndividualTurn.ts)
   const {
-    gameState, observer, activeSide, isMyChoiceTurn, isMyDrawTurn, focusSide: leftSide, skillPreviewTeam, viewState, hpState,
+    gameState, observer, activeSide, isMyChoiceTurn, isMyDrawTurn, focusSide, skillPreviewTeam, viewState, hpState,
     boardTurnGlow, myTeamChoosing, forcedSide,
   } = useIndividualTurn(serverState, animState, mySide, playerId);
   const isShaking = animState.screenShakeLevel > 0;
   const enhance = !!gameState.enhance;
 
   // ── 오른쪽에 세울 상대 — 지금 차례인 상대, 내 차례에는 직전 상대. 내가 노린 상대는 잠깐 그 자리를 빌린다.
-  //   세워 둔 상대가 탈락하면 "탈락"을 잠깐 보인 뒤 다음 생존 상대로 바꾼다(lib/useRightOpponent.ts — PC 강화 판과 같다).
+  //   세워 둔 상대가 탈락하면 "탈락"을 잠깐 보인 뒤 다음 생존 상대로 바꾼다(lib/useTopCard.ts — PC 강화 판과 같다).
   //   정보 카드(docs/OPPONENT_CARDS_ROADMAP.md) — 위 띠의 상대 이름을 누르면 상대 카드가 판 위에 펼쳐진다(한 번 누름 = focus · 판 오른쪽 미리보기, 한 번 더 = 고정).
-  const { rightSide, attackShow, showAttacked, preview, setPreview, pinned, togglePin } = useRightOpponent(gameState, mySide, leftSide, activeSide, animState.isSettling, forcedSide);
+  const { left: leftSides, right: rightSides } = boardSides(gameState, mySide, focusSide);
+  const common = { gameState, activeSide, settling: animState.isSettling, forced: forcedSide };
+  const leftCard = useTopCard({ ...common, pool: leftSides, home: mySide });
+  const rightCard = useTopCard({ ...common, pool: rightSides, skip: leftCard.top });
+  const leftSide = leftCard.top ?? focusSide;
+  const rightSide = rightCard.top;
+  const { attackShow, setPreview, pinned, togglePin } = rightCard;
+  const preview = rightCard.preview ?? leftCard.preview;
   const [fanOpen, setFanOpen] = useState(false);
+  // 강화전 팀전 — 우리 팀 카드 펼치기(왼쪽 → 오른쪽 손짓, 개인전의 내 정보 창 자리)
+  const [teamOpen, setTeamOpen] = useState(false);
 
   // ── 단계 표시 · 카드 레벨 붙들기(팀전 MobileLayout과 같다)
   const lastPhase = useRef<MobilePhaseKind>('opponent');
@@ -159,9 +170,9 @@ export function MobileIndividualLayout({
   }, [enhance, skillPreviewTeam, fxKey]);
 
   // ── 공격 대상 고르기
-  const closeFan = useCallback(() => setFanOpen(false), []);
-  const { picking, pickFocus, setPickFocus, pickCell, targets, handleChoose, handlePick, cancelPick } = useTargetPicking({
-    gameState, preview: skillPreviewGameState, mySide, isMyChoiceTurn, skipSingle: true, onOpen: closeFan, onUse: holdCards, showAttacked, onChooseSkill,
+  const closeFan = useCallback(() => { setFanOpen(false); setTeamOpen(false); }, []);
+  const { picking, pickFocus, setPickFocus, pickCell, pickKind, shown, targets, handleChoose, handlePick, cancelPick } = useTargetPicking({
+    gameState, preview: skillPreviewGameState, mySide, isMyChoiceTurn, skipSingle: true, onOpen: closeFan, onUse: holdCards, showAttacked: rightCard.showAttacked, showHelped: leftCard.showAttacked, onChooseSkill,
   });
   useGameHotkeys(paused || picking !== null);
   const handlePass = useCallback(() => {
@@ -186,7 +197,8 @@ export function MobileIndividualLayout({
       } else if (dir === 'left') {
         // 오른쪽 → 왼쪽: 내 상세는 닫고, 대상 고르기 중이면 고른 상대의 상세, 아무것도 없으면 목록
         // (목록의 상대는 누르면 곧바로 상세가 열린다 — 2026-11-27, 예전에는 고른 뒤 한 번 더 밀어야 했다)
-        if (panel === 'mine') setPanel(null);
+        if (teamOpen) setTeamOpen(false);
+        else if (panel === 'mine') setPanel(null);
         else if (picking && pickFocus && panel === null) openDetail(pickFocus);
         // 상대 상세에서 한 번 더 밀면 그 사람의 도토리 카드(카드 강화)
         else if (panel === 'oppDetail' && detailSide && gameState.enhance?.acorn) openAcornShelf(detailSide);
@@ -198,7 +210,10 @@ export function MobileIndividualLayout({
         else if (panel === 'mine' && gameState.enhance?.acorn) openAcornShelf(leftSide); // 내 정보에서 한 번 더 — 내 도토리 카드
         else if (panel === 'oppDetail') setPanel(picking ? null : 'oppList');
         else if (panel === 'oppList') setPanel(null);
-        else if (panel === null && !picking) setPanel('mine');
+        else if (panel === null && !picking) {
+          if (gameState.squads) setTeamOpen(true);
+          else setPanel('mine');
+        }
       }
     },
     onTap: target => {
@@ -232,6 +247,8 @@ export function MobileIndividualLayout({
   // 감정표현 · 연출 표정 — 화면에 있는 두 사람(왼쪽 · 오른쪽)의 풍선만 자리를 찾는다
   const bubbleItems = useBubbles(emotes, animState.emoticons);
 
+  // 강화전 팀전 — 쉬는 사람은 이름 앞에 남은 차례 수(폰의 양옆 열에는 카드 뒷면이 없다)
+  const restOf = (side: SideId) => (gameState.teams[side]?.rest && side !== activeSide && !gameState.teams[side].finish ? `💤${gameState.teams[side].rest} ` : '');
   const nameOf = useCallback((side: SideId) => sideName(gameState, side), [gameState]);
   const leftColor = sideColor(gameState, leftSide);
   const rightColor = rightSide ? sideColor(gameState, rightSide) : undefined;
@@ -248,10 +265,12 @@ export function MobileIndividualLayout({
       {...swipe}
     >
       <header className="m-top">
+        {gameState.squads && <SquadGauge gameState={gameState} side={leftSide} mySide={mySide} at="left" />}
+        {gameState.squads && rightSide && <SquadGauge key={squadOf(gameState, rightSide)} gameState={gameState} side={rightSide} mySide={mySide} at="right" />}
         <div className="m-top-side m-top-left">
           <MobilePhase phase={phase} phaseKey={phaseKey} turnLabel={turnLabel} />
           <span className="m-name" data-colored="" style={nameStyle(leftColor)} title={nameOf(leftSide)}>
-            {nameOf(leftSide)}
+            {restOf(leftSide)}{nameOf(leftSide)}
           </span>
         </div>
         <div className="m-top-center">
@@ -281,7 +300,7 @@ export function MobileIndividualLayout({
               aria-expanded={fanOpen}
               onClick={() => setFanOpen(o => !o)}
             >
-              <span className="m-name-text">{nameOf(rightSide)}</span>
+              <span className="m-name-text">{restOf(rightSide)}{nameOf(rightSide)}</span>
               <PinIcon filled={pinned === rightSide} light className="m-name-pin" />
             </button>
           )}
@@ -300,7 +319,7 @@ export function MobileIndividualLayout({
             {(gameState.enhance.acorn.sides[leftSide]?.owned ?? []).map(o => <span key={o.id} className="m-acorn-target" data-acorn-id={o.id} />)}
           </span>
         )}
-        <AnimalRail team={leftSide} side="left" color={leftColor} gameState={viewState} animState={animState} open={openIcon} onToggle={setOpenIcon} />
+        <AnimalRail key={gameState.squads && leftSide} team={leftSide} side="left" color={leftColor} gameState={viewState} animState={animState} open={openIcon} onToggle={setOpenIcon} />
       </aside>
 
       <section className="m-view">
@@ -349,9 +368,9 @@ export function MobileIndividualLayout({
       <OpponentFan
         open={fanOpen && picking === null}
         gameState={hpState}
-        sides={fanOrder(gameState, mySide, activeSide)}
+        sides={fanOrder(rightSides, activeSide)}
         activeSide={activeSide}
-        preview={preview}
+        preview={rightCard.preview}
         pinned={pinned}
         mode="focus"
         animState={animState}
@@ -361,6 +380,24 @@ export function MobileIndividualLayout({
         onPin={togglePin}
         onClose={() => setFanOpen(false)}
       />
+      {gameState.squads && (
+        <OpponentFan
+          open={teamOpen && picking === null}
+          gameState={hpState}
+          sides={leftSides}
+          activeSide={activeSide}
+          preview={leftCard.preview}
+          pinned={null}
+          mode="focus"
+          animState={animState}
+          mySide={mySide}
+          className="ofan-m ofan-m-left"
+          canPin={false}
+          onPreview={leftCard.setPreview}
+          onPin={() => {}}
+          onClose={() => setTeamOpen(false)}
+        />
+      )}
 
       {picking && isMyChoiceTurn && (
         <TargetPicker
@@ -369,8 +406,10 @@ export function MobileIndividualLayout({
           team={mySide}
           sourceCell={pickCell}
           animal={picking}
+          kind={pickKind}
+          shown={shown}
           targets={targets}
-          lethalTargets={mySide && picking === 'tiger' ? finishingMove(skillPreviewGameState, mySide, 'tiger').targets : []}
+          lethalTargets={mySide ? finishingMove(skillPreviewGameState, mySide, picking).targets : []}
           turnDeadline={turnDeadline}
           paused={paused}
           mode="focus"
@@ -407,7 +446,7 @@ export function MobileIndividualLayout({
 
       <footer className="m-bottom" data-hub={gameState.enhance && rightSide ? '' : undefined}>
         {/* 내 체력 막대는 언제나 초록(2026-10-31 요청) — 사람 색은 관전 시점(왼쪽이 남)일 때만 */}
-        <MobileHpBar team={leftSide} side="left" gameState={hpState} animState={animState} mine={!observer} color={mySide === null ? leftColor : undefined} />
+        <MobileHpBar key={gameState.squads && leftSide} team={leftSide} side="left" gameState={hpState} animState={animState} mine={!observer && leftSide === mySide} color={mySide === null || gameState.squads ? leftColor : undefined} />
         {gameState.enhance && rightSide && <MobileDotHub gameState={hpState} left={leftSide} right={rightSide} />}
         {/* key — 오른쪽 사람이 바뀌면 새 막대로 그린다(2026-11-25). 같은 막대를 이어 쓰면 직전 사람과의 체력 차이를
             체력 변화로 읽어 흰 막대 · ±N 연출과 폭 전환이 돌았다 — 사람이 바뀐 것은 아무 연출 없이 곧바로 보인다 */}

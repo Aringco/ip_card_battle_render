@@ -15,6 +15,8 @@ export interface ComputerContext {
   /** 지금 봇이 두어야 하는 편 — 없으면 null */
   sideNow(): SideId | null;
   levelOf(side: SideId): BotLevel;
+  /** 판이 아직 붙들려 있는 시간(시작 룰렛) — 그 뒤에 생각하기 시작한다 */
+  holdMs(): number;
   /** 엔진이 낸 결과를 방에 반영한다(시계 · 방송 · 다음 봇). keepTimer면 시계는 그대로 둔다 */
   apply(state: GameState, events: GameEvent[], keepTimer?: boolean): void;
 }
@@ -58,7 +60,7 @@ export class ComputerPlayer {
     if (side === null) return;
     // 도토리 카드 고르기 — 봇은 고르기 창이 뜬 뒤(직전 연출이 끝난 뒤) 잠시 생각하고 고른다(여럿이면 하나씩 차례로)
     if (state.enhance?.acorn?.offer) {
-      const graceMs = lastActionEvents ? settleGraceMs(lastActionEvents, true) : 0;
+      const graceMs = this.room.holdMs() + (lastActionEvents ? settleGraceMs(lastActionEvents, true) : 0);
       const acornDelay = graceMs + CPU_SKILL_THINK_MIN_MS + Math.floor(Math.random() * (CPU_THINK_MAX_MS - CPU_SKILL_THINK_MIN_MS));
       this.requestAiDecision(side, acornDelay);
       this.start(acornDelay);
@@ -75,7 +77,7 @@ export class ComputerPlayer {
     const needsGrace = isSkillChoice || this.room.individual();
     const graceMs = needsGrace && lastActionEvents ? settleGraceMs(lastActionEvents, !!state.enhance) : 0;
 
-    const delay = graceMs + minMs + Math.floor(Math.random() * (maxMs - minMs));
+    const delay = this.room.holdMs() + graceMs + minMs + Math.floor(Math.random() * (maxMs - minMs));
     this.requestAiDecision(side, delay);
     this.start(delay);
   }

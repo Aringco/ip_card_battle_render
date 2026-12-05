@@ -1,8 +1,8 @@
 import {
   ACORN_DIAMOND_SLOT_CHANCE, ACORN_OFFER_SQUAD, ACORN_SQUAD_CARDS, ACORN_SQUAD_SLOT_CHANCE, ENHANCE_BLEED_MAX_TURNS,
-  acornCard, acornHpPct, acornSideOf, capHeal, drawAcornOptions, enhanceHealAfterCut, enhanceHealCutOf, squadOf, squadPassiveOf,
+  acornHpPct, acornSideOf, capHeal, drawAcornOptions, enhanceHealAfterCut, enhanceHealCutOf, squadCardsOf, squadOf, squadPassiveOf,
 } from 'shared';
-import type { AcornCardDef, AcornGains, AcornSquad, AcornStatKey, AcornTier, Animal, GameState, SideId, SquadEffect, SquadId } from 'shared';
+import type { AcornGains, AcornSquad, AcornStatKey, AcornTier, Animal, GameState, SideId, SquadEffect, SquadId } from 'shared';
 import { addShield } from './acorn';
 import type { RNG } from './places';
 import { rollTurnOrder } from './squads';
@@ -16,9 +16,6 @@ export interface SquadChoice {
   ally?: SideId;
 }
 
-export function squadCardsOf(state: GameState, side: SideId): AcornCardDef[] {
-  return (acornSideOf(state, side)?.owned ?? []).map(o => acornCard(o.id)).filter((c): c is AcornCardDef => c?.scope === 'squad');
-}
 const teamCards = (state: GameState, id: SquadId) => state.squads![id]!.sides.flatMap(s => squadCardsOf(state, s));
 const boxOf = (state: GameState, id: SquadId): AcornSquad => ((state.enhance!.acorn!.squads ??= {})[id] ??= { guard: 0, bonus: 0, aura: [] });
 const enemySquads = (state: GameState, mine: SquadId) =>

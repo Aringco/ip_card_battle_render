@@ -1,0 +1,231 @@
+/* ══ 강화전 팀전(state.squads) — 팀 색 리본 · 팀 게이지 · 휴식 · 팀 상자 ══
+   색: 카드 테 · 체력 막대 = 사람 색(--pc), 리본 · 게이지 · 팀 상자 = 팀 색(--sq) */
+
+/* ── 닉네임 리본 — 카드 안쪽 선(.play-panel-turn의 3px)에 **붙되 덮지 않는다**: 왼쪽 끝까지 뻗은 리본을 그 선의 안쪽 모양대로 자른다 ── */
+.play-panel-body[data-squad] .play-team-scroll { --squad-pad: min(0.5rem, calc(8 * var(--sp))); clip-path: inset(0 round 6.5cqw); }
+.play-panel-turn[data-squad] .play-team-scroll { clip-path: inset(3px round calc(6.5cqw - 3px)); }
+.play-panel-body[data-squad] .pcard-namebox {
+  margin-left: calc(var(--squad-pad) * -1);
+  padding: 0.12em 1.5em 0.12em calc(var(--squad-pad) + 1px);
+  border-radius: 0;
+  background: linear-gradient(color-mix(in srgb, var(--sq), white 14%), var(--sq) 55%, color-mix(in srgb, var(--sq), black 22%));
+  box-shadow: none;
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.65em) 50%, 100% 100%, 0 100%);
+}
+.play-panel-body[data-squad] .pcard-name { padding-right: 1px; } /* 반 픽셀이 모자라 "봇 6"이 말줄임됐다 */
+/* "⭐ 나" 알약은 별만 — 리본에 이름 자리를 준다 */
+.play-panel-body[data-squad] .pcard-namebox + .rounded-full { padding: 0; border: 0; background: none; box-shadow: none; }
+
+/* ── 팀 게이지 ── */
+.sqg {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  padding: 0.18em 0.65em;
+  border: max(1.5px, 0.12em) solid var(--sq);
+  border-radius: 999px;
+  background: linear-gradient(#3b2412, #23130a);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  color: #fff;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+.sqg-cells { display: flex; gap: 0.2em; }
+.sqg-cells > i { display: block; width: 1.4em; height: 0.9em; border-radius: 0.2em; background: rgba(0, 0, 0, 0.5); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.2); }
+.sqg-cells > i[data-on] {
+  background: linear-gradient(color-mix(in srgb, var(--sq), white 45%), var(--sq));
+  box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, 0.4), 0 0 0.45em color-mix(in srgb, var(--sq), transparent 35%);
+}
+.sqg-cells > i[data-pop] { animation: sqgPop 0.9s cubic-bezier(0.2, 0.8, 0.3, 1.2) both; }
+@keyframes sqgPop { 25% { scale: 1.9; filter: brightness(1.9); } }
+/* PC — 위 띠 아래, 판의 양 끝에 맞춘다(위 띠와 판은 같은 폭) */
+.enh-top > .sqg { position: absolute; top: calc(100% + var(--beam-h) * 0.02); font-size: max(11px, calc(var(--beam-h) * 0.12 * var(--font-scale) / 1.12)); }
+/* 폰 — 이름 줄 아래, 가운데 판의 양 끝 */
+.m-top > .sqg { position: absolute; top: calc(var(--m-top-row) - 1px); padding: 1px 6px; font-size: 10px; }
+.m-top > .sqg i { width: 0.95em; }
+.sqg[data-at='left'] { left: 0; }
+.sqg[data-at='right'] { right: 0; }
+.m-top > .sqg[data-at='left'] { left: calc(var(--m-rail-w) + 6px); }
+.m-top > .sqg[data-at='right'] { right: calc(var(--m-rail-w) + 6px); }
+
+/* 팀원 차례 — 내 차례(연두) · 상대 차례(빨강)와 다른 색 */
+.enh-top-center[data-tone='ally'] { border-color: #22d3ee; color: #cffafe; box-shadow: 0 0 16px rgba(34, 211, 238, 0.4), 0 2px 6px rgba(0, 0, 0, 0.45); }
+
+/* ── 왼쪽(우리 팀) 카드 더미 — 층이 왼쪽 바깥으로 비친다 ── */
+.pstack[data-at='left'] .pstack-sheet { left: calc(var(--i) * var(--step) * -1); right: calc(var(--i) * var(--step)); transform: scaleX(-1); }
+.pstack[data-at='left'] .pstack-leaving { animation-name: pstackSinkLeft; }
+@keyframes pstackSinkLeft {
+  0% { transform: none; z-index: 3; }
+  40% { transform: translateX(-14%) scale(0.96) rotate(-1.5deg); z-index: 3; }
+  42% { z-index: 0; }
+  100% { transform: translateX(-3%) scale(0.92); opacity: 0; z-index: 0; }
+}
+
+/* ── 팀 상자 — 펼치기 · 대상 고르기에서 팀마다 하나 ── */
+.sq-box {
+  flex: var(--n) 1 0;
+  min-width: 0;
+  height: 100%;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px 8px 8px;
+  border: 2px solid var(--sq);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--sq) 16%, transparent);
+}
+.sq-box > .sqg { align-self: center; font-size: clamp(10px, calc(var(--ui-fs, 16px) * 0.72), 18px); }
+.sq-box-row { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; }
+.ofan-row[data-squads] { gap: 10px; }
+.sq-box .ofan-slot + .ofan-slot { --gap-x: min(12px, calc((100cqw - var(--w)) / max(1, var(--n) - 1) - var(--w))); }
+.ofan-m .sq-box { padding: 3px 5px 5px; gap: 3px; }
+/* 대상 고르기 — 상자가 카드에 맞게 줄고, 게이지는 카드 아래(위는 미리보기 자리) */
+.tpick-row:has(> .sq-box) { gap: 10px; }
+.tpick .sq-box { flex: none; height: auto; container-type: normal; }
+.tpick-cell[data-helped] { box-shadow: 0 0 0 3px #86efac, 0 0 26px rgba(134, 239, 172, 0.55); }
+.tpick-cell[inert] { filter: brightness(0.75); }
+.pcard-preview:has([data-up]) b,
+.pcard-delta[data-up] { color: #86efac; }
+/* 아군을 목표 체력에 닿게 하는 상표토끼 — 끝내는 수의 빛을 초록으로 */
+.skill-card-reach { box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.9), 0 0 12px 3px rgba(34, 197, 94, 0.55); }
+.skill-card-reach::before { filter: hue-rotate(130deg); }
+/* 폰 — 우리 팀 카드는 왼쪽에서 오른쪽으로 열린다 */
+.ofan-m-left .ofan-panel { clip-path: inset(0 100% 0 0 round var(--cell-r, 14px)); }
+
+/* ── 휴식 — 쉬는 사람의 카드는 뒷면. 쓰러짐 = 회색, 목표 달성 = 금색(카드 테까지) ── */
+:is(.pcard-frame, .ofan-cell):has(> [data-rest='down']) { --pc: #8b9099 !important; }
+:is(.pcard-frame, .ofan-cell):has(> [data-rest='reach']) { --pc: #e0aa2e !important; }
+:is(.pcard-frame, .ofan-cell):has(> [data-rest-turn='back']) { animation: restTurnBack 0.55s ease-in-out; }
+:is(.pcard-frame, .ofan-cell):has(> [data-rest-turn='front']) { animation: restTurnFront 0.55s ease-in-out; }
+@keyframes restTurnBack { 50% { transform: perspective(900px) rotateY(90deg); } }
+@keyframes restTurnFront { 50% { transform: perspective(900px) rotateY(-90deg); } }
+.rest-back {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  border-radius: inherit;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.1em;
+  color: #fff;
+  font-weight: 900;
+  text-align: center;
+  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.6);
+  background: radial-gradient(circle at 50% 40%, #767b85, #34373d);
+}
+[data-rest='reach'] > .rest-back { background: radial-gradient(circle at 50% 40%, #f6cf62, #8a5a0c); }
+.rest-back-name { max-width: 90cqw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 8cqw; }
+.rest-back-count { font-size: 40cqw; line-height: 1; }
+.rest-back-note { font-size: 7cqw; }
+.rest-back-count[data-tick] { animation: restTick 0.6s cubic-bezier(0.2, 0.8, 0.3, 1.2); }
+@keyframes restTick { from { translate: 0 45%; scale: 0.6; opacity: 0; } 60% { scale: 1.15; } }
+
+/* ── 팀전 전용 도토리 카드 — 왼쪽 위의 빨간 깃발 ── */
+.acorn-card-flag {
+  position: absolute;
+  z-index: 3;
+  left: 8%;
+  top: 14%;
+  width: 17%;
+  aspect-ratio: 1 / 1.5;
+  display: grid;
+  place-items: center;
+  padding-bottom: 5%;
+  background: linear-gradient(#f87171, #b91c1c);
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%);
+}
+.acorn-card-flag > svg { width: 68%; fill: #fff; }
+/* 대상을 고르는 카드 — 안내 줄을 그 자리에서 갈아 끼운다(음수 여백으로 줄 높이를 지킨다) */
+.acorn-picker-sub:has(.acorn-target) { position: relative; z-index: 2; translate: 0 -45%; opacity: 1; } /* 고른 카드가 커지며 덮지 않게 */
+.acorn-target { margin: -0.5em 0 -0.5em 0.6em; padding: 0.35em 0.9em; border: 2px solid var(--sq); border-radius: 99px; background: rgba(0, 0, 0, 0.45); color: #fff; font-weight: 800; }
+.acorn-target[aria-pressed='true'] { background: var(--sq); text-shadow: 0 1px 2px #000; box-shadow: 0 0 0 2px #fff; }
+
+/* ── 결과 화면 — 팀마다 표 하나 ── */
+.sq-result { width: 100%; border-collapse: separate; border-spacing: 0; border: 2px solid var(--sq); border-radius: 10px; color: #4a3728; font-weight: 700; line-height: 1.5; table-layout: fixed; }
+.sq-result[data-first] { box-shadow: 0 0 0 2px #fbbf24; }
+.sq-result th { padding: 2px 4px; background: var(--sq); color: #fff; font-size: 0.75em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); white-space: nowrap; }
+.sq-result :is(th, td):first-child { width: 55%; padding-left: 8px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sq-result th:first-child { font-size: 1em; border-radius: 7px 0 0 0; }
+.sq-result th:last-child { border-radius: 0 7px 0 0; }
+.sq-result td:not(:first-child) { text-align: center; font-variant-numeric: tabular-nums; }
+.sq-result td > i { display: inline-block; width: 0.8em; height: 0.8em; margin-right: 0.4em; border: 1px solid rgba(0, 0, 0, 0.3); border-radius: 3px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sqg-cells > i[data-pop],
+  .rest-back-count[data-tick],
+  :is(.pcard-frame, .ofan-cell):has(> [data-rest-turn]) { animation: none; }
+}
+
+/* ── 차례 순서 룰렛(components/effects/OrderRoulette.tsx) — 판을 어둡게 덮고 가운데에서 자리마다 이름이 돈다 ── */
+.order-roulette {
+  position: fixed;
+  inset: 0;
+  z-index: 116;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.68);
+  transition: opacity 0.3s ease;
+}
+.order-roulette[data-leaving] { opacity: 0; }
+.order-panel {
+  --o: min(1vw, 1.78vh);
+  width: max-content;
+  max-width: 94vw;
+  padding: calc(2.2 * var(--o)) calc(2.6 * var(--o));
+  border: calc(0.45 * var(--o)) solid #6b4a2b;
+  border-radius: calc(1.8 * var(--o));
+  background: radial-gradient(ellipse at 50% 40%, #fff8dc 0%, #f6e3b0 70%, #e9cd8a 100%);
+  box-shadow: inset 0 0 0 3px #c9952e, 0 18px 48px rgba(0, 0, 0, 0.55);
+  color: #4a3220;
+  text-align: center;
+  font-weight: 900;
+  animation: orderPanelIn 0.4s cubic-bezier(0.34, 1.4, 0.64, 1) both;
+}
+@keyframes orderPanelIn { from { transform: scale(0.8); opacity: 0; } }
+.order-title { font-size: max(16px, calc(2.1 * var(--o))); }
+.order-sub { font-size: max(14px, calc(1.7 * var(--o))); }
+.order-slots {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, calc(19 * var(--o))));
+  gap: calc(1.1 * var(--o));
+  margin: calc(1.6 * var(--o)) 0;
+}
+.order-slot {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: calc(0.7 * var(--o));
+  min-width: 0;
+  padding: max(22px, calc(1.8 * var(--o))) calc(0.8 * var(--o)) calc(1.2 * var(--o));
+  border-radius: calc(1 * var(--o));
+  border: calc(0.35 * var(--o)) solid var(--sq);
+  background: #fffdf4;
+  overflow: hidden;
+}
+.order-slot[data-landed] { background: color-mix(in srgb, var(--sq) 20%, #fffdf4); box-shadow: 0 0 0 calc(0.25 * var(--o)) #fde68a; }
+.order-no {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 0.1em 0.55em;
+  border-radius: 0 0 0.6em 0;
+  background: var(--sq);
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
+  font-size: max(12px, calc(1.15 * var(--o)));
+}
+.order-name { font-size: max(14px, calc(1.75 * var(--o))); line-height: 1.25; word-break: keep-all; animation: orderTick 0.1s ease-out both; }
+.order-slot[data-landed] .order-name { animation: orderLand 0.5s cubic-bezier(0.34, 1.6, 0.64, 1) both; }
+@keyframes orderTick { from { transform: translateY(-45%); opacity: 0.25; } }
+@keyframes orderLand { from { transform: scale(0.6); } 60% { transform: scale(1.15); } }
+.order-members { display: grid; gap: 0.25em; font-size: max(12px, calc(1.15 * var(--o))); font-weight: 700; transition: opacity 0.3s ease 0.2s; }
+.order-members[aria-hidden='true'] { opacity: 0; transition: none; }
+.order-members i { display: inline-block; width: 0.75em; height: 0.75em; margin-right: 0.35em; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
+@media (prefers-reduced-motion: reduce) {
+  .order-panel, .order-slot .order-name { animation: none !important; }
+}

@@ -37,7 +37,7 @@ import {
   SQUAD_SIZE_MAX,
   squadOf,
 } from 'shared';
-import { BOT_LEVEL_LABEL, DEFAULT_BOT_LEVEL, isBotLevel } from 'shared';
+import { BOT_LEVEL_LABEL, DEFAULT_BOT_LEVEL, ORDER_ROULETTE_MS, isBotLevel } from 'shared';
 import type { BotLevel } from 'shared';
 import { serializeEvents, serializeState } from '../serializer';
 import { isDemoRequest } from '../demo/trigger';
@@ -102,12 +102,15 @@ export class Room {
     individual: () => this.mode === 'individual',
     sideNow: () => this.botSideNow(),
     levelOf: side => this.botLevelOf(side),
+    holdMs: () => this.rouletteMs(),
     apply: (state, events, keepTimer) => this.applyAction(state, events, keepTimer),
   });
   // 옛 혼자 놀기 대기실(createSoloRoom lobby — 옛 클라이언트) — 개인전 방에 사람은 방장 한 명뿐이고 다른 사람은 들어올 수 없다.
   // 지금 화면은 이것을 쓰지 않는다: 개인전 방이면 어디나 봇을 넣을 수 있다(2026-12-04 통합 설정창).
   private soloLobby = false;
   private bots = new BotRoster();
+  // 강화전 팀전 — 차례 순서 룰렛이 끝나는 시각. 그때까지 판을 붙들어 둔다(시계 · 봇 · 조작 · 일시정지)
+  private rouletteUntil = 0;
   // 강화전 팀전 — 있으면 팀전이다. ⚠️ mode는 'individual' 그대로 둔다('team'이면 팀이 체력을 함께 쓰는 옛 엔진으로 간다)
   private squads: SquadSeats | null = null;
   private surrender = new SurrenderVotes(
@@ -960,6 +963,7 @@ export class Room {
       this.playerSide.set(seated[i].playerId, s.side);
     });
 
+    if (this.squads) this.rouletteUntil = Date.now() + ORDER_ROULETTE_MS;
     this.resetTimer();
     this.broadcast({ type: 'gameStart', state: this.snapshot() });
     // 봇 방 — 첫 차례(또는 첫 도토리 카드 고르기)가 봇이면 곧바로 생각을 시작한다
@@ -994,7 +998,13 @@ export class Room {
     // ⚠️ 재접속(gameSnapshot)도 이 경로를 쓴다 — 여기서 빠뜨리면 시연 중 F5를 눌렀을 때
     //    화면만 평범한 게임으로 돌아가 장소가 전부 열린다.
     if (this.demo) snap.demo = this.demo.view();
+    const spin = this.rouletteMs();
+    if (spin > 0) snap.orderRouletteMs = spin;
     return snap;
+  }
+
+  private rouletteMs(): number {
+    return Math.max(0, this.rouletteUntil - Date.now());
   }
 
   private finalTeamNames(): Record<SideId, string> {
@@ -1036,6 +1046,10 @@ export class Room {
    * 경우가 있다 — 그걸 받아주면 멈춘 채로 판이 흘러가 버린다.
    */
   private rejectIfPaused(playerId: string): boolean {
+    if (this.rouletteMs() > 0) {
+      this.sendTo(playerId, { type: 'error', code: 'PAUSE_UNAVAILABLE', message: '차례 순서를 정하는 중입니다.' });
+      return true;
+    }
     if (!this.pause.paused) return false;
     this.sendTo(playerId, { type: 'error', code: 'PAUSE_UNAVAILABLE', message: '게임이 일시정지 중입니다.' });
     return true;
@@ -1266,7 +1280,7 @@ export class Room {
     //    handleTimeout이 대신 장소를 골라 버리면 대본이 통째로 어긋난다.
     if (this.demo) return;
     const totalMs = turnTimeMs(this.state);
-    this.turnTimer.start(totalMs, totalMs + settleGraceMs(events, !!this.state.enhance) + SETTLE_GRACE_MARGIN_MS);
+    this.turnTimer.start(totalMs, totalMs + this.rouletteMs() + settleGraceMs(events, !!this.state.enhance) + SETTLE_GRACE_MARGIN_MS);
   }
 
   /** 턴 시계와 봇의 다음 수를 함께 걷는다 — 하나만 걷으면 봇이 두 번 둔다 */
@@ -1279,6 +1293,7 @@ export class Room {
   // ─── 일시정지 · 항복 · 나가기 ─────────────────────────────────────────────
 
   handlePauseRequest(playerId: string): void {
+    if (this.rouletteMs() > 0) return; // 룰렛은 멈추지 않는다
     this.pause.request(playerId);
   }
 

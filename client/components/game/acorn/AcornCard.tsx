@@ -24,6 +24,14 @@ export function AcornCard({ id, tier, compact = false }: { id: string; tier: Aco
       style={{ ['--enh' as string]: ENH[skin], ['--gold' as string]: 0.6, ['--silver' as string]: 0.6 } as React.CSSProperties}
     >
       <div className={`${HOLO[skin]} acorn-card-holo`} aria-hidden />
+      {def.scope === 'squad' && (
+        <span className="acorn-card-flag" role="img" aria-label="팀전 전용">
+          <svg viewBox="0 0 24 24" aria-hidden>
+            <circle cx="8" cy="8" r="3.6" /><circle cx="16.5" cy="8.6" r="3" />
+            <path d="M1.5 20c0-4.4 2.9-7 6.500-7s6.500 2.600 6.500 7zM15.800 20h6.700c0-3.900-2.500-6.300-6-6.300-.8 0-1.500.1-2.100.4 1 1.500 1.400 3.500 1.400 5.900z" />
+          </svg>
+        </span>
+      )}
       <div className="acorn-card-body">
         <span className="acorn-card-kind">
           {def.family === 'diamond' ? ACORN_FAMILY_NAME.diamond : `${ACORN_FAMILY_NAME[def.family]} · ${ACORN_TIER_NAME[tier]}`}

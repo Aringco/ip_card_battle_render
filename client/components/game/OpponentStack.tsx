@@ -27,7 +27,10 @@ export function OpponentStack({
   turnKey,
   pinned,
   onPinClick,
+  edge = 'right',
 }: {
+  /** 왼쪽 = 강화전 팀전의 우리 팀(층이 왼쪽 바깥으로 · 핀 없음) */
+  edge?: 'left' | 'right';
   gameState: ClientGameState;
   animState: AnimationState;
   mySide: SideId | null;
@@ -36,8 +39,8 @@ export function OpponentStack({
   top: SideId;
   /** 화면상 차례 — 이것이 바뀐 렌더에서 맨 위가 바뀌면 카드가 돈다 */
   turnKey: SideId;
-  pinned: boolean;
-  onPinClick: () => void;
+  pinned?: boolean;
+  onPinClick?: () => void;
 }) {
   // 맨 위가 바뀐 순간 — 렌더 도중 보정(이펙트에서 하면 새 카드가 한 프레임 먼저 그려진다)
   const [prev, setPrev] = useState({ top, turnKey });
@@ -50,11 +53,11 @@ export function OpponentStack({
   // 아래 층 — 맨 위 다음 차례부터(가까운 층이 먼저), 순위가 정해진 사람은 뺀다
   const at = sides.indexOf(top);
   const rest = at < 0 ? sides.filter(s => s !== top) : [...sides.slice(at + 1), ...sides.slice(0, at)];
-  const layers = sides.length >= 3 ? rest.filter(s => !isFinished(gameState, s)).slice(0, MAX_LAYERS) : [];
+  const layers = sides.length >= (gameState.squads ? 2 : 3) ? rest.filter(s => !isFinished(gameState, s)).slice(0, MAX_LAYERS) : [];
   const n = layers.length;
 
   return (
-    <div className="pstack" style={{ ['--layers' as string]: n }}>
+    <div className="pstack" data-at={edge} style={{ ['--layers' as string]: n }}>
       {/* 아래 층 — 맨 아래(먼 층)부터 그려 가까운 층이 위에 온다 */}
       {[...layers].reverse().map(s => {
         const i = layers.indexOf(s) + 1;

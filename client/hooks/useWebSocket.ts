@@ -164,7 +164,8 @@ export interface UseWebSocketReturn {
   chooseSkill: (animal: Animal, target?: SideId, ally?: SideId) => void;
   passSkill: () => void;
   /** 도토리 축제 — 후보 셋 중 하나를 고른다 */
-  pickAcorn: (id: string) => void;
+  /** choice — 대상을 고르는 팀전 전용 카드만 */
+  pickAcorn: (id: string, choice?: { squad?: SquadId; ally?: SideId }) => void;
   /** 도토리 축제 — 그 칸의 후보를 다시 뽑는다 */
   rerollAcorn: (slot: number) => void;
   /** 시연 모드의 [계속 ▶] — 시연 방이 아니면 서버가 무시한다 */
@@ -568,7 +569,7 @@ export function useWebSocket(): UseWebSocketReturn {
   }, [send]);
 
   const passSkill = useCallback(() => send({ type: 'passSkill' }), [send]);
-  const pickAcorn = useCallback((id: string) => send({ type: 'pickAcorn', id }), [send]);
+  const pickAcorn = useCallback((id: string, choice?: { squad?: SquadId; ally?: SideId }) => send({ type: 'pickAcorn', id, ...choice }), [send]);
   const rerollAcorn = useCallback((slot: number) => send({ type: 'rerollAcorn', slot }), [send]);
   const demoContinue = useCallback(() => send({ type: 'demoContinue' }), [send]);
   const demoScene = useCallback((key: string) => send({ type: 'demoScene', key }), [send]);

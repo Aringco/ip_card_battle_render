@@ -5,6 +5,7 @@ import type { ClientGameState, SideId } from 'shared';
 import { ANIMALS } from 'shared';
 import { ANIMAL_INFO } from '@/lib/animals';
 import { FINISH_WORD, sideColor, sideName } from '@/lib/individual';
+import { groupBySquad, squadColor, squadName } from '@/lib/squads';
 import { BoardFrame } from '@/components/ui/BoardFrame';
 import { LOBBY_ASSETS } from '@/lib/lobbyAssets';
 import { PLAY_ASSETS } from '@/lib/playAssets';
@@ -62,19 +63,24 @@ export function IndividualEndScreen({
 
   const myRank = mySide !== null ? gameState.teams[mySide]?.finish?.rank ?? null : null;
   const iWon = myRank === 1;
-  const topRows = rows.filter(r => r.rank === 1);
-  const tied = topRows.length > 1;
+  // 강화전 팀전 — 순위는 팀의 것이다(팀원은 모두 같은 순위). 공동 1위도 팀으로 센다
+  const squads = gameState.squads;
+  const groups = groupBySquad(gameState, rows.map(r => r.side));
+  const topNames = squads
+    ? groups.filter(g => squads[g.squad!]!.finish?.rank === 1).map(g => squadName(g.squad!))
+    : rows.filter(r => r.rank === 1).map(r => sideName(gameState, r.side));
+  const tied = topNames.length > 1;
   const turnLimit = Object.values(gameState.teams).some(t => t.finish?.reason === 'turnLimit');
 
   const winnerText = inProgress
     ? myRank === null ? '게임에서 나왔어요' : `${myRank}위 — 게임에서 나왔어요`
     : mySide === null || myRank === null
       ? tied
-        ? `공동 1위 — ${topRows.map(r => sideName(gameState, r.side)).join(', ')}`
-        : `1위 — ${sideName(gameState, topRows[0]?.side ?? gameState.startingTeam)}`
+        ? `공동 1위 — ${topNames.join(', ')}`
+        : `1위 — ${topNames[0] ?? sideName(gameState, gameState.startingTeam)}`
       : iWon
-        ? tied ? '공동 1위! 승리!' : '1위! 승리!'
-        : `${myRank}위 — 패배`;
+        ? tied ? '공동 1위! 승리!' : squads ? '우리 팀 1위! 승리!' : '1위! 승리!'
+        : `${squads ? '우리 팀 ' : ''}${myRank}위 — 패배`;
   const reasonText = inProgress
     ? '남은 사람들의 판은 계속되고 있어요 — 나온 순간까지의 순위표예요'
     : turnLimit ? '제한 턴 종료 — 남은 사람은 체력순으로 순위를 정했어요' : '순위가 모두 정해졌어요';
@@ -144,7 +150,35 @@ export function IndividualEndScreen({
             <img src={LOBBY_ASSETS.iconRank} alt="" aria-hidden className="board-crest" draggable={false} />
             <p className="text-center text-base font-bold text-board-ink mb-3">순위표</p>
             <div className="flex flex-col gap-1.5">
-              {rows.map(r => {
+              {squads && groups.map(({ squad, sides }) => {
+                const { finish, gauge, gaugeMax } = squads[squad!]!;
+                return (
+                  <table key={squad} className="sq-result" data-first={finish?.rank === 1 || undefined} style={{ ['--sq' as string]: squadColor(squad!) }}>
+                    <thead>
+                      <tr>
+                        <th>{finish ? `${finish.rank}위` : '진행 중'} · {squadName(squad!)} <small>게이지 {gauge}/{gaugeMax}</small></th>
+                        <th>쓰러뜨림</th>
+                        <th>쓰러짐</th>
+                        <th>목표 달성</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sides.map(s => {
+                        const { kills = 0, downs = 0, reaches = 0 } = gameState.teams[s].stats ?? {};
+                        return (
+                          <tr key={s}>
+                            <td><i style={{ backgroundColor: sideColor(gameState, s) }} aria-hidden />{sideName(gameState, s)}{s === mySide && ' (나)'}</td>
+                            <td>{kills}</td>
+                            <td>{downs}</td>
+                            <td>{reaches}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                );
+              })}
+              {!squads && rows.map(r => {
                 const mine = r.side === mySide;
                 return (
                   <div

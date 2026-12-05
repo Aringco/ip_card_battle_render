@@ -2,16 +2,16 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import type { AcornOwned, AcornSide, AcornTier, ClientGameEvent, ClientGameState, SideId } from 'shared';
-import { ACORN_FLY_AT, ACORN_FLY_MS, ACORN_FAMILY_NAME, ACORN_PICK_SEC, ACORN_TIER_NAME, ACORN_TIER_SKIN, acornCard, acornCardLines, acornSkinOf, acornSummary } from 'shared';
-import { AcornGlyph } from '@/lib/acornIcons';
+import type { AcornOwned, AcornSide, AcornTier, ClientGameEvent, ClientGameState, SideId, SquadId } from 'shared';
+import { ACORN_FLY_AT, ACORN_FLY_MS, ACORN_PICK_SEC, ACORN_TIER_NAME, ACORN_TIER_SKIN, acornCard, acornSkinOf, acornSummary } from 'shared';
+import { acornTargets } from '@/lib/squads';
 import { AcornCard, CardBack } from './AcornCard';
 import { AcornIcon } from '@/components/ui/AcornIcon';
 import { playRandomSound } from '@/lib/sounds';
 import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
-/** 고른 카드가 자리에 들어오는 연출 길이(승격 연출 2.6초 + 다 드러난 카드를 1초 보여 주고 닫힘 0.4초 —
- *  2026-11-07, 그 전 3.2초는 드러나자마자 닫혀 연출이 끊긴 것처럼 보였다). CSS .acorn-shelf-dim의 acornShelfOut 지연과 짝이다 */
+/** 고른 카드가 자리에 들어오는 연출 길이(승격 연출 2.6초 + 다 드러난 카드를 1초 보여 주고 닫힘 0.5초 —
+ *  2026-11-07, 그 전 3.2초는 드러나자마자 닫혀 연출이 끊긴 것처럼 보였다). 닫히기 시작은 ACORN_FLY_AT(카드가 빛으로 뭉치는 순간) */
 export const ACORN_GET_MS = 4000;
 // 빛이 걷히는 경계선을 따라 튀는 불꽃 — 자리 · 방향 · 길이를 정해 둔다(렌더마다 무작위면 매번 모양이 튄다)
 const RISE_SPARKS = Array.from({ length: 12 }, (_, i) => ({
@@ -43,7 +43,8 @@ interface Props {
   /** 직전 액션의 연출이 도는 중 — 고르기 창은 연출이 끝난 뒤에 뜬다 */
   settling: boolean;
   paused: boolean;
-  onPick: (id: string) => void;
+  /** choice — 대상을 고르는 팀전 전용 카드만 */
+  onPick: (id: string, choice?: { squad?: SquadId; ally?: SideId }) => void;
   /** 그 칸의 후보를 다시 뽑는다(칸마다 축제에 한 번) */
   onReroll: (slot: number) => void;
 }
@@ -60,6 +61,7 @@ export function AcornLayer({ state, me, events, turnDeadline, settling, paused, 
   const offer = acorn?.offer ?? null;
   const [sent, setSent] = useState<string | null>(null);
   const [chosen, setChosen] = useState<string | null>(null);
+  const [target, setTarget] = useState(0);
   // 리롤을 보냈지만 서버 답이 아직인 칸 — 두 번 누르지 않게 그 사이에도 잠근다
   const [rerolling, setRerolling] = useState<number[]>([]);
   const [getting, setGetting] = useState<{ id: string; tier: AcornTier; key: number } | null>(null);
@@ -158,10 +160,14 @@ export function AcornLayer({ state, me, events, turnDeadline, settling, paused, 
     layer = <AcornShelf key={getting.key} title="도토리 카드 획득!" owned={owned} incoming={getting} />;
   } else if (showPicker && offer && myOptions) {
     const rerolled = offer.rerolled?.[me ?? ''];
+    const targets = chosen ? acornTargets(state, me!, chosen) : [];
     const pick = (id: string) => {
-      if (chosen !== id) return setChosen(id);
+      if (chosen !== id) {
+        setTarget(0);
+        return setChosen(id);
+      }
       setSent(id);
-      onPick(id);
+      onPick(id, targets[target]?.choice);
     };
     layer = (
       <div className="acorn-picker" role="dialog" aria-label="도토리 카드 고르기">
@@ -171,7 +177,18 @@ export function AcornLayer({ state, me, events, turnDeadline, settling, paused, 
             도토리 축제! <b data-tier={offer.tier}>{ACORN_TIER_NAME[offer.tier]}</b>
           </span>
         </div>
-        <p className="acorn-picker-sub">카드 한 장을 고르세요 — 이번 판 동안 계속 적용돼요</p>
+        <p className="acorn-picker-sub">
+          {targets.length > 1 ? (
+            <>
+              누구에게 쓸까요?
+              {targets.map((t, i) => (
+                <button key={t.name} type="button" className="acorn-target" aria-pressed={i === target} style={{ ['--sq' as string]: t.color }} onClick={() => setTarget(i)}>
+                  {t.name}
+                </button>
+              ))}
+            </>
+          ) : '카드 한 장을 고르세요 — 이번 판 동안 계속 적용돼요'}
+        </p>
         <div className="acorn-picker-row">
           {myOptions.map((id, i) => {
             const used = !!rerolled?.[i] || rerolling.includes(i);

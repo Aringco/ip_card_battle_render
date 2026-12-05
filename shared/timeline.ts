@@ -30,6 +30,14 @@ export const TICK_DUR = 1000;
 /** 한 사람의 "n위 확정!" 알림 — 한 기술에서 둘이 정해지면 차례로 하나씩 띄운다 */
 export const RANK_BANNER_DUR = 1700;
 
+// ── 강화전 팀전(state.squads)
+/** 쓰러지거나 채운 순간 — 팀 게이지가 움직이고, 체력이 시작값으로 돌아가고, 카드가 휴식으로 뒤집힌다 */
+export const SQUAD_GAUGE_DUR = 1600;
+/** 휴식이 하나 줄어드는 순간(건너뛴 차례 · 채움의 덤) */
+export const SQUAD_REST_DUR = 900;
+/** 차례 순서 룰렛 — 판을 시작할 때와 도토리 카드로 순서를 다시 정할 때 */
+export const ORDER_ROULETTE_MS = 6000;
+
 // ── 도토리 축제
 /** 축제 규칙 안내 배너 — 두 줄이라 다른 배너보다 조금 더 오래 보여준다. 첫 도토리 카드 고르기 앞에도 뜬다 */
 export const FESTIVAL_START_INFO_DUR = 2600;

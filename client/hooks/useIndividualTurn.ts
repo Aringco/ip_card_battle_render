@@ -5,6 +5,7 @@ import type { AnimationState, PlayerEmoticon } from '@/hooks/useAnimationQueue';
 import type { ReceivedEmote } from '@/hooks/useWebSocket';
 import { isFinished, withDisplayedFinish } from '@/lib/individual';
 import { canUseSkill, withDisplayedHp, withDisplayedTeams } from '@/lib/skills';
+import { withDisplayedSquads } from '@/lib/squads';
 
 /**
  * 개인전(강화전 팀전 포함) 화면의 차례 판단 — PC IndividualLayout · 폰 MobileIndividualLayout이 함께 쓴다.
@@ -14,7 +15,10 @@ import { canUseSkill, withDisplayedHp, withDisplayedTeams } from '@/lib/skills';
  */
 export function useIndividualTurn(serverState: ClientGameState, animState: AnimationState, mySide: SideId | null, playerId: string | null) {
   // 순위("n위 · 탈락")는 그 "n위 확정!" 연출이 재생된 뒤에야 보인다 — 화면은 모두 이 가린 상태를 읽는다
-  const gameState = useMemo(() => withDisplayedFinish(serverState, animState.hiddenFinish), [serverState, animState.hiddenFinish]);
+  const gameState = useMemo(
+    () => withDisplayedSquads(withDisplayedFinish(serverState, animState.hiddenFinish), animState.displayedSquads),
+    [serverState, animState.hiddenFinish, animState.displayedSquads],
+  );
   const observer = mySide === null || isFinished(gameState, mySide);
   // ⚠️ 화면상 차례(displayedActiveTeam)는 훅이 gameState 없이 마운트되면 초기값이 'A'다(팀전의 첫 편). 개인전에는 그런 편이 없으므로
   //    재접속으로 들어온 첫 렌더에는 서버가 알려준 차례로 대신한다 — 안 그러면 없는 편의 경험치를 읽다가 터진다.
@@ -45,7 +49,7 @@ export function useIndividualTurn(serverState: ClientGameState, animState: Anima
     hpState: withDisplayedHp(viewState, animState.displayedHp),
     boardTurnGlow: isMyPlayerTurn && !choiceStageVisible,
     myTeamChoosing: !observer && choiceStageVisible && gameState.pendingChoice === mySide,
-    /** 지금 순위가 정해지거나 공격받는 사람 — 그 순간 화면에 세워야 한다(useRightOpponent) */
+    /** 지금 순위가 정해지거나 공격받는 사람 — 그 순간 화면에 세워야 한다(useTopCard) */
     forcedSide: animState.finisher?.side ?? animState.rankBanner?.team ?? animState.attackFocus,
   };
 }

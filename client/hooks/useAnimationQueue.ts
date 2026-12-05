@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Animal, ClientGameEvent, ClientGameState, EnhanceStatus, FinishReason, Place, StackedCard, SideId } from 'shared';
+import type { Animal, ClientGameEvent, ClientGameState, EnhanceStatus, FinishReason, Place, SquadId, StackedCard, SideId, TeamState } from 'shared';
 import {
   ATTACK_FOCUS_LINGER_MS, COLLECT_FLING_DUR, COLLECT_GROUP_GAP, EFFECT_DUR, EMPTY_GAP, FESTIVAL_DUR, FESTIVAL_START_INFO_DUR, RANK_BANNER_DUR,
-  SHAKE_CHECK_DUR, SWEEP_BANNER_DUR, SWEEP_CARD_STEP, SWEEP_TAIL, TICK_DUR, TIGER_HIT_DUR, TIGER_RECOIL_DUR,
+  SHAKE_CHECK_DUR, SQUADS, SQUAD_GAUGE_DUR, SQUAD_REST_DUR, SWEEP_BANNER_DUR, SWEEP_CARD_STEP, SWEEP_TAIL, TICK_DUR, TIGER_HIT_DUR, TIGER_RECOIL_DUR,
 } from 'shared';
-import { ANIMALS, FINISHER_BURST_MS, FINISHER_GATHER_MS, cloneEnhanceStatus, finisherLeadMs, finisherTargets, losesAtZero, planDraws } from 'shared';
+import { ANIMALS, ORDER_ROULETTE_MS, FINISHER_BURST_MS, FINISHER_GATHER_MS, cloneEnhanceStatus, finisherLeadMs, finisherTargets, losesAtZero, planDraws } from 'shared';
 import { ANIMAL_INFO } from '@/lib/animals';
 import { SKILL_TITLE } from '@/lib/skillInfo';
 import { pickSfx, playRandomSound, playRandomSoundSequence, playSfxSrc, playSoundClip } from '@/lib/sounds';
@@ -201,7 +201,7 @@ export interface AnimationState {
   tigerRecoil: { attackerTeam: SideId } | null;
   /**
    * 지금 공격당하는 사람(개인전 3명+ — 특허랑이가 노린 상대, 2026-11-30 요청). 공격이 시작될 때부터 맞은 뒤 체력이 깎이는 것까지(ATTACK_FOCUS_LINGER_MS) —
-   * 판의 오른쪽 칸이 잠깐 그 사람으로 바뀐다(useRightOpponent의 forced). 서버 연출 유예(settleTiming)도 그만큼 기다린다
+   * 판의 오른쪽 칸이 잠깐 그 사람으로 바뀐다(useTopCard의 forced). 서버 연출 유예(settleTiming)도 그만큼 기다린다
    */
   attackFocus: SideId | null;
   tigerImpact: boolean;
@@ -237,11 +237,19 @@ export interface AnimationState {
   isSettling: boolean; // 이번 액션의 정산 연출이 아직 재생 중인지
   decisiveHit: { winner: SideId } | null; // 체력 즉시 승패를 만든 그 행동 — "결정타!" 강조용
   finisher: { id: number; side: SideId; heal: boolean } | null; // 판을 끝낼 체력 변화 직전 — 그 체력 막대가 커지고 빛이 모였다 터진다(FinisherLayer). heal = 회복으로 끝내는 판(초록 빛)
+  orderSpin: boolean; // 강화전 팀전 — 차례 순서 룰렛이 도는 중(순서를 다시 정한 카드)
   rankBanner: RankBanner | null; // 개인전 — 한 사람의 순위가 정해진 순간 "n위 확정!" 알림
   // 개인전 — 이번 액션에서 순위가 정해졌지만 그 "n위 확정!"이 아직 재생되지 않은 편. 화면은 이 편들의 finish(n위 · 탈락)를 가린다
   // (lib/individual.ts의 withDisplayedFinish) — 서버 진실을 그대로 그리면 체력이 0으로 내려가는 연출보다 먼저 "탈락"이 붙었다.
   hiddenFinish: readonly SideId[];
   sweepBanner: SweepBannerInfo | null; // 싹쓸이 — "싹쓸이!" + 보너스 경험치 알림
+  displayedSquads: DisplayedSquads | null; // 강화전 팀전 — 팀 게이지 · 휴식의 연출 전 값(null이면 서버 값 그대로)
+}
+
+/** 강화전 팀전 — 화면에 보일 팀 게이지와 사람마다 남은 휴식(lib/squads.ts의 withDisplayedSquads가 끼워 넣는다) */
+export interface DisplayedSquads {
+  gauges: Partial<Record<SquadId, number>>;
+  rests: Record<SideId, Pick<TeamState, 'rest' | 'restKind'>>;
 }
 
 /** 개인전 — 순위가 정해진 사람과 그 사유(RankedBanner가 그린다). */
@@ -250,6 +258,8 @@ export interface RankBanner {
   team: SideId;
   rank: number;
   reason: FinishReason;
+  /** 강화전 팀전 — 팀의 순위가 정해졌다(team은 그 팀의 첫 사람) */
+  squad?: SquadId;
 }
 
 const EMPTY_SCORE_MAP = new Map<string, number>() as ReadonlyMap<string, number>;
@@ -294,6 +304,23 @@ const DESPAIR_LINGER_MS = 800;
 
 let floatIdCounter = 0;
 
+/** 팀의 순위 사유 → 순위 알림의 사유(서버 squads.ts의 MEMBER_REASON과 같다) */
+const SQUAD_FINISH_REASON = { full: 'win', wiped: 'out', forfeit: 'forfeit', last: 'last' } as const;
+
+/** 강화전 팀전 — squadGauge마다 그 순간 움직인 체력(시작값으로 되돌림 · 그때 든 팀원 회복). 직전 이벤트의 hpAfter와의 차이다 */
+function squadHpChanges(events: readonly ClientGameEvent[], before: ClientGameState | null): Map<ClientGameEvent, Array<{ side: SideId; delta: number }>> {
+  const out = new Map<ClientGameEvent, Array<{ side: SideId; delta: number }>>();
+  let hp: Record<SideId, number> = before ? Object.fromEntries(Object.entries(before.teams).map(([s, t]) => [s, t.hp])) : {};
+  for (const ev of events) {
+    if (!('hpAfter' in ev) || !ev.hpAfter) continue;
+    if (ev.type === 'squadGauge') {
+      out.set(ev, Object.entries(ev.hpAfter).map(([side, v]) => ({ side, delta: v - (hp[side] ?? v) })).filter(c => c.delta !== 0));
+    }
+    hp = ev.hpAfter;
+  }
+  return out;
+}
+
 export function useAnimationQueue(
   lastEvents: ClientGameEvent[],
   gameState: ClientGameState | null,
@@ -331,6 +358,7 @@ export function useAnimationQueue(
   const [newCardId, setNewCardId] = useState<number | null>(null);
   const [decisiveHit, setDecisiveHit] = useState<{ winner: SideId } | null>(null);
   const [finisher, setFinisher] = useState<{ id: number; side: SideId; heal: boolean } | null>(null);
+  const [orderSpin, setOrderSpin] = useState(false);
   const [rankBanner, setRankBanner] = useState<RankBanner | null>(null);
   const [sweepBanner, setSweepBanner] = useState<SweepBannerInfo | null>(null);
   // 실제 서버 경험치(gameState.teams[t].exp)는 페어가 맞는 즉시 반영되지만, 화면에는 그
@@ -363,6 +391,8 @@ export function useAnimationQueue(
   // 개인전 — 순위가 정해진 편의 finish를 그 "n위 확정!" 연출 순간까지 가린다(체력 가림과 같은 렌더 도중 동기 보정 — 2026-10-31,
   // "승/패가 선반영된다"). 연출이 하나씩 풀고 타임라인 끝에서 비운다.
   const [hiddenFinish, setHiddenFinish] = useState<readonly SideId[]>(EMPTY_SIDES);
+  // 강화전 팀전 — 게이지 · 휴식도 그 연출 순간까지 이번 액션 전 값으로(위 statusPatch와 같은 방식)
+  const [squadPatch, setSquadPatch] = useState<DisplayedSquads | null>(null);
   const [dotPulse, setDotPulse] = useState<ReadonlyMap<SideId, DotPulse>>(EMPTY_DOT_PULSE_MAP);
   // "화면에 지금 그려야 하는 카드"를 실제 서버 진실(gameState.stacks)과 분리해서 관리한다.
   // 서버는 액션이 끝나는 즉시 최종 상태(수집으로 카드가 사라진 상태)를 보내오지만,
@@ -443,7 +473,7 @@ export function useAnimationQueue(
       }
       // 카드 강화 — 실용신양이 무작위 카드에 준 경험치(Lv.6+는 레벨)도 그 효과 연출 순간에 드러낸다(Pass 1.6)
       if (ev.type === 'skillApplied' && ev.randomExp) {
-        const key = deltaKeyOf(ev.team, ev.randomExp.animal);
+        const key = deltaKeyOf(ev.ally ?? ev.team, ev.randomExp.animal);
         newCredits[key] = (newCredits[key] ?? 0) + ev.randomExp.amount;
       }
       // 도토리 카드 — 기술을 쓸 때 그 카드에 붙은 경험치도 효과 연출 순간에
@@ -474,7 +504,9 @@ export function useAnimationQueue(
     lastEvents.forEach(ev => {
       if (ev.type !== 'skillApplied' || ev.level <= 0) return;
       const opp = ev.target ?? Object.keys(ev.hpAfter).find(s => s !== ev.team);
-      hpCredits[ev.team] = (hpCredits[ev.team] ?? 0) + ev.myHpDelta - (ev.reflected ?? 0);
+      const to = ev.ally ?? ev.team; // 강화전 팀전 — 이로운 몫은 고른 아군의 것이다
+      hpCredits[to] = (hpCredits[to] ?? 0) + ev.myHpDelta;
+      hpCredits[ev.team] = (hpCredits[ev.team] ?? 0) - (ev.reflected ?? 0);
       if (opp !== undefined) hpCredits[opp] = (hpCredits[opp] ?? 0) + ev.oppHpDelta;
       // 도토리 카드의 쓰러짐 방지 · 위기 회복도 같은 순간에
       for (const r of ev.rescue ?? []) hpCredits[r.side] = (hpCredits[r.side] ?? 0) + r.amount;
@@ -485,9 +517,14 @@ export function useAnimationQueue(
       hpCredits[ev.team] = (hpCredits[ev.team] ?? 0) + (ev.kind === 'bleed' ? -ev.amount : ev.amount);
       for (const r of ev.rescue ?? []) hpCredits[r.side] = (hpCredits[r.side] ?? 0) + r.amount;
     });
+    // 강화전 팀전 — 쓰러지거나 채운 사람의 체력이 시작값으로 돌아가는 것도 게이지가 움직이는 순간에
+    for (const [ev, changes] of squadHpChanges(lastEvents, prevGameStateRef.current)) {
+      if (ev.type === 'squadGauge') for (const c of changes) hpCredits[c.side] = (hpCredits[c.side] ?? 0) + c.delta;
+    }
     setPendingHpCredit(hpCredits);
     // 이번 액션에서 정해진 순위 — 그 연출 전까지 가린다
-    const rankedSides = lastEvents.flatMap(ev => (ev.type === 'ranked' ? [ev.team] : []));
+    const rankedSides = lastEvents.flatMap(ev =>
+      ev.type === 'ranked' ? [ev.team] : ev.type === 'squadFinished' ? (gameState?.squads?.[ev.squad]?.sides ?? []) : []);
     setHiddenFinish(rankedSides.length > 0 ? rankedSides : EMPTY_SIDES);
 
     // 배율·추가 뽑기 — 이번 액션의 기술 효과가 바꾸기 **전** 값을 편마다 되돌려 둔다.
@@ -501,7 +538,7 @@ export function useAnimationQueue(
       const patch: Record<SideId, DisplayedTeamPatch> = {};
       for (const side of Object.keys(gameState.teams)) {
         const now = gameState.teams[side];
-        const queued = effects.filter(e => e.team === side).reduce((n, e) => n + e.extraDrawsQueued, 0);
+        const queued = effects.filter(e => (e.ally ?? e.team) === side).reduce((n, e) => n + e.extraDrawsQueued, 0);
         const mult = prevState?.teams[side]?.pendingMultiplier ?? now.pendingMultiplier;
         // 특허랑이 Lv.Max가 이 편의 추가 뽑기를 걷었으면 지금 값(0)이 아니라 걷기 전 값을 보인다 — 발톱이 닿는 순간 걷는다(아래 Pass 1.6)
         const purged = effects.find(e => e.purged && (e.target ?? Object.keys(e.hpAfter).find(s => s !== e.team)) === side)?.purged;
@@ -515,8 +552,15 @@ export function useAnimationQueue(
       setTeamPatch({});
     }
     // 지속 효과 묶음 — 이번 액션에 그것을 바꾸는 이벤트가 있으면 직전 서버 값으로 가린다(지속 효과만 든 액션도 있다 — 턴 마치기)
-    const touchesStatus = lastEvents.some(e => (e.type === 'skillApplied' && e.status) || e.type === 'enhanceTick');
+    const touchesStatus = lastEvents.some(e => (e.type === 'skillApplied' && e.status) || e.type === 'enhanceTick' || e.type === 'squadGauge');
     setStatusPatch(touchesStatus && prevState?.enhance ? cloneEnhanceStatus(prevState.enhance) : null);
+    const touchesSquads = lastEvents.some(e => e.type === 'squadGauge' || e.type === 'restReduced' || e.type === 'restSkipped' || e.type === 'squadFinished');
+    setSquadPatch(touchesSquads && prevState?.squads
+      ? {
+          gauges: Object.fromEntries(Object.entries(prevState.squads).map(([id, s]) => [id, s!.gauge])),
+          rests: Object.fromEntries(Object.entries(prevState.teams).map(([s, t]) => [s, { rest: t.rest, restKind: t.restKind }])),
+        }
+      : null);
   }
   // ⚠️ 위 블록이 "직전 서버 상태"로 읽으므로 블록 **뒤에서** 갱신한다.
   prevGameStateRef.current = gameState;
@@ -551,6 +595,7 @@ export function useAnimationQueue(
     setPendingHpCredit({});
     setTeamPatch({});
     setStatusPatch(null);
+    setSquadPatch(null);
     setDotPulse(EMPTY_DOT_PULSE_MAP);
     setHiddenFinish(EMPTY_SIDES);
     // ⚠️ **좌절 이모티콘(persist)은 여기서도 걷어야 한다.** 그것만 제거 타이머가 없어
@@ -587,6 +632,13 @@ export function useAnimationQueue(
         return next;
       });
     }, HP_PULSE_DUR);
+  };
+
+  /** 이 사람의 카드를 그동안 맨 위에 세운다(판의 왼쪽 · 오른쪽 칸 — useTopCard의 forced) */
+  const focusFor = (side: SideId, ms: number) => {
+    const id = ++floatIdCounter;
+    setAttackFocus({ side, id });
+    sched(() => setAttackFocus(prev => (prev?.id === id ? null : prev)), ms);
   };
 
   const CAPTION_DUR: Record<CaptionItem['tier'], number> = { pair: 800, effect: 950 };
@@ -690,6 +742,7 @@ export function useAnimationQueue(
     setDecisiveHit(null);
     setFinisher(null);
     setRankBanner(null);
+    setOrderSpin(false);
     setSweepBanner(null);
     // pendingExpCredit는 이제 이 이펙트가 아니라 렌더 도중(위쪽 lastEventsForCreditRef
     // 블록)에 이미 이번 액션의 정답값으로 동기 반영돼 있다 — 여기서 다시 건드리지 않는다.
@@ -1244,6 +1297,8 @@ export function useAnimationQueue(
         // 특허랑이의 대상은 서버가 알려준 값을 그대로 쓴다(개인전). 팀전 이벤트에는 target이 없으니
         // 이벤트가 알려주는 편 중 나 아닌 쪽이 상대다 — 화면이 "반대편"을 스스로 뒤집어 구하지 않는다.
         const opp: SideId = skillEv.target ?? Object.keys(skillEv.hpAfter).find(s => s !== team) ?? team;
+        // 이로운 효과를 받는 사람 — 강화전 팀전은 고른 아군, 그 밖에는 쓴 사람
+        const to: SideId = skillEv.ally ?? team;
         // 판을 끝내는 기술이면 마무리 연출이 그 소리(특허랑이 발톱)를 터지는 순간에 맞춰 이미 틀었다
         const finishing = playFinisherBefore(skillEv);
         const at = cursor;
@@ -1256,7 +1311,7 @@ export function useAnimationQueue(
         // 문구를 써야 한다(다른 곳에서 문구를 바꾸면 여기도 맞춰야 함).
         const effectParts: string[] = [];
         if (extraDrawsQueued > 0) effectParts.push(`다음 턴 카드 +${extraDrawsQueued}회`);
-        if (myHpDelta > 0) effectParts.push(`내 체력 +${myHpDelta}`);
+        if (myHpDelta > 0) effectParts.push(`${skillEv.ally ? '' : '내 '}체력 +${myHpDelta}`);
         if (oppHpDelta < 0) effectParts.push(`상대 체력 ${oppHpDelta}`);
         if (animal === 'mermaid') effectParts.push(`다음 행동 ×${multiplierAfter}`);
         if (skillEv.oppMultiplierCut) effectParts.push(`상대 배율 -${skillEv.oppMultiplierCut}`);
@@ -1284,7 +1339,8 @@ export function useAnimationQueue(
         if (skillEv.healCutUsed) effectParts.push(`(회복 -${skillEv.healCutUsed}% 적용)`);
         if (skillEv.shieldCutUsed) effectParts.push(`(보호막 -${skillEv.shieldCutUsed}% 적용)`);
         const overText = skillEv.overMultiplier ? `Max ×${skillEv.overMultiplier}! ` : '';
-        addCaption(`${skillEv.pair ? '페어 효과! ' : ''}${overText}${effectParts.join(', ')}`, 'effect', at, { team });
+        const toText = skillEv.ally ? `${gameState?.teamNames[skillEv.ally] ?? '팀원'}에게 ` : '';
+        addCaption(`${skillEv.pair ? '페어 효과! ' : ''}${toText}${overText}${effectParts.join(', ')}`, 'effect', at, { team });
 
         sched(() => {
           // 배율·추가 뽑기 가림을 이 효과만큼 푼다 — 마지막 효과면 통째로 걷어 서버 진실로 맞춘다(위 teamPatch)
@@ -1295,14 +1351,12 @@ export function useAnimationQueue(
           } else {
             setTeamPatch(prev => {
               const next = { ...prev };
-              const mine = next[team];
-              if (mine) {
-                next[team] = {
-                  // 디자인어는 배율을 키우고, 그 밖의 **고른** 기술은 배율을 소모한다(짝 효과는 건드리지 않는다)
-                  pendingMultiplier: animal === 'mermaid' ? multiplierAfter : skillEv.pair ? mine.pendingMultiplier : 1,
-                  pendingExtraDraws: mine.pendingExtraDraws + extraDrawsQueued,
-                };
+              // 디자인어는 받는 사람의 배율을 키우고, 그 밖의 **고른** 기술은 쓴 사람의 배율을 소모한다(짝 효과는 건드리지 않는다)
+              const multiplied = animal === 'mermaid' ? to : team;
+              if (next[multiplied] && !(skillEv.pair && animal !== 'mermaid')) {
+                next[multiplied] = { ...next[multiplied], pendingMultiplier: animal === 'mermaid' ? multiplierAfter : 1 };
               }
+              if (next[to]) next[to] = { ...next[to], pendingExtraDraws: next[to].pendingExtraDraws + extraDrawsQueued };
               const cut = skillEv.oppMultiplierCut;
               if (cut && next[opp]) next[opp] = { ...next[opp], pendingMultiplier: Math.max(1, next[opp].pendingMultiplier - cut) };
               // 특허랑이 Lv.Max — 상대의 배율 · 다음 턴 추가 뽑기를 이 순간 걷는다
@@ -1326,9 +1380,9 @@ export function useAnimationQueue(
           // 카드 강화 — 실용신양의 무작위 카드 경험치 · 레벨(Lv.6+)을 이제야 드러낸다(위 pendingExpCredit)
           const bonus = skillEv.randomExp;
           if (bonus) {
-            const key = deltaKeyOf(team, bonus.animal);
+            const key = deltaKeyOf(to, bonus.animal);
             setPendingExpCredit(prev => ({ ...prev, [key]: Math.max(0, (prev[key] ?? 0) - bonus.amount) }));
-            addFloat(`${SKILL_TITLE[bonus.animal]} +${bonus.amount}`, team, 'bonus');
+            addFloat(`${SKILL_TITLE[bonus.animal]} +${bonus.amount}`, to, 'bonus');
           }
           // 기술을 쓴 카드에 붙는 경험치(useExp · 도토리 expProc) — 실용신양 · 싹쓸이처럼 이 순간 떠오르고 그 칸이 번쩍인다(2026-11-07)
           const useGain = (skillEv.useExp ?? 0) + (skillEv.expProc ?? 0);
@@ -1349,21 +1403,23 @@ export function useAnimationQueue(
           const revealHp = () =>
             setPendingHpCredit(prev => {
               const next = { ...prev };
-              next[team] = (next[team] ?? 0) - myHpDelta;
+              next[to] = (next[to] ?? 0) - myHpDelta;
               next[opp] = (next[opp] ?? 0) - oppHpDelta;
               return next;
             });
           if (animal !== 'tiger') revealHp();
+          // 강화전 팀전 — 효과를 받는 아군의 카드를 그동안 맨 위에 세운다(더미 밑이면 연출이 갈 곳이 없다)
+          if (skillEv.ally) focusFor(skillEv.ally, EFFECT_DUR);
 
           if (animal === 'rabbit') {
             // 상표토끼 — 보드 여기저기서 토끼떼가 우르르 체력 구슬로 달려가는 연출
             playRandomSound('rabbit');
             if (myHpDelta > 0) {
-              pulseHp(team, 'gain');
+              pulseHp(to, 'gain');
               const flightId = ++floatIdCounter;
-              setRabbitFlights(prev => [...prev, { id: flightId, team }]);
+              setRabbitFlights(prev => [...prev, { id: flightId, team: to }]);
               sched(() => setRabbitFlights(prev => prev.filter(f => f.id !== flightId)), RABBIT_FLIGHT_DUR);
-              addFloat(`+${myHpDelta}`, team, 'bonus');
+              addFloat(`+${myHpDelta}`, to, 'bonus');
 
               // 토끼떼가 "상대"에게 압박을 주는 연출은 상대가 한 편뿐일 때만 성립한다 — 개인전(3명 이상)에서는
               // 누구를 압박하는 것인지 정해져 있지 않으므로 건너뛴다.
@@ -1377,14 +1433,12 @@ export function useAnimationQueue(
             playRandomSound('mermaid');
             setMermaidPopup({ team });
             sched(() => setMermaidPopup(null), MERMAID_POPUP_DUR);
-            addFloat(`×${multiplierAfter}`, team, 'bonus');
+            addFloat(`×${multiplierAfter}`, to, 'bonus');
           } else if (animal === 'tiger') {
             // 특허랑이 — 공격자 반동 + 피격자 슬래시/비네트, 양쪽 체력 구슬이 동시에 움직인다.
             // 개인전 3명+ — 맞는 사람을 판의 오른쪽에 세운다(공격 시작부터 체력이 깎인 뒤 여운까지 — attackFocus)
             if (multiSide) {
-              const fid = ++floatIdCounter;
-              setAttackFocus({ side: opp, id: fid });
-              sched(() => setAttackFocus(prev => (prev?.id === fid ? null : prev)), TIGER_RECOIL_DUR + TIGER_HIT_DUR + 80 + ATTACK_FOCUS_LINGER_MS);
+              focusFor(opp, TIGER_RECOIL_DUR + TIGER_HIT_DUR + 80 + ATTACK_FOCUS_LINGER_MS);
             }
             setTigerRecoil({ attackerTeam: team });
             sched(() => setTigerRecoil(null), TIGER_RECOIL_DUR);
@@ -1423,6 +1477,60 @@ export function useAnimationQueue(
     // 서버는 기술 → (그 기술로 정해진 순위) → 차례를 마칠 때의 출혈 · 회복 → (그것으로 정해진 순위) 순으로 싣는다(turnManager.advanceTurn).
     // 항복·나가기로 정해진 순위는 기술이 없는 갱신에 실려 오므로 위 재생과 무관하게 여기서 바로 돈다.
     {
+      const squadHp = squadHpChanges(lastEvents, null);
+      const nameOf = (side: SideId) => gameState?.teamNames[side] ?? '';
+      const setRest = (side: SideId, rest: number, restKind?: 'down' | 'reach') =>
+        setSquadPatch(prev => prev && { ...prev, rests: { ...prev.rests, [side]: { restKind: restKind ?? prev.rests[side]?.restKind, rest } } });
+      // 강화전 팀전 — 게이지 · 휴식 · 순서 · 팀 순위(길이는 shared/timeline.ts, 서버 settleTimelineMs와 같다). 재생했으면 true
+      const playSquadEvent = (ev: ClientGameEvent, squads: NonNullable<ClientGameState['squads']>): boolean => {
+        const at = cursor;
+        if (ev.type === 'squadGauge') {
+          const reach = ev.reason === 'reach';
+          const name = SQUADS.find(s => s.id === ev.squad)!.name;
+          addCaption(
+            // 누구인지는 그 사람의 카드가 보여 준다 — 닉네임까지 적으면 폰에서 줄 끝이 잘렸다
+            ev.guarded ? `${name} 게이지는 그대로` : `${name} 게이지 ${reach ? '+1' : '−1'}`,
+            'effect', at, { team: ev.side, durationOverride: SQUAD_GAUGE_DUR });
+          sched(() => {
+            focusFor(ev.side, SQUAD_GAUGE_DUR);
+            setSquadPatch(prev => prev && { ...prev, gauges: { ...prev.gauges, [ev.squad]: ev.gauge } });
+            setRest(ev.side, ev.rest, ev.reason);
+            if (ev.status) setStatusPatch(ev.status);
+            setPendingHpCredit(prev => {
+              const next = { ...prev };
+              for (const c of squadHp.get(ev) ?? []) next[c.side] = (next[c.side] ?? 0) - c.delta;
+              return next;
+            });
+          }, at);
+          cursor = at + SQUAD_GAUGE_DUR;
+        } else if (ev.type === 'restReduced') {
+          addCaption(`${nameOf(ev.by)}의 목표 달성 — 쉬는 팀원의 휴식이 줄었어요`, 'effect', at, { team: ev.by });
+          sched(() => ev.changes.forEach(c => setRest(c.side, c.rest)), at);
+          cursor = at + SQUAD_REST_DUR;
+        } else if (ev.type === 'restSkipped') {
+          addCaption(`${nameOf(ev.side)} 휴식 — ${ev.rest > 0 ? `${ev.rest}번 더 쉬어요` : '다음 차례에 돌아와요'}`, 'effect', at, { team: ev.side });
+          sched(() => {
+            focusFor(ev.side, SQUAD_REST_DUR);
+            setRest(ev.side, ev.rest);
+          }, at);
+          cursor = at + SQUAD_REST_DUR;
+        } else if (ev.type === 'orderChanged') {
+          addCaption('차례 순서가 바뀌었어요', 'effect', at);
+          sched(() => setOrderSpin(true), at);
+          cursor = at + ORDER_ROULETTE_MS;
+          sched(() => setOrderSpin(false), cursor);
+        } else if (ev.type === 'squadFinished') {
+          const sides = squads[ev.squad]?.sides ?? [];
+          const id = ++floatIdCounter;
+          sched(() => {
+            setRankBanner({ id, team: sides[0], squad: ev.squad, rank: ev.rank, reason: SQUAD_FINISH_REASON[ev.reason] });
+            setHiddenFinish(prev => prev.filter(s => !sides.includes(s)));
+            sched(() => setRankBanner(prev => (prev?.id === id ? null : prev)), RANK_BANNER_DUR);
+          }, at);
+          cursor = at + RANK_BANNER_DUR;
+        } else return false;
+        return true;
+      };
       for (const ev of lastEvents) {
         if (ev.type === 'ranked') {
           const at = cursor;
@@ -1439,6 +1547,7 @@ export function useAnimationQueue(
           cursor = at + RANK_BANNER_DUR;
           continue;
         }
+        if (gameState?.squads && playSquadEvent(ev, gameState.squads)) continue;
         if (ev.type !== 'enhanceTick') continue;
         const finishing = playFinisherBefore(ev);
         const at = cursor;
@@ -1556,6 +1665,8 @@ export function useAnimationQueue(
       setRabbitPressure(null);
       setHpPulse(EMPTY_HP_PULSE_MAP);
       setStatusPatch(null);
+      setSquadPatch(null);
+      setPendingHpCredit({}); // 반사 · 쓰러짐 방지의 몫은 따로 푸는 순간이 없다 — 남겨 두면 다음 액션까지 체력이 어긋나 보인다
       setDotPulse(EMPTY_DOT_PULSE_MAP);
       setHiddenFinish(EMPTY_SIDES);
     }, cursor);
@@ -1673,8 +1784,10 @@ export function useAnimationQueue(
     isSettling,
     decisiveHit,
     finisher,
+    orderSpin,
     rankBanner,
     hiddenFinish,
     sweepBanner,
+    displayedSquads: squadPatch,
   };
 }

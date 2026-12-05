@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import type { Animal, ClientGameState, SideId } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
 import { withDisplayedExp } from '@/lib/skills';
 import { finishLabel, sideColor, sideName } from '@/lib/individual';
+import { ribbonColor } from '@/lib/squads';
 import { ScorePanel } from './ScorePanel';
 import { PinIcon } from './PinIcon';
 import { HpDots } from './PlayerCard';
@@ -57,6 +59,18 @@ export function SelfPanel({
   const isMine = mySide === side;
   const isActive = animState.displayedActiveTeam === side && gameState.phase === 'playing';
   const finished = finishLabel(gameState, side);
+  const ribbon = card ? ribbonColor(gameState, side) : undefined;
+  // 강화전 팀전 — 쉬는 사람의 카드는 뒷면. 같은 사람을 보는 동안 바뀔 때만 뒤집힌다(새로 그린 카드는 곧바로 그 상태)
+  const { rest = 0, restKind } = gameState.teams[side] ?? {};
+  const resting = ribbon !== undefined && !finished && rest > 0 && animState.displayedActiveTeam !== side;
+  const [was, setWas] = useState({ resting, rest });
+  const [turn, setTurn] = useState<'back' | 'front' | undefined>();
+  const [ticked, setTicked] = useState(false);
+  if (was.resting !== resting || was.rest !== rest) {
+    if (was.resting !== resting) setTurn(resting ? 'back' : 'front');
+    setTicked(was.resting && resting);
+    setWas({ resting, rest });
+  }
 
   // 타이거·토끼 연출 — 공격한 쪽은 반동, 맞는 쪽은 충격. (왼쪽 패널이라 반동 방향은 팀전 A와 같다)
   const recoilClass = animState.tigerRecoil?.attackerTeam === side ? 'panel-recoil-a' : '';
@@ -67,6 +81,9 @@ export function SelfPanel({
     <div
       data-rabbit-target={anchors ? side : undefined}
       data-pcard-panel={card || undefined}
+      data-squad={ribbon && ''}
+      data-rest={resting ? restKind : undefined}
+      data-rest-turn={turn}
       className={`play-panel-body min-h-0 ${isActive ? 'play-panel-turn' : ''} ${recoilClass} ${hitShakeClass} ${rabbitPressureClass} transition-shadow ${
         finished ? 'ind-finished' : ''
       }`}
@@ -74,12 +91,20 @@ export function SelfPanel({
         // 지금 차례 표시(.play-panel-turn)가 읽는 색 — 사람마다 다르다
         ['--turn-ring' as string]: color,
         ['--pc' as string]: color,
+        ...(ribbon ? { ['--sq' as string]: ribbon } : {}),
         ['--turn-glow' as string]: `color-mix(in srgb, ${color} 38%, transparent)`,
         ['--panel-tint' as string]: `color-mix(in srgb, ${color} 16%, transparent)`,
       }}
     >
       {/* 핀이 있는 칸(상대 칸 · 펼친 카드)은 오른쪽 위 잎을 빼서 핀을 가리지 않게 */}
       {/* 흔들리던 잎 장식은 걷었다(2026-11-29 요청) */}
+      {resting && (
+        <div className="rest-back">
+          <span className="rest-back-name">{sideName(gameState, side)}</span>
+          <b key={rest} className="rest-back-count tabular-nums" data-tick={ticked || undefined}>{rest}</b>
+          <span className="rest-back-note">{restKind === 'reach' ? '목표 달성 · 쉬는 중' : '쓰러져 쉬는 중'}</span>
+        </div>
+      )}
 
       <div className="play-team-scroll relative z-[1] h-full min-h-0 flex flex-col gap-1.5 overflow-y-auto p-2">
         {/* 정보 카드 모양이면 한 줄로 — 칸이 좁아지면(세로로 긴 화면) "⭐ 나"가 다음 줄로 내려갔다(2026-11-29). 이름 상자가 줄어들며 말줄임 */}
@@ -90,7 +115,7 @@ export function SelfPanel({
             <span className="pcard-namebox" style={{ ['--pc' as string]: color }}>
               <span className="pcard-chip" aria-hidden />
               <span data-player-anchor={anchors ? `${side}:0` : undefined} className="pcard-name">
-                {isActive && <span aria-hidden>▶ </span>}
+                {isActive && !ribbon && <span aria-hidden>▶ </span>}
                 {sideName(gameState, side)}
               </span>
             </span>
@@ -109,7 +134,7 @@ export function SelfPanel({
           )}
           {isMine ? (
             <span className="inline-flex shrink-0 items-center gap-1 bg-white/80 text-amber-600 text-2xs font-bold px-2 py-0.5 rounded-full shadow-sm border border-amber-200">
-              <span aria-hidden>⭐</span> 나
+              <span aria-hidden>⭐</span> {ribbon ? <span className="sr-only">나</span> : '나'}
             </span>
           ) : opponent ? (
             pinned !== undefined && (

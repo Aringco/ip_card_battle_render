@@ -639,7 +639,7 @@ export function SkillChoiceBar({
             tapFocus={tapFocus}
             focused={focus === animal}
             onHover={tipFor(animal)}
-            className={`relative h-full ${flip === 'back' && cooling > 0 ? 'holo-flip-back' : uncooled ? 'holo-flip-front' : ''} ${demoAllowed === null && finishingMove(gameState, team, animal).finishes ? 'skill-card-lethal' : ''}`}
+            className={`relative h-full ${flip === 'back' && cooling > 0 ? 'holo-flip-back' : uncooled ? 'holo-flip-front' : ''} ${demoAllowed === null && finishingMove(gameState, team, animal).finishes ? `skill-card-lethal${gameState.squads && animal === 'rabbit' ? ' skill-card-reach' : ''}` : ''}`}
           >
             <button
               onFocus={!tapFocus ? e => { if (e.currentTarget.matches(':focus-visible')) setTip({ animal, el: e.currentTarget.closest('.holo-cell') as HTMLElement }); } : undefined}

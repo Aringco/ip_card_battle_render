@@ -1,6 +1,7 @@
 import type { ClientGameState } from 'shared';
 import type { RankBanner } from '@/hooks/useAnimationQueue';
 import { FINISH_WORD, sideColor, sideName } from '@/lib/individual';
+import { squadColor, squadName } from '@/lib/squads';
 
 /**
  * 개인전 — 한 사람의 순위가 정해진 순간 화면 가운데에 띄우는 "n위 확정!" 알림.
@@ -17,7 +18,7 @@ export function RankedBanner({
 }) {
   if (!banner) return null;
   const good = banner.reason === 'win' || banner.rank === 1;
-  const color = sideColor(gameState, banner.team);
+  const color = banner.squad ? squadColor(banner.squad) : sideColor(gameState, banner.team);
   return (
     <div
       key={banner.id}
@@ -27,7 +28,7 @@ export function RankedBanner({
       <span className="ranked-banner-rank">{banner.rank}위 확정!</span>
       <span className="ranked-banner-who">
         <span aria-hidden className="ranked-banner-chip" style={{ backgroundColor: color }} />
-        {sideName(gameState, banner.team)} · {FINISH_WORD[banner.reason]}
+        {banner.squad ? squadName(banner.squad) : sideName(gameState, banner.team)} · {FINISH_WORD[banner.reason]}
       </span>
     </div>
   );

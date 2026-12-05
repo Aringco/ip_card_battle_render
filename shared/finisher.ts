@@ -23,6 +23,7 @@ function changesHp(e: GameEvent): boolean {
 /**
  * 이벤트 번호 → 포커스할 편. 체력을 바꾼 마지막 이벤트 뒤에
  * - 개인전 순위(ranked — 체력 0 'out' · 승리선 'win')가 오면 그 사람,
+ * - 강화전 팀전에서 쓰러지거나 채운 사람(squadGauge)이 나오면 그 사람,
  * - 팀전 판 끝(gameEnd knockout)이 오면 체력이 0이 된 쪽(없으면 승리선에 닿은 쪽)이다.
  * 한 이벤트에는 하나만(같은 기술로 둘이 정해지면 먼저 정해진 사람).
  *
@@ -40,6 +41,7 @@ export function finisherTargets(events: readonly GameEvent[], zeroLoses = true):
     }
     if (last < 0 || out.has(last)) return;
     if (e.type === 'ranked' && (e.reason === 'out' || e.reason === 'win')) out.set(last, e.team);
+    else if (e.type === 'squadGauge') out.set(last, e.side);
     else if (e.type === 'gameEnd' && e.reason === 'knockout' && e.winner !== 'draw') {
       const hp = (events[last] as Extract<GameEvent, { type: 'skillApplied' | 'enhanceTick' }>).hpAfter ?? {};
       const winner = e.winner;

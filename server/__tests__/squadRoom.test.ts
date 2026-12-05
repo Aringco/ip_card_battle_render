@@ -1,5 +1,5 @@
 import type { ClientGameState, LobbyPlayer, ServerMessage } from 'shared';
-import { ENHANCE_SETTINGS } from 'shared';
+import { ENHANCE_SETTINGS, ORDER_ROULETTE_MS } from 'shared';
 import { Room } from '../room';
 
 /** 강화전 팀전의 방(docs/TEAM_ENHANCE_ROADMAP.md §7) — 팀 자리 · 시작 조건 · 일시정지 · 항복 투표 · 나간 자리의 봇 */
@@ -132,8 +132,28 @@ describe('게임 중', () => {
   function playing() {
     const r = makeRoom(four);
     start(r.room, four);
+    jest.advanceTimersByTime(ORDER_ROULETTE_MS);
     return r;
   }
+
+  it('차례 순서 룰렛이 도는 동안 판을 붙들어 둔다 — 시계는 가득 찬 채, 조작 · 일시정지 · 봇의 수는 그 뒤에', () => {
+    const { room, ws } = makeRoom(four);
+    start(room, four);
+    const s = lastState(ws.me);
+    expect(s.orderRouletteMs).toBe(ORDER_ROULETTE_MS);
+    expect(s.turnRemainingMs).toBeGreaterThanOrEqual(s.turnTotalMs + ORDER_ROULETTE_MS);
+    const first = s.memberIds[s.activeTeam][0];
+    room.handleDrawCard(first, 'house');
+    room.handlePauseRequest(first);
+    expect(lastState(ws.me)).toBe(s);
+    const watcher = ws[four.find(x => x !== first)!];
+    room.forfeit(first, true); // 봇이 이어받아도 룰렛이 끝나야 둔다
+    jest.advanceTimersByTime(ORDER_ROULETTE_MS);
+    expect(lastOf(watcher, 'actionResult')?.events.some(e => e.type === 'draw') ?? false).toBe(false);
+    jest.advanceTimersByTime(5000);
+    expect(lastOf(watcher, 'actionResult')!.events.some(e => e.type === 'draw')).toBe(true);
+    expect(lastState(watcher).orderRouletteMs).toBeUndefined();
+  });
 
   it('일시정지는 다른 팀에게만 묻고, 횟수는 팀이 함께 쓰며, 팀원이 풀 수 있다', () => {
     const { room, ws } = playing();
