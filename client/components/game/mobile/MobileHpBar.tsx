@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { ClientGameState, SideId } from 'shared';
-import { losesAtZero, startHpOf } from 'shared';
+import { losesAtZero, startHpOf, winsByReach } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
 import { hpForecastOf, hpForecastText } from '@/lib/hpForecast';
 import { isFinished } from '@/lib/individual';
@@ -90,6 +90,12 @@ export function MobileHpBar({
   const pctOf = (v: number) => Math.max(0, Math.min(100, (v / winHp) * 100));
   // 내 체력이 막대의 20% 아래면 붉게 깜빡인다(가득 찬 막대 = 승리선)
   const low = mine && hp > 0 && fillPct < 20;
+  // 다 깎임(터짐) · 다 채움(별빛)은 **이 막대가 그 사람을 보여 주는 동안 체력이 그리로 움직였을 때만**(2026-12-06 요청).
+  // 값만 보고 그리면 막대가 새로 그려질 때마다(상대 카드 hover · 차례가 바뀌어 오른쪽 사람이 바뀜 — 막대는 사람마다 key로 새로 그린다)
+  // 다시 재생됐다 — 번영전은 0에서, 섬멸전은 가득 찬 채로 시작하므로 판 내내 그랬다. 그리고 그 판에서 뜻이 있을 때만:
+  // 번영전의 0은 패배가 아니고(losesAtZero) 섬멸전의 가득 참은 승리가 아니다(winsByReach)
+  const emptied = hp <= 0 && !still && change?.dir === 'down' && losesAtZero(gameState);
+  const filled = hp >= winHp && !still && change?.dir === 'up' && winsByReach(gameState);
 
   return (
     <div
@@ -98,7 +104,7 @@ export function MobileHpBar({
       data-tone={mine ? 'mine' : 'enemy'}
       data-change={change?.dir}
       data-low={low || undefined}
-      data-full={hp >= winHp || undefined}
+      data-full={(hp >= winHp && winsByReach(gameState)) || undefined}
       data-color={color ? '' : undefined}
       data-rabbit-target={team}
       data-hp-bar={team}
@@ -119,12 +125,12 @@ export function MobileHpBar({
       )}
       {dot && <span key={`d${dot.id}`} className={`m-hp-dotflash is-${dot.kind}`} aria-hidden />}
       {/* 다 깎임 — 막대의 안쪽 끝(가운데 쪽)에서 한 번 터진다. 다 채움 — 막대 위로 별빛이 여럿 떠오르며 반짝인다 */}
-      {hp <= 0 && !still && (
-        <span className="m-hp-burst" aria-hidden>
+      {emptied && (
+        <span key={change!.id} className="m-hp-burst" aria-hidden>
           {BURST.map((b, i) => <i key={i} style={{ ['--bx' as string]: `${b.bx}px`, ['--by' as string]: `${b.by}px`, ['--br' as string]: `${b.br}deg` } as React.CSSProperties} />)}
         </span>
       )}
-      {hp >= winHp && !still && (
+      {filled && (
         <span className="m-hp-stars" aria-hidden>
           {STARS.map((t, i) => <i key={i} style={{ ['--sx' as string]: `${t.sx}%`, ['--ss' as string]: `${t.ss}px`, ['--sd' as string]: `${t.sd}ms`, ['--sdl' as string]: `${t.sdl}ms` } as React.CSSProperties} />)}
         </span>

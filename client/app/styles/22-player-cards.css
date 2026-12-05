@@ -73,7 +73,6 @@
 .pcard-hpbar > span { display: block; height: 100%; border-radius: inherit; background: var(--pc); }
 .pcard-dots { display: inline-flex; gap: 0.25em; font-size: 0.85em; }
 .pcard-tags { display: flex; flex-wrap: wrap; gap: 0.3em; }
-.pcard-finish { font-size: 0.8em; font-weight: 800; color: #7d6a55; }
 .pcard-lethal { font-size: 0.8em; font-weight: 900; color: #fff; background: #dc2626; padding: 0.05em 0.55em; border-radius: 999px; }
 .pcard .target-info { font-size: 0.82em; }
 .pcard .target-info-animals { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -118,6 +117,25 @@
 .play-panel-body[data-pcard-panel] .pcard-namebox { font-size: 0.95em; }
 .pcard-pin-btn { margin-left: auto; display: grid; place-items: center; padding: 2px; border-radius: 8px; font-size: 1.1em; }
 .pcard-pin-btn:hover { background: rgba(0, 0, 0, 0.08); }
+/* 순위가 정해진 사람 — 핀 자리(오른쪽 위)에 "n위 · 승리/탈락"(2026-12-06 요청). 이름 상자와 같은 고동색 알약, 글자는 순위 금속 색.
+   줄바꿈 없이 자기 폭을 지키고 이름 상자가 대신 줄어든다 */
+.pcard-rank {
+  margin-left: auto;
+  flex: none;
+  white-space: nowrap;
+  padding: 0.12em 0.5em;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #2a1708, #1a0e05);
+  box-shadow: inset 0 0 0 1px rgba(255, 214, 150, 0.3);
+  font-size: 0.8em;
+  font-weight: 900;
+  line-height: 1.35;
+  color: #e7dccb;
+}
+.pcard-rank[data-tone='gold'] { color: #fde68a; }
+.pcard-rank[data-tone='silver'] { color: #f1f5f9; }
+.pcard-rank[data-tone='bronze'] { color: #f5b07a; }
+.pcard-rank[data-tone='out'] { color: #cbd5e1; }
 [data-fan-trigger] { cursor: pointer; }
 
 /* 펼친 판 · 정보 창의 테두리 — 판 칸(.enh-frame > .play-cell)과 같은 금빛 선 + 고동색 선 + 아래로 떨어지는 그림자(2026-11-29 요청 —

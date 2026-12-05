@@ -2,7 +2,7 @@
 
 import type { ClientGameState, SideId } from 'shared';
 import type { TargetPreview } from '@/lib/skills';
-import { finishLabel, sideColor, sideName } from '@/lib/individual';
+import { finishLabel, finishTone, sideColor, sideName } from '@/lib/individual';
 import { PinIcon } from './PinIcon';
 import { TargetInfo } from './TargetInfo';
 
@@ -123,7 +123,11 @@ export function PlayerCard({
             {sideName(gameState, side)}
           </b>
         </span>
-        {pinned !== undefined && <PinIcon filled={pinned} className="pcard-pin" />}
+        {finished ? (
+          <span className="pcard-rank" data-tone={finishTone(gameState, side)}>{finished}</span>
+        ) : (
+          pinned !== undefined && <PinIcon filled={pinned} className="pcard-pin" />
+        )}
       </span>
       <span className="pcard-hp">
         {/* 출혈 · 지속 회복은 왼쪽 고정 칸(막대 길이가 바뀌지 않게) */}
@@ -133,10 +137,9 @@ export function PlayerCard({
           <span style={{ width: `${Math.max(0, Math.min(100, (hp / winHp) * 100))}%` }} />
         </span>
       </span>
-      {(finished || lethal) && (
+      {lethal && (
         <span className="pcard-tags">
-          {finished && <span className="pcard-finish">{finished}</span>}
-          {lethal && <span className="pcard-lethal">마무리</span>}
+          <span className="pcard-lethal">마무리</span>
         </span>
       )}
       <TargetInfo gameState={gameState} side={side} cry={crying} />

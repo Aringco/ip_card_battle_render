@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Animal, ClientGameState, SideId } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
 import { withDisplayedExp } from '@/lib/skills';
-import { finishLabel, sideColor, sideName } from '@/lib/individual';
+import { finishLabel, finishTone, sideColor, sideName } from '@/lib/individual';
 import { ribbonColor } from '@/lib/squads';
 import { ScorePanel } from './ScorePanel';
 import { PinIcon } from './PinIcon';
@@ -135,7 +135,11 @@ export function SelfPanel({
               </span>
             </>
           )}
-          {isMine ? (
+          {card && finished ? (
+            // 순위가 정해지면 오른쪽 위(핀 · "나" 자리)에 "n위 · 승리/탈락"(2026-12-06 요청 — 그 전에는 이름 줄 아래 흐린 줄이었다).
+            // 줄바꿈하지 않는다 — 이름 상자가 줄어들며 말줄임. 내 카드도 "⭐ 나" 대신 이것만(별까지 두면 이름이 두 글자로 잘렸다)
+            <span className="pcard-rank" data-tone={finishTone(gameState, side)}>{finished}</span>
+          ) : isMine ? (
             <span className="inline-flex shrink-0 items-center gap-1 bg-white/80 text-amber-600 text-2xs font-bold px-2 py-0.5 rounded-full shadow-sm border border-amber-200">
               <span aria-hidden>⭐</span> {ribbon ? <span className="sr-only">나</span> : '나'}
             </span>
@@ -160,7 +164,7 @@ export function SelfPanel({
             </span>
           )}
         </div>
-        {finished && <p className="text-xs font-bold text-board-muted">{finished}</p>}
+        {finished && !card && <p className="text-xs font-bold text-board-muted">{finished}</p>}
         {hpBar && (
           <div className="pcard-hp self-hp">
             {/* 출혈 · 지속 회복은 왼쪽 고정 칸(2026-11-29 — 오른쪽에 두면 걸릴 때마다 막대 길이가 바뀌었다) */}
