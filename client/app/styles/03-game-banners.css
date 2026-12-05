@@ -427,8 +427,8 @@
   right: 0;
   display: grid;
   place-items: center;
-  min-width: 44px;
-  min-height: 44px;
+  min-width: calc(44px * var(--ui));
+  min-height: calc(44px * var(--ui));
   font-size: 0.9rem;
   line-height: 1;
   color: #9ca3af;

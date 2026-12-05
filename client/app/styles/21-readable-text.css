@@ -7,13 +7,13 @@
    — em으로 적으면 안쪽 상자마다 곱해져 단계가 꼬인다.
    판 안의 글자(PC 도토리 카드 더미)는 판 폭(--pf-w), 체력 막대 위 문구는 막대 두께(--hp-track-h)를 따른다. */
 :root {
-  --ui-fs: calc(clamp(13px, 0.7vw + 1vh, 26px) * var(--font-scale-user, 1.12) / 1.12);
+  --ui-fs: calc(clamp(13px * var(--ui), 0.7vw + 1vh, max(26px, 24.24px * var(--ui))) * var(--font-scale-user, 1.12) / 1.12);
 }
 
 /* ── PC 기술 카드 설명 툴팁(SkillTooltip) — 창 폭 상한도 글자 기준(em)이라 함께 넓어진다 ── */
 .skill-tooltip {
   font-size: var(--ui-fs);
-  max-width: min(26em, calc(100vw - 16px));
+  max-width: min(26em, calc(100vw - 16px * var(--ui)));
   padding: 0.7em 0.85em;
   border-radius: 0.7em;
 }
@@ -39,15 +39,15 @@
 .acorn-summary-cap { font-size: calc(var(--ui-fs) * 0.78); }
 .acorn-summary-none { font-size: calc(var(--ui-fs) * 0.85); }
 /* 도토리 배지를 눌렀을 때의 작은 설명 창 */
-.acorn-pop { font-size: calc(var(--ui-fs) * 0.85); max-width: min(20em, calc(100vw - 16px)); padding: 0.6em 0.75em; }
+.acorn-pop { font-size: calc(var(--ui-fs) * 0.85); max-width: min(20em, calc(100vw - 16px * var(--ui))); padding: 0.6em 0.75em; }
 .acorn-pop b { font-size: calc(var(--ui-fs) * 0.95); }
 .acorn-pop-tier { font-size: calc(var(--ui-fs) * 0.78); }
 .acorn-pop-all { font-size: calc(var(--ui-fs) * 0.78); }
 
 /* ── PC 도토리 카드 더미(AcornDeck) — 판 폭을 따른다 ── */
-.acorn-deck-modes { font-size: clamp(12px, calc(var(--pf-w) * 0.0125), 22px); }
-.acorn-deck-count { font-size: clamp(11px, calc(var(--pf-w) * 0.0112), 19px); }
-.acorn-deck-empty { font-size: clamp(12px, calc(var(--pf-w) * 0.012), 20px); }
+.acorn-deck-modes { font-size: clamp(12px * var(--ui), calc(var(--pf-w) * 0.0125), 22px * var(--ui)); }
+.acorn-deck-count { font-size: clamp(11px * var(--ui), calc(var(--pf-w) * 0.0112), 19px * var(--ui)); }
+.acorn-deck-empty { font-size: clamp(12px * var(--ui), calc(var(--pf-w) * 0.012), 20px * var(--ui)); }
 
 /* ── 모바일 카드 상세(StatusSheet) ── */
 .m-sheet-team { font-size: calc(var(--ui-fs) * 0.95); }

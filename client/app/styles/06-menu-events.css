@@ -6,10 +6,10 @@
    그 위에 놓아도 가리는 정보가 없다. */
 .pause-fab {
   position: fixed;
-  top: max(6px, env(safe-area-inset-top));
+  top: max(6px * var(--ui), env(safe-area-inset-top));
   /* 가로로 눕힌 노치 폰에서는 오른쪽 노치/홈 표시줄을 피한다 — 데스크톱에서 env()는
      0이라 8px가 그대로 이긴다(값이 바뀌지 않는다). */
-  right: max(8px, env(safe-area-inset-right));
+  right: max(8px * var(--ui), env(safe-area-inset-right));
   z-index: 80;
   /* 0.8rem에서 1.3배(2026-09-21). 들보 위에 홀로 얹힌 버튼이라 옆에 견줄 글자가 없어,
      로비 버튼과 같은 크기로는 눈에 띄지 않는다. 나무판은 9분할이라 글씨를 키우면
@@ -28,7 +28,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 24px;
+  padding: calc(24px * var(--ui));
   background: rgba(12, 10, 6, 0.55);
   /* ⚠️ 넘치는 내용은 **막이** 스크롤한다 — 액자(.board-frame) 자신에게 overflow를 주면
      귀퉁이 장식이 액자 밖으로 10px 걸쳐 있어(--orn-overhang) 그만큼이 스크롤 영역으로
@@ -49,8 +49,8 @@
    .board-frame의 96px이 기준값이다). */
 .pause-card {
   width: min(33.6rem, 100%);
-  --board-edge: 24px;
-  --orn-size: 115px;
+  --board-edge: calc(24px * var(--ui));
+  --orn-size: calc(115px * var(--ui));
   /* 뒤가 회색으로 죽은 판이라 양피지가 비치면 글자가 흔들린다 — 승패 화면과 달리 불투명 */
   --plate-opacity: 1;
   /* align-items: center와 함께 auto 여백을 두면, 창이 화면보다 커졌을 때도 윗부분이
@@ -115,7 +115,7 @@
 /* 강화전 팀전의 항복 투표 — 판이 계속되므로 화면을 덮지 않는 띠. 거절 · 안내(.pause-toast) 아래에 선다 */
 .surrender-vote {
   position: fixed;
-  top: max(56px, 14.5vh); /* 위 띠의 차례 문구를 가리지 않는다 */
+  top: max(56px * var(--ui), 14.5vh); /* 위 띠의 차례 문구를 가리지 않는다 */
   left: 50%;
   transform: translateX(-50%);
   z-index: 98;
@@ -126,7 +126,7 @@
   border-radius: 0.8rem;
   background: rgba(30, 20, 8, 0.92);
   color: #ffeec9;
-  font-size: max(13px, calc(0.9rem * var(--font-scale)));
+  font-size: max(13px * var(--ui), calc(0.9rem * var(--font-scale)));
   font-weight: 700;
   white-space: nowrap;
 }
@@ -134,7 +134,7 @@
 
 .pause-toast {
   position: fixed;
-  top: 12px;
+  top: calc(12px * var(--ui));
   left: 50%;
   transform: translateX(-50%);
   z-index: 98;
@@ -218,7 +218,7 @@
 }
 .color-swatch[aria-pressed='true'] {
   border-color: #3b2614;
-  border-width: 4px;
+  border-width: calc(4px * var(--ui));
   box-shadow: 0 0 0 2px #fbf1da, 0 0 0 4px #3b2614;
 }
 .color-swatch:disabled {

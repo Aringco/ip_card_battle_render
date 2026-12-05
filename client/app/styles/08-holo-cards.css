@@ -157,13 +157,13 @@
    색은 개인전 액자(.play-frame-css)의 갈색·크림을 따른다. */
 .emote-button {
   position: absolute;
-  top: 6px;
-  right: 20px;
+  top: calc(6px * var(--ui));
+  right: calc(20px * var(--ui));
   /* 정보창 오른쪽 위의 잎 장식(LeafDecoration, z-10)보다 위 — 잎 끝은 버튼 오른쪽으로 비어져 보인다 */
   z-index: 11;
-  width: 34px;
-  height: 34px;
-  padding: 4px;
+  width: calc(34px * var(--ui));
+  height: calc(34px * var(--ui));
+  padding: calc(4px * var(--ui));
   border-radius: 999px;
   border: 2px solid #6f4521;
   background: #fff7e6;
@@ -185,21 +185,21 @@
   position: fixed;
   /* 장소 타일의 안내 손(.place-guide-hand, 95)보다 위 — 아래면 손가락이 고르는 칸을 덮는다 */
   z-index: 110;
-  padding: 8px;
+  padding: calc(8px * var(--ui));
   border-radius: 12px;
   border: 3px solid #6f4521;
   background: #fff7e6;
   box-shadow: 0 10px 28px rgba(58, 34, 15, 0.45);
 }
-.emote-tabs { display: flex; gap: 4px; margin-bottom: 8px; }
+.emote-tabs { display: flex; gap: calc(4px * var(--ui)); margin-bottom: calc(8px * var(--ui)); }
 .emote-tab {
   flex: 1;
-  padding: 4px 0;
+  padding: calc(4px * var(--ui)) 0;
   border-radius: 8px;
   border: 2px solid #c79a5e;
   background: #fee9bb;
   color: #6f4521;
-  font-size: 14px;
+  font-size: calc(14px * var(--ui));
   font-weight: 700;
   cursor: pointer;
 }
@@ -209,8 +209,8 @@
 .emote-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  gap: 6px;
-  padding: 10px;
+  gap: calc(6px * var(--ui));
+  padding: calc(10px * var(--ui));
   min-height: 0;
   flex: 1 1 auto;
   overflow-x: hidden;
@@ -236,12 +236,12 @@
   top: -3px;
   left: -2px;
   z-index: 1;
-  width: 20px;
-  height: 20px;
+  width: calc(20px * var(--ui));
+  height: calc(20px * var(--ui));
   padding: 0;
   border: none;
   background: none;
-  font-size: 17px;
+  font-size: calc(17px * var(--ui));
   line-height: 20px;
   color: #b49a78;
   text-shadow: 0 0 2px #fff, 0 0 2px #fff;
@@ -255,20 +255,20 @@
   position: absolute;
   right: 2px;
   bottom: 2px;
-  min-width: 15px;
+  min-width: calc(15px * var(--ui));
   padding: 0 3px;
   border-radius: 4px;
   background: #6f4521;
   color: #fff7e6;
-  font-size: 11px;
+  font-size: calc(11px * var(--ui));
   font-weight: 700;
   line-height: 15px;
   text-align: center;
   pointer-events: none;
 }
 .emote-hint {
-  margin: 6px 2px 0;
-  font-size: 11px;
+  margin: calc(6px * var(--ui)) 2px 0;
+  font-size: calc(11px * var(--ui));
   color: #7d6a55;
   text-align: center;
 }
@@ -283,17 +283,17 @@
 .emoticon-tail {
   position: absolute;
   top: calc(50% + var(--tail-y, 0px));
-  width: 22px;
-  height: 30px;
-  margin-top: -15px;
+  width: calc(22px * var(--ui));
+  height: calc(30px * var(--ui));
+  margin-top: calc(-15px * var(--ui));
   background: rgba(0, 0, 0, 0.85);
 }
 .emoticon-tail::after {
   content: "";
   position: absolute;
-  top: 5px;
-  width: 15px;
-  height: 20px;
+  top: calc(5px * var(--ui));
+  width: calc(15px * var(--ui));
+  height: calc(20px * var(--ui));
   background: #fff;
 }
 /* 풍선이 플레이어의 왼쪽 — 꼬리는 오른쪽으로 */

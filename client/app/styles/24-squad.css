@@ -41,7 +41,7 @@
 .sqg-cells > i[data-pop] { animation: sqgPop 0.9s cubic-bezier(0.2, 0.8, 0.3, 1.2) both; }
 @keyframes sqgPop { 25% { scale: 1.9; filter: brightness(1.9); } }
 /* PC — 위 띠 아래, 판의 양 끝에 맞춘다(위 띠와 판은 같은 폭) */
-.enh-top > .sqg { position: absolute; top: calc(100% + var(--beam-h) * 0.02); font-size: max(11px, calc(var(--beam-h) * 0.12 * var(--font-scale) / 1.12)); }
+.enh-top > .sqg { position: absolute; top: calc(100% + var(--beam-h) * 0.02); font-size: max(11px * var(--ui), calc(var(--beam-h) * 0.12 * var(--font-scale) / 1.12)); }
 /* 폰 — 이름 줄 아래, 가운데 판의 양 끝 */
 .m-top > .sqg { position: absolute; top: calc(var(--m-top-row) - 1px); padding: 1px 6px; font-size: 10px; }
 .m-top > .sqg i { width: 0.95em; }
@@ -71,19 +71,19 @@
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 6px 8px 8px;
+  gap: calc(6px * var(--ui));
+  padding: calc(6px * var(--ui)) calc(8px * var(--ui)) calc(8px * var(--ui));
   border: 2px solid var(--sq);
   border-radius: 12px;
   background: color-mix(in srgb, var(--sq) 16%, transparent);
 }
-.sq-box > .sqg { align-self: center; font-size: clamp(10px, calc(var(--ui-fs, 16px) * 0.72), 18px); }
+.sq-box > .sqg { align-self: center; font-size: clamp(10px * var(--ui), calc(var(--ui-fs, 16px) * 0.72), 18px * var(--ui)); }
 .sq-box-row { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; }
-.ofan-row[data-squads] { gap: 10px; }
-.sq-box .ofan-slot + .ofan-slot { --gap-x: min(12px, calc((100cqw - var(--w)) / max(1, var(--n) - 1) - var(--w))); }
+.ofan-row[data-squads] { gap: calc(10px * var(--ui)); }
+.sq-box .ofan-slot + .ofan-slot { --gap-x: min(12px * var(--ui), calc((100cqw - var(--w)) / max(1, var(--n) - 1) - var(--w))); }
 .ofan-m .sq-box { padding: 3px 5px 5px; gap: 3px; }
 /* 대상 고르기 — 상자가 카드에 맞게 줄고, 게이지는 카드 아래(위는 미리보기 자리) */
-.tpick-row:has(> .sq-box) { gap: 10px; }
+.tpick-row:has(> .sq-box) { gap: calc(10px * var(--ui)); }
 .tpick .sq-box { flex: none; height: auto; container-type: normal; }
 .tpick-cell[data-helped] { box-shadow: 0 0 0 3px #86efac, 0 0 26px rgba(134, 239, 172, 0.55); }
 .tpick-cell[inert] { filter: brightness(0.75); }
@@ -147,8 +147,8 @@
 /* ── 결과 화면 — 팀마다 표 하나 ── */
 .sq-result { width: 100%; border-collapse: separate; border-spacing: 0; border: 2px solid var(--sq); border-radius: 10px; color: #4a3728; font-weight: 700; line-height: 1.5; table-layout: fixed; }
 .sq-result[data-first] { box-shadow: 0 0 0 2px #fbbf24; }
-.sq-result th { padding: 2px 4px; background: var(--sq); color: #fff; font-size: 0.75em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); white-space: nowrap; }
-.sq-result :is(th, td):first-child { width: 55%; padding-left: 8px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sq-result th { padding: 2px calc(4px * var(--ui)); background: var(--sq); color: #fff; font-size: 0.75em; text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6); white-space: nowrap; }
+.sq-result :is(th, td):first-child { width: 55%; padding-left: calc(8px * var(--ui)); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sq-result th:first-child { font-size: 1em; border-radius: 7px 0 0 0; }
 .sq-result th:last-child { border-radius: 0 7px 0 0; }
 .sq-result td:not(:first-child) { text-align: center; font-variant-numeric: tabular-nums; }
@@ -186,8 +186,8 @@
   animation: orderPanelIn 0.4s cubic-bezier(0.34, 1.4, 0.64, 1) both;
 }
 @keyframes orderPanelIn { from { transform: scale(0.8); opacity: 0; } }
-.order-title { font-size: max(16px, calc(2.1 * var(--o))); }
-.order-sub { font-size: max(14px, calc(1.7 * var(--o))); }
+.order-title { font-size: max(16px * var(--ui), calc(2.1 * var(--o))); }
+.order-sub { font-size: max(14px * var(--ui), calc(1.7 * var(--o))); }
 .order-slots {
   display: grid;
   grid-template-columns: repeat(var(--cols), minmax(0, calc(19 * var(--o))));
@@ -201,7 +201,7 @@
   justify-content: center;
   gap: calc(0.7 * var(--o));
   min-width: 0;
-  padding: max(22px, calc(1.8 * var(--o))) calc(0.8 * var(--o)) calc(1.2 * var(--o));
+  padding: max(22px * var(--ui), calc(1.8 * var(--o))) calc(0.8 * var(--o)) calc(1.2 * var(--o));
   border-radius: calc(1 * var(--o));
   border: calc(0.35 * var(--o)) solid var(--sq);
   background: #fffdf4;
@@ -217,13 +217,13 @@
   background: var(--sq);
   color: #fff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.6);
-  font-size: max(12px, calc(1.15 * var(--o)));
+  font-size: max(12px * var(--ui), calc(1.15 * var(--o)));
 }
-.order-name { font-size: max(14px, calc(1.75 * var(--o))); line-height: 1.25; word-break: keep-all; animation: orderTick 0.1s ease-out both; }
+.order-name { font-size: max(14px * var(--ui), calc(1.75 * var(--o))); line-height: 1.25; word-break: keep-all; animation: orderTick 0.1s ease-out both; }
 .order-slot[data-landed] .order-name { animation: orderLand 0.5s cubic-bezier(0.34, 1.6, 0.64, 1) both; }
 @keyframes orderTick { from { transform: translateY(-45%); opacity: 0.25; } }
 @keyframes orderLand { from { transform: scale(0.6); } 60% { transform: scale(1.15); } }
-.order-members { display: grid; gap: 0.25em; font-size: max(12px, calc(1.15 * var(--o))); font-weight: 700; transition: opacity 0.3s ease 0.2s; }
+.order-members { display: grid; gap: 0.25em; font-size: max(12px * var(--ui), calc(1.15 * var(--o))); font-weight: 700; transition: opacity 0.3s ease 0.2s; }
 .order-members[aria-hidden='true'] { opacity: 0; transition: none; }
 .order-members i { display: inline-block; width: 0.75em; height: 0.75em; margin-right: 0.35em; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); }
 @media (prefers-reduced-motion: reduce) {

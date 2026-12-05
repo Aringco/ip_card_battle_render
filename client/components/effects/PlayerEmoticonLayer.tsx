@@ -2,6 +2,7 @@
 
 import { useLayoutEffect, useState } from 'react';
 import type { PlayerEmoticon } from '@/hooks/useAnimationQueue';
+import { uiScale } from '@/lib/uiScale';
 
 const SIZE = 180;
 // 자리 간격은 이모티콘 크기보다 커야 한다 — 작으면 서로 겹쳐 뒤엣것이 가려진다.
@@ -110,7 +111,7 @@ function EmoticonBubble({ item, slot }: { item: PlayerEmoticon; slot: number }) 
         // 좌우 정렬 + 세로 중앙 맞춤 위에, 큐에서의 자리만큼 아래로 내린다.
         // 자리 이동만 transition을 타므로(등장/퇴장 연출은 안쪽 img의 keyframes 담당),
         // 앞엣것이 사라지는 순간 나머지가 스르륵 위로 올라온다.
-        transform: `translate(${onCenterSide ? '0' : '-100%'}, -50%) translateY(${slot * STACK_STEP}px)`,
+        transform: `translate(${onCenterSide ? '0' : '-100%'}, -50%) translateY(calc(${slot * STACK_STEP}px * var(--ui)))`,
         transition: `transform ${REFLOW_MS}ms ease-out`,
         zIndex: 80 + slot,
         pointerEvents: 'none',
@@ -122,7 +123,7 @@ function EmoticonBubble({ item, slot }: { item: PlayerEmoticon; slot: number }) 
         // persist는 등장까지만 재생하고 그대로 멈춘다(페이드아웃 없음) — 제거 타이머도
         // 없어서, 화면이 종료 화면으로 넘어갈 때까지 그 표정 그대로 남는다.
         className={`player-emoticon${item.persist ? ' is-staying' : ''}`}
-        style={{ width: SIZE, height: SIZE }}
+        style={{ width: `calc(${SIZE}px * var(--ui))`, height: `calc(${SIZE}px * var(--ui))` }}
       />
     </span>
   );
@@ -154,7 +155,7 @@ function SideBubble({ item, slot, count, scale = 1, fit }: { item: PlayerEmotico
     const boxEl = el.closest('[data-rabbit-target]') ?? el;
     const box = boxEl.getBoundingClientRect();
     const r = el.getBoundingClientRect();
-    setAnchor({ ay: r.top + r.height / 2, boxLeft: box.left, boxRight: box.right, size: bubbleSizeFor(boxEl, box.height) });
+    setAnchor({ ay: r.top + r.height / 2, boxLeft: box.left, boxRight: box.right, size: bubbleSizeFor(boxEl, box.height) * uiScale() });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id]);
 

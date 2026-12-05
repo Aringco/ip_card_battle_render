@@ -36,8 +36,8 @@ export function LeafDecoration({
       //    데스크톱(무대폭 ≥ 1286.6)에서는 --sp ≥ 1이라 size가 그대로 이긴다.
       //    svg의 width/height 속성은 아래에서 100%로 두어 이 상자를 따른다.
       style={{
-        width: `min(${size}px, calc(${size} * var(--sp)))`,
-        height: `min(${size}px, calc(${size} * var(--sp)))`,
+        width: `min(${size}px * var(--ui), ${size} * var(--sp))`,
+        height: `min(${size}px * var(--ui), ${size} * var(--sp))`,
         transform: offsetY ? `translateY(${offsetY}px)` : undefined,
       }}
     >

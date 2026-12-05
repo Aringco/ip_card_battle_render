@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import type { EmoteCategory } from 'shared';
 import { EMOTE_CATEGORIES, EMOTE_MIN_INTERVAL_MS, emoteById } from 'shared';
 import { ignoreHotkey } from '@/lib/hotkeys';
+import { uiScale } from '@/lib/uiScale';
 
 const VIEW_MARGIN = 8;
 // 즐겨찾기 — 최대 4개, 고른 순서대로 A·S·D·F. 이 브라우저에만 남는 편의 기능이라 localStorage에 둔다
@@ -82,7 +83,7 @@ export function EmotePicker({
         ? null
         : (buttonRef.current?.closest(cellSelector) ?? document.querySelector(cellSelector))?.getBoundingClientRect();
       if (!b || (!panelWidth && !cell)) return;
-      const width = Math.min(Math.max(panelWidth ?? cell!.width, MIN_PANEL_W), window.innerWidth - VIEW_MARGIN * 2);
+      const width = Math.min(Math.max(panelWidth ? panelWidth * uiScale() : cell!.width, MIN_PANEL_W), window.innerWidth - VIEW_MARGIN * 2);
       const left = Math.max(VIEW_MARGIN, Math.min(panelWidth ? b.left : cell!.left, window.innerWidth - width - VIEW_MARGIN));
       if (opens === 'above') {
         const bottom = window.innerHeight - b.top + 6;

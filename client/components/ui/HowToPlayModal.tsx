@@ -55,8 +55,8 @@ function Face({ animal, size = 44 }: { animal: Animal; size?: number }) {
     <div
       className="rounded-full bg-white shrink-0"
       style={{
-        width: size,
-        height: size,
+        width: `calc(${size}px * var(--ui))`,
+        height: `calc(${size}px * var(--ui))`,
         backgroundImage: 'url(/howto/how_IPs.png)',
         backgroundSize: '200% 200%',
         backgroundPosition: FACE_POS[animal],
@@ -149,7 +149,7 @@ export function HowToPlayModal({ onClose }: { onClose: () => void }) {
           ['--howto-tr' as string]: `url(${LOBBY_ASSETS.howtoCornerTR})`,
           ['--howto-bl' as string]: `url(${LOBBY_ASSETS.howtoCornerBL})`,
           ['--howto-br' as string]: `url(${LOBBY_ASSETS.howtoCornerBR})`,
-          ['--howto-title-w' as string]: 'clamp(300px, 46vw, 560px)',
+          ['--howto-title-w' as string]: 'clamp(300px, 46vw, 560px * var(--ui))',
         }}
         onClick={e => e.stopPropagation()}
       >

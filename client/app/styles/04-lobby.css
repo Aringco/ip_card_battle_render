@@ -20,7 +20,7 @@
 .input-base {
   width: 100%;
   border-style: solid;
-  border-width: 0 13px;
+  border-width: 0 calc(13px * var(--ui));
   border-image: url('/ui/input_box.webp') 0 131 fill stretch;
   border-radius: 0;
   /* 가로 안여백은 작게 — 캡 13px이 이미 시각적 여백 노릇을 한다.
@@ -58,7 +58,7 @@
    `fill`이 가운데 주황 면을 그린다. */
 .wood-button {
   border-style: solid;
-  border-width: 0 13px;
+  border-width: 0 calc(13px * var(--ui));
   border-image: url('/ui/button_bg.webp') 0 123 fill stretch;
   border-radius: 0;
   background: none;
@@ -85,7 +85,7 @@
 /* 참가자 줄처럼 키가 낮은 자리 — 높이가 작으니 캡 폭도 그만큼 줄여야 비율이 맞는다
    (0.368 × 약 24px ≈ 9px). 세로 안여백도 함께 줄인다. */
 .wood-button-sm {
-  border-width: 0 9px;
+  border-width: 0 calc(9px * var(--ui));
   padding: 0.3rem 0.25rem;
 }
 /* 결과 화면의 [로비로 돌아가기]처럼 화면에 단 하나뿐이라 크게 보여야 하는 자리 —
@@ -94,7 +94,7 @@
    글씨도 여기서 키운다(text-lg의 1.5배). 임의값 text-[...]로는 --font-scale 계산식이
    유틸리티로 생성되지 않아, 사용자가 고른 글씨 크기 단계를 잃어버리기 때문이다. */
 .wood-button-lg {
-  border-width: 0 19.5px;
+  border-width: 0 calc(19.5px * var(--ui));
   font-size: calc(1.6875rem * var(--font-scale));
 }
 @media (prefers-reduced-motion: reduce) {
@@ -396,7 +396,7 @@
   justify-content: center;
   box-sizing: border-box;
   border-style: solid;
-  border-width: 12px 28px;
+  border-width: calc(12px * var(--ui)) calc(28px * var(--ui));
   border-image: url('/ui/btn_plank.webp') 40 95 fill stretch;
   padding: 0.35rem 0.25rem;
   background: none;
@@ -475,7 +475,7 @@
      위쪽이 22px, 왼쪽이 16px씩 어긋나 액자가 한쪽으로 쏠린다.
      **그림을 교체하면 이 네 숫자를 다시 재야 한다.** */
   --board-slice: 140;
-  --board-edge: 40px;
+  --board-edge: calc(40px * var(--ui));
   --board-mt: calc(var(--board-edge) * 78 / 140);
   --board-mr: calc(var(--board-edge) * 56 / 140);
   --board-mb: calc(var(--board-edge) * 67 / 140);
@@ -485,12 +485,12 @@
      ⚠️ overhang은 반드시 감싸는 쪽의 padding보다 작아야 한다. 장식 레이어가 액자 밖으로
      걸치는 만큼 스크롤 영역이 넓어져, 넘치면 스크롤바가 생긴다(로비 폼에서 16px로
      뒀다가 390×844에서 실제로 겪었다 — .lobby-form-wrap의 padding 참고). */
-  --orn-size: 96px;
-  --orn-overhang: 10px;
+  --orn-size: calc(96px * var(--ui));
+  --orn-overhang: calc(10px * var(--ui));
   position: relative;
   isolation: isolate;
   /* 나무 두께(조각의 49/140)만큼 지나온 뒤 양피지 안쪽 여백을 더한다 */
-  padding: calc(var(--board-edge) * 47 / 140 + 16px);
+  padding: calc(var(--board-edge) * 47 / 140 + 16px * var(--ui));
 }
 
 /* 로비 폼도 결과·대기실 판과 **같은 96px**을 쓴다(2026-09-09).
@@ -502,7 +502,7 @@
    위아래 장식이 서로 닿지 않는 상한이 이 값이다(카드 높이 약 210px < 126×2).
    .board-frame은 액자만 얇게(34px) 쓰고 장식 크기는 물려받는다. */
 .board-frame {
-  --board-edge: 34px;
+  --board-edge: calc(34px * var(--ui));
 }
 /* 액자 */
 .lobby-form-board::before,
@@ -558,7 +558,7 @@
 .board-frame-split,
 .lobby-form-board {
   --board-slice: 64;
-  --board-edge: 20px;
+  --board-edge: calc(20px * var(--ui));
   --board-mt: 0px;
   --board-mr: 0px;
   --board-mb: 0px;
@@ -570,8 +570,8 @@
    나무만 조금 굵히고(16px) 안여백 합계는 그대로 두어, 글자가 들어갈 폭이 달라지지 않게
    한다. 폭이 줄면 라벨이 한 줄 더 접혀 폼이 그만큼 길어진다. */
 .lobby-form-board {
-  --board-edge: 16px;
-  --board-inner-pad: 13px;
+  --board-edge: calc(16px * var(--ui));
+  --board-inner-pad: calc(13px * var(--ui));
 }
 .board-frame-split::before,
 .lobby-form-board::before {
@@ -589,7 +589,7 @@
   position: absolute;
   /* 나무 안쪽 끝보다 4px 더 바깥 — 그만큼 판의 가장자리가 나무 밑으로 들어가, 액자
      안쪽 둥근 모서리와 판의 모서리가 어긋나 생기는 틈을 덮는다. */
-  inset: calc(var(--board-edge) - 4px);
+  inset: calc(var(--board-edge) - 4px * var(--ui));
   z-index: -3;
   pointer-events: none;
   border: calc(var(--board-edge) * 18 / 20) solid transparent;
@@ -607,7 +607,7 @@
    스크롤한다(1280×900에서 137px). 결과 창과 같은 16px 안여백을 주면 그 스크롤이
    그만큼 더 길어지므로, 합본을 쓰던 시절(27.4px)과 같은 자리에 둔다. */
 .waiting-board {
-  --board-inner-pad: 8px;
+  --board-inner-pad: calc(8px * var(--ui));
 }
 
 /* 판 위쪽 한가운데에 걸치는 문장(월계수) — 액자 윗변을 정확히 반씩 나눠 물고 앉는다.
@@ -627,18 +627,18 @@
   left: 50%;
   top: 0;
   transform: translate(-50%, -50%);
-  width: var(--crest-w, 92px);
+  width: var(--crest-w, calc(92px * var(--ui)));
   height: auto;
   z-index: -1;
   pointer-events: none;
   user-select: none;
 }
 .board-frame:has(> .board-crest) {
-  margin-top: calc(var(--crest-w, 92px) * 0.42);
+  margin-top: calc(var(--crest-w, calc(92px * var(--ui))) * 0.42);
   /* 문장의 **아래쪽 절반**은 판 안으로 들어온다. 액자 기본 여백(약 27px)보다 깊이
      들어오면 맨 윗줄 글자와 겹치므로(92px 문장에서 실제로 "행동 사용 통계" 제목을
      덮었다), 그만큼 내용을 내려준다. 문장 크기를 바꿔도 따라온다. */
-  padding-top: calc(var(--crest-w, 92px) * 0.42 + 8px);
+  padding-top: calc(var(--crest-w, calc(92px * var(--ui))) * 0.42 + 8px * var(--ui));
 }
 
 /* 양피지 위에 얹히는 안쪽 칸 — 대기실의 팀 목록·채팅처럼 원래 회색 상자였던 것들.
@@ -781,7 +781,7 @@
    글자도 zoom만큼 커지게 되어 같은 폼이 1920×1080에서 657px로 넘쳤다. 그래서 1.6으로 내렸다.
    **글자 크기 규칙을 다시 손대면 이 값도 measureLobby.mjs로 다시 재야 한다.** */
 @media (min-width: 768px) and (min-height: 1000px) {
-  .lobby-form-board { --form-zoom: max(1.6, var(--room-zoom, 1) * 1.3); } /* 1080p보다 큰 화면은 방 설정창처럼 더 커진다 */
+  .lobby-form-board { --form-zoom: 1.6; }
 }
 
 /* 버튼 줄 — 예전에는 카드 폭을 꿉 채우는 막대였지만 지금은 그림 하나라 가운데 둔다. */
@@ -816,7 +816,7 @@
    톤이 어긋나 이음매가 보인다(back_board에서 겪었다). */
 .howto-board {
   --howto-slice: 110;
-  --howto-edge: 46px;
+  --howto-edge: calc(46px * var(--ui));
   /* 귀퉁이 그림은 2026-09-09에 **자기 모서리에 바짝 붙여** 다시 잘랐다(307×266).
      그전에는 넷이 한 시트에서 같은 크기로 잘려 나온 탓에 잎 덩어리가 캔버스 안 제각기
      다른 자리에 있었고(tr 위 19px · bl 왼쪽 53px · br 오른쪽 10px이 빈 여백), 배경으로
@@ -840,14 +840,14 @@
      들어앉아 양피지 위에 붙인 스티커처럼 보였다. 24px이면 나무테의 바깥 절반을
      덮고 그 너머로 조금 넘어간다. ⚠️ 창 바깥 여백(모달의 p-4 ≈ 13px)보다 크면
      좁은 화면에서 잘리므로, 모바일은 액자가 얇은 만큼(26px) 12px로 낮춘다. */
-  --howto-overhang: 24px;
+  --howto-overhang: calc(24px * var(--ui));
   position: relative;
   isolation: isolate;
   /* 나무 두께를 지나 양피지 안쪽까지 */
   padding: calc(var(--howto-edge) * 0.9);
   /* 팻말은 판 **안쪽으로도** 절반이 들어온다(그림 비율 768:229의 절반 ≈ 0.149).
      그만큼 위를 비우지 않으면 첫 줄("카드 뽑기 → 행동 하기")을 덮는다 — 실제로 덮였다. */
-  padding-top: calc(var(--howto-title-w, 300px) * 0.149 + 12px);
+  padding-top: calc(var(--howto-title-w, 300px) * 0.149 + 12px * var(--ui));
   display: flex;
   flex-direction: column;
   /* 팻말이 윗변 **위로** 걸치는 절반만큼 바깥에도 자리를 낸다 */
@@ -964,7 +964,7 @@
   /* 각 칸의 번호 배지가 `-top-4`로 칸 **밖에** 걸터앉는데, overflow는 안쪽만이 아니라
      바깥으로 그린 것도 잘라낸다 — 이 여백이 없으면 1·2·4번 배지의 위쪽 11px이 잘린다
      (입력창 포커스 링이 잘리던 것과 같은 갈래의 문제다). */
-  padding-top: 14px;
+  padding-top: calc(14px * var(--ui));
 }
 @media (max-width: 767px) {
   .howto-board {

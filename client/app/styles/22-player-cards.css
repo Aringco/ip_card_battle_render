@@ -82,7 +82,7 @@
 .pcard-preview {
   position: absolute;
   left: 50%;
-  bottom: calc(100% + 8px);
+  bottom: calc(100% + 8px * var(--ui));
   z-index: 3;
   transform: translateX(-50%);
   display: inline-flex;
@@ -148,8 +148,8 @@
   container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 12px 10px;
+  gap: calc(6px * var(--ui));
+  padding: calc(8px * var(--ui)) calc(12px * var(--ui)) calc(10px * var(--ui));
   border-radius: var(--cell-r, 14px);
   background: linear-gradient(180deg, #2a1708, #1a0e05);
   box-shadow: var(--xp-ring);
@@ -159,11 +159,11 @@
 }
 /* 열린 판은 바깥으로 넉넉히 연다 — inset(0)이면 테두리(box-shadow — 판 바깥에 그린다)가 잘려 안쪽만 넓어진 것처럼 보였다(2026-11-29 요청) */
 .ofan[data-open] .ofan-panel { pointer-events: auto; clip-path: inset(-80px); }
-.ofan-tip { flex: none; text-align: center; color: #fde68a; font-weight: 700; font-size: clamp(11px, calc(var(--pf-w, 1600px) * 0.008), 15px); }
+.ofan-tip { flex: none; text-align: center; color: #fde68a; font-weight: 700; font-size: clamp(11px * var(--ui), calc(var(--pf-w, 1600px) * 0.008), 15px * var(--ui)); }
 /* 겹쳐 놓기 — 도토리 카드 보기 창(.acorn-slot)과 같은 식: 칸 폭 안에 다 들어가면 간격 g, 넘치면 그만큼 겹친다 */
 .ofan-row {
-  --g: 12px;
-  --w: min(calc(var(--pf-w, 1600px) * 0.15), 260px);
+  --g: calc(12px * var(--ui));
+  --w: min(calc(var(--pf-w, 1600px) * 0.15), 260px * var(--ui));
   flex: 1;
   min-height: 0;
   display: flex;
@@ -174,7 +174,7 @@
 .ofan-m .ofan-row { --w: min(210px, 34vw); }
 .ofan-slot { position: relative; flex: 0 0 var(--w); min-height: 0; transition: transform 0.18s ease; }
 /* --gap-x — 카드 사이(양수 = 띄움 · 음수 = 그만큼 겹침). 아래 겹친 귀퉁이 채우기(::before)가 겹친 폭을 여기서 읽는다 */
-.ofan-slot + .ofan-slot { --gap-x: min(var(--g), calc((100cqw - 24px - var(--w)) / max(1, var(--n) - 1) - var(--w))); margin-left: var(--gap-x); }
+.ofan-slot + .ofan-slot { --gap-x: min(var(--g), calc((100cqw - 24px * var(--ui) - var(--w)) / max(1, var(--n) - 1) - var(--w))); margin-left: var(--gap-x); }
 /* R3 — 가리킨(모바일: 누른) 카드가 맨 앞으로 */
 .ofan-slot[data-front] { z-index: 5; transform: translateY(-3%); }
 .ofan-slot > .pcard { max-height: 100%; overflow: hidden; --pcard-fs: calc(var(--w) * 0.068); }
@@ -195,7 +195,7 @@ html:has(.ofan[data-open]) .place-guide-hand { visibility: hidden; }
   flex-direction: column;
   align-items: center;
   /* 아래는 기술 카드가 위쪽 20%만 걸치는 자리(--peek-h) — 그 위로 정보 카드 줄 */
-  padding: 2.5vh 16px calc(var(--peek-h, 0px) + 10px);
+  padding: 2.5vh calc(16px * var(--ui)) calc(var(--peek-h, 0px) + 10px * var(--ui));
   background: rgba(0, 0, 0, 0.6);
   animation: acornFadeIn 0.2s ease-out both;
 }
@@ -219,14 +219,14 @@ html:has(.ofan[data-open]) .place-guide-hand { visibility: hidden; }
 .tpick .tpick-timer > * { margin: 0; }
 .tpick-row {
   /* 정보 카드 폭 — 화면 폭의 70% 안에 n장(2026-11-28 앞 요청의 70%를 이어받는다), 한 장 최대 300px */
-  --w: min(300px, calc((70vw - (var(--n, 3) - 1) * 16px) / var(--n, 3)));
+  --w: min(300px * var(--ui), calc((70vw - (var(--n, 3) - 1) * 16px * var(--ui)) / var(--n, 3)));
   flex: 1;
   min-height: 0;
   width: 100%;
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 16px;
+  gap: calc(16px * var(--ui));
   padding-top: 3em;
 }
 .tpick-slot { position: relative; flex: 0 0 var(--w); }
@@ -236,8 +236,8 @@ html:has(.ofan[data-open]) .place-guide-hand { visibility: hidden; }
 .tpick-slot > .pcard[data-lethal] { box-shadow: 0 0 0 3px #ef4444, 0 0 22px rgba(239, 68, 68, 0.6), inset 0 0 0 2px rgba(255, 248, 232, 0.85); }
 .tpick-cancel {
   position: absolute;
-  top: 14px;
-  right: 16px;
+  top: calc(14px * var(--ui));
+  right: calc(16px * var(--ui));
   padding: 0.45em 1.2em;
   border-radius: 999px;
   font-size: var(--ui-fs, 16px);
@@ -356,7 +356,7 @@ html:has(.ofan[data-open]) .place-guide-hand { visibility: hidden; }
   position: fixed;
   /* ⚠️ 툴팁은 언제나 맨 위(2026-11-29 요청 — 판 · 펼치기 · 대상 고르기 · 설정 창보다 위). 레이아웃을 바꿔도 이 층은 낮추지 말 것 */
   z-index: 130;
-  width: min(22em, calc(100vw - 16px));
+  width: min(22em, calc(100vw - 16px * var(--ui)));
   max-height: min(60vh, 26em);
   overflow: hidden;
   padding: 0.7em 0.85em;
@@ -485,7 +485,7 @@ button.acorn-deck-empty { background: none; cursor: pointer; font: inherit; colo
    판의 가운데가 그림 가운데보다 조금 위라 아래 여백이 더 크다 ── */
 .emote-button,
 .m-acorn-button {
-  --btn: 34px;
+  --btn: calc(34px * var(--ui));
   width: var(--btn);
   height: var(--btn);
   padding: calc(var(--btn) * 0.126) calc(var(--btn) * 0.142) calc(var(--btn) * 0.174);
@@ -494,9 +494,9 @@ button.acorn-deck-empty { background: none; cursor: pointer; font: inherit; colo
   box-shadow: none;
   filter: drop-shadow(0 2px 2px rgba(40, 20, 5, 0.4));
 }
-.emote-button.emote-fab { --btn: 44px; }
+.emote-button.emote-fab { --btn: calc(44px * var(--ui)); }
 .m-corner .emote-button,
-.m-corner .m-acorn-button { --btn: 31.68px; }
+.m-corner .m-acorn-button { --btn: calc(31.68px * var(--ui)); }
 /* 창이 열려 있는 동안 — 눌린 모습 */
 .emote-button[data-open] { background: url('/ui/btn_circle_frame.svg') center / 100% 100% no-repeat; box-shadow: none; filter: brightness(0.78); }
 
@@ -577,7 +577,7 @@ body:has(.m-layout) .acorn-sum-tip { pointer-events: auto; } /* 손가락으로 
   scrollbar-color: rgba(253, 230, 138, 0.4) transparent;
 }
 .ofan-info-skill .acorn-sum-tip-skill { margin: 0; padding: 0; border: 0; }
-.ofan-info-head { flex: none; display: flex; align-items: center; gap: 6px; margin: 0 0 0.45em; font-weight: 900; }
+.ofan-info-head { flex: none; display: flex; align-items: center; gap: calc(6px * var(--ui)); margin: 0 0 0.45em; font-weight: 900; }
 .ofan-info-head b { color: #fde68a; }
 .ofan-info-none { margin: 0; opacity: 0.7; }
 .ofan-info-acorn .acorn-summary { width: auto; max-height: none; overflow: visible; }
@@ -599,13 +599,13 @@ body:has(.m-layout) .acorn-sum-tip { pointer-events: auto; } /* 손가락으로 
 /* 좁은 판(모바일) — 기술 설명 위, 도토리 요약 아래로 한 줄씩 */
 @container (max-width: 640px) {
   .ofan-info-cols { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 1fr); }
-  .ofan-info { font-size: 12px; padding: 8px 10px; }
+  .ofan-info { font-size: calc(12px * var(--ui)); padding: calc(8px * var(--ui)) calc(10px * var(--ui)); }
 }
 /* 모바일(가로 폰) — 글자는 내 정보 창과 같은 12px. 상대 펼치기 판도 내 정보 창과 같은 여백 · 맨 위 안내 줄 · 카드와 상자 사이 간격이라
    같은 칸에서 카드가 같은 크기가 된다(OpponentFan이 줄 높이로 카드 크기를 잰다) */
 .m-layout .ofan-info { font-size: 12px; padding: 8px 10px; }
-.ofan-m > .ofan-panel:has(> .ofan-row, > .ofan-detail) { padding: 8px 10px 10px; gap: 4px; }
-.ofan-m > .ofan-panel:has(> .ofan-row, > .ofan-detail) > .ofan-tip { display: block; margin: 0; text-align: right; font-size: 11px; line-height: 16px; font-weight: 400; opacity: 0.8; }
+.ofan-m > .ofan-panel:has(> .ofan-row, > .ofan-detail) { padding: calc(8px * var(--ui)) calc(10px * var(--ui)) calc(10px * var(--ui)); gap: calc(4px * var(--ui)); }
+.ofan-m > .ofan-panel:has(> .ofan-row, > .ofan-detail) > .ofan-tip { display: block; margin: 0; text-align: right; font-size: calc(11px * var(--ui)); line-height: 16px; font-weight: 400; opacity: 0.8; }
 .ofan-m .ofan-detail { gap: 12px; }
 .ofan-m .ofan-info-hint { display: none; } /* 판 맨 위 안내 줄이 같은 말을 한다 */
 /* 모바일은 폭이 좁아도 두 칸을 **나란히** 둔다(2026-11-29 요청 — 위 컨테이너 규칙으로 위아래로 쌓이면 667px 폰에서 기술 칸이 25px로
@@ -678,10 +678,10 @@ body:has(.m-layout) .acorn-sum-tip { pointer-events: auto; } /* 손가락으로 
 }
 :is(.pcard-frame, .ofan-cell) .exp-row > * { --exp-w: var(--exp-wpx); }
 :is(.pcard-frame, .ofan-cell) .exp-row-face { height: min(calc(var(--exp-w) * 0.26), 100cqh); width: auto; aspect-ratio: 1; }
-:is(.pcard-frame, .ofan-cell) .exp-row-value { font-size: max(9px, min(calc(var(--exp-w) * 0.096 * var(--font-scale)), 38cqh)); }
-:is(.pcard-frame, .ofan-cell) .exp-row:has(.exp-row-lv-max) .exp-row-value { font-size: max(9px, min(calc(var(--exp-w) * 0.084 * var(--font-scale)), 34cqh)); }
+:is(.pcard-frame, .ofan-cell) .exp-row-value { font-size: max(9px * var(--ui), min(calc(var(--exp-w) * 0.096 * var(--font-scale)), 38cqh)); }
+:is(.pcard-frame, .ofan-cell) .exp-row:has(.exp-row-lv-max) .exp-row-value { font-size: max(9px * var(--ui), min(calc(var(--exp-w) * 0.084 * var(--font-scale)), 34cqh)); }
 :is(.pcard-frame, .ofan-cell) .exp-row-bar { height: min(calc(var(--exp-w) * 0.07), 14cqh); }
-:is(.pcard-frame, .ofan-cell) .exp-row-mid { gap: min(4px, 6cqh); }
+:is(.pcard-frame, .ofan-cell) .exp-row-mid { gap: min(4px * var(--ui), 6cqh); }
 :is(.pcard-frame, .ofan-cell) .exp-row-value { line-height: 1.15; }
 /* 레벨 칸은 줄 안여백을 받지 않고 줄 높이를 꽉 채운다(2026-11-30 요청) — 위아래 안여백만큼 음수 margin */
 :is(.pcard-frame, .ofan-cell) .exp-row-lv { align-self: stretch; margin-block: calc(var(--exp-w) * -0.022); }

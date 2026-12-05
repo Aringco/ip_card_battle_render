@@ -8,6 +8,7 @@ import { AcornCard, CardBack } from '@/components/game/acorn/AcornCard';
 import { acornCardDetail, splitNumbers } from '@/lib/acornDetail';
 import { PLAY_ASSETS } from '@/lib/playAssets';
 import { playSoundClip } from '@/lib/sounds';
+import { uiScale } from '@/lib/uiScale';
 import { BookCover } from './BookCover';
 import { useCardsPhase } from './cardsTransition';
 
@@ -69,7 +70,8 @@ type Page =
 interface Cfg { dir: 1 | -1; from: number; to: number }
 type Mode = 'rest' | 'peek' | 'drag' | 'auto' | 'finish' | 'return' | 'off';
 
-interface Layout { W: number; H: number; cw: number; rows: number }
+/** ui는 화면 배율(--ui), tab은 꼬리표 줄의 높이 */
+interface Layout { W: number; H: number; cw: number; rows: number; ui: number; tab: number }
 
 function useBookLayout(ref: React.RefObject<HTMLDivElement | null>): Layout | null {
   const [L, setL] = useState<Layout | null>(null);
@@ -77,19 +79,25 @@ function useBookLayout(ref: React.RefObject<HTMLDivElement | null>): Layout | nu
     const el = ref.current;
     if (!el) return;
     const measure = () => {
-      const aw = el.clientWidth - COVER_PAD * 2;
-      const ah = el.clientHeight - COVER_PAD * 2 - TAB_H;
+      // 위의 px 값은 모두 화면 배율을 곱해 쓴다 — 짝인 CSS(20-acorn-cards.css)도 var(--ui)를 곱한다
+      const ui = uiScale();
+      const tab = Math.round(TAB_H * ui);
+      const gap = GAP * ui;
+      const padX = (PAD_X * 2 + GUTTER) * ui;
+      const padY = (HEAD_H + FOOT_H + PAD_Y * 2) * ui;
+      const aw = el.clientWidth - COVER_PAD * 2 * ui;
+      const ah = el.clientHeight - COVER_PAD * 2 * ui - tab;
       if (aw <= 0 || ah <= 0) return;
-      const gw = aw / 2 - PAD_X * 2 - GUTTER;
-      const gh = ah - HEAD_H - FOOT_H - PAD_Y * 2;
-      const fit = (r: number) => Math.max(30, Math.floor(Math.min((gw - GAP * (COLS - 1)) / COLS, ((gh - GAP * (r - 1)) / r) * (5 / 7))));
-      const need = Math.min(MIN_CARD_W, fit(1) - 1);
+      const gw = aw / 2 - padX;
+      const gh = ah - padY;
+      const fit = (r: number) => Math.max(30, Math.floor(Math.min((gw - gap * (COLS - 1)) / COLS, ((gh - gap * (r - 1)) / r) * (5 / 7))));
+      const need = Math.min(MIN_CARD_W * ui, fit(1) - 1);
       const rows = [3, 2].find(r => fit(r) >= need) ?? 1;
       const cw = fit(rows);
       const ch = Math.round((cw * 7) / 5);
-      const W = Math.floor(Math.min(aw / 2, cw * COLS + GAP * (COLS - 1) + PAD_X * 2 + GUTTER));
-      const H = Math.floor(Math.min(ah, ch * rows + GAP * (rows - 1) + HEAD_H + FOOT_H + PAD_Y * 2));
-      setL(l => (l && l.W === W && l.H === H && l.cw === cw && l.rows === rows ? l : { W, H, cw, rows }));
+      const W = Math.floor(Math.min(aw / 2, cw * COLS + gap * (COLS - 1) + padX));
+      const H = Math.floor(Math.min(ah, ch * rows + gap * (rows - 1) + padY));
+      setL(l => (l && l.W === W && l.H === H && l.cw === cw && l.rows === rows && l.ui === ui ? l : { W, H, cw, rows, ui, tab }));
     };
     measure();
     const ro = new ResizeObserver(measure);
@@ -200,18 +208,18 @@ export function GalleryBook() {
   const commitRef = useRef<(c: Cfg) => void>(() => {});
 
   /** 넘기는 쪽의 바깥 모서리 — 아래(기본) · 위 */
-  const corner = (c: Cfg, Lx: Layout, top = false): P2 => [c.dir === 1 ? 2 * Lx.W : 0, top ? TAB_H : TAB_H + Lx.H];
+  const corner = (c: Cfg, Lx: Layout, top = false): P2 => [c.dir === 1 ? 2 * Lx.W : 0, top ? Lx.tab : Lx.tab + Lx.H];
   const inwardOf = (G: P2, Lx: Layout): P2 => {
-    const c: P2 = [G[0] < Lx.W ? Lx.W / 2 : Lx.W * 1.5, TAB_H + Lx.H / 2];
+    const c: P2 = [G[0] < Lx.W ? Lx.W / 2 : Lx.W * 1.5, Lx.tab + Lx.H / 2];
     const v = sub(c, G);
     const l = Math.hypot(v[0], v[1]);
     return [v[0] / l, v[1] / l];
   };
-  const restOf = (G: P2, Lx: Layout, amount: number): P2 => { const u = inwardOf(G, Lx); return [G[0] + u[0] * amount, G[1] + u[1] * amount]; };
+  const restOf = (G: P2, Lx: Layout, amount: number): P2 => { const u = inwardOf(G, Lx); return [G[0] + u[0] * amount * Lx.ui, G[1] + u[1] * amount * Lx.ui]; };
   /** 종이는 책등에 묶여 있다 — 잡은 모서리와 같은 높이의 책등 끝에서 쪽 폭 안, 반대쪽 책등 끝에서 대각선 안 */
   const constrainP = (P: P2, G: P2, Lx: Layout): P2 => {
-    const yTop = TAB_H;
-    const yBot = TAB_H + Lx.H;
+    const yTop = Lx.tab;
+    const yBot = Lx.tab + Lx.H;
     const nearS: P2 = [Lx.W, G[1] === yTop ? yTop : yBot];
     const farS: P2 = [Lx.W, G[1] === yTop ? yBot : yTop];
     let q = P;
@@ -243,7 +251,7 @@ export function GalleryBook() {
     if (len < 0.5) { hide(); return; }
     const n: P2 = [(P[0] - G[0]) / len, (P[1] - G[1]) / len];
     const M: P2 = [(G[0] + P[0]) / 2, (G[1] + P[1]) / 2];
-    const leaf = c.dir === 1 ? rect(W, 0, 2 * W, TAB_H + H) : rect(0, 0, W, TAB_H + H);
+    const leaf = c.dir === 1 ? rect(W, 0, 2 * W, Lx.tab + H) : rect(0, 0, W, Lx.tab + H);
     const base = clipPoly(leaf, M, n, 1);
     const flap = clipPoly(leaf, M, n, -1);
     // 남는 앞면
@@ -264,7 +272,7 @@ export function GalleryBook() {
     // 뒷면 자신의 좌표로 본 보이는 범위 = 넘어가는 쪽을 책등에 반사한 것
     back.style.clipPath = cssPoly(flap.map(p => [2 * W - p[0], p[1]] as P2), nx, 0);
     // 그늘 · 그림자 · 말림 — 종이 부분(꼬리표 줄 아래)에만
-    const paper = (poly: P2[]) => clipPoly(poly, [0, TAB_H], [0, 1], 1);
+    const paper = (poly: P2[]) => clipPoly(poly, [0, Lx.tab], [0, 1], 1);
     const flapPaper = paper(flap);
     const flapShown = flapPaper.map(p => reflect(p, M, n));
     fx.under.current?.setAttribute('points', svgPts(flapPaper));
@@ -334,7 +342,7 @@ export function GalleryBook() {
           if (s.mode === 'finish' && dist(s.Pc, s.final) < 1.2) { s.mode = 'off'; commitRef.current(c); }
           if (s.mode === 'return' && dist(s.Pc, s.Pt) < 0.8) {
             // 앞으로 넘기던 아래 모서리면 그대로 쉬는 자세 — 그 밖(뒤로 · 위 모서리)은 펴진 뒤 기본 설정으로 되돌린다
-            if (c.dir === 1 && s.G[1] !== TAB_H) s.mode = 'rest';
+            if (c.dir === 1 && s.G[1] !== Lx.tab) s.mode = 'rest';
             else { s.mode = 'off'; setCfg(defaultCfgRef.current(spreadRef.current)); }
           }
         }
@@ -376,8 +384,8 @@ export function GalleryBook() {
   };
   const outerCorners = (Lx: Layout): { G: P2; dir: 1 | -1; top: boolean }[] => {
     const out: { G: P2; dir: 1 | -1; top: boolean }[] = [];
-    if (spread < spreads - 1) out.push({ G: [2 * Lx.W, TAB_H + Lx.H], dir: 1, top: false }, { G: [2 * Lx.W, TAB_H], dir: 1, top: true });
-    if (spread > 0) out.push({ G: [0, TAB_H + Lx.H], dir: -1, top: false }, { G: [0, TAB_H], dir: -1, top: true });
+    if (spread < spreads - 1) out.push({ G: [2 * Lx.W, Lx.tab + Lx.H], dir: 1, top: false }, { G: [2 * Lx.W, Lx.tab], dir: 1, top: true });
+    if (spread > 0) out.push({ G: [0, Lx.tab + Lx.H], dir: -1, top: false }, { G: [0, Lx.tab], dir: -1, top: true });
     return out;
   };
   /** 넘기는 설정을 바꾼다 — 같은 방향이면 그대로 */
@@ -397,7 +405,7 @@ export function GalleryBook() {
     if (!Lx || s.mode === 'auto' || s.mode === 'finish' || s.mode === 'off') return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
     const q = local(e);
-    const near = outerCorners(Lx).find(o => dist(o.G, q) < PEEK_R);
+    const near = outerCorners(Lx).find(o => dist(o.G, q) < PEEK_R * Lx.ui);
     s.down = { q, G: near ? near.G : null, direct: !!near, pointerId: e.pointerId };
     s.suppressClick = false;
   };
@@ -421,7 +429,7 @@ export function GalleryBook() {
       if (!dir) { s.down = null; return; }
       const c = ensureCfg(dir);
       if (!c) { s.down = null; return; }
-      const top = s.down.direct ? s.down.G![1] === TAB_H : s.down.q[1] < TAB_H + Lx.H / 2;
+      const top = s.down.direct ? s.down.G![1] === Lx.tab : s.down.q[1] < Lx.tab + Lx.H / 2;
       const G = corner(c, Lx, top);
       if (s.G[0] !== G[0] || s.G[1] !== G[1] || s.mode !== 'peek') s.Pc = [G[0], G[1]];
       s.G = G;
@@ -434,7 +442,7 @@ export function GalleryBook() {
     }
     // 가리키기만 할 때 — 바깥 모서리 가까이면 살짝 들춘다
     if (e.pointerType !== 'mouse' || s.mode === 'auto' || s.mode === 'finish' || s.mode === 'off') return;
-    const near = outerCorners(Lx).find(o => dist(o.G, q) < PEEK_R);
+    const near = outerCorners(Lx).find(o => dist(o.G, q) < PEEK_R * Lx.ui);
     if (near) {
       const c = ensureCfg(near.dir);
       if (!c) return;
@@ -445,7 +453,7 @@ export function GalleryBook() {
       s.Pt = constrainP(restOf(G, Lx, 44), G, Lx);
     } else if (s.mode === 'peek') {
       s.mode = 'return';
-      s.Pt = st.current.cfg?.dir === 1 && !(s.G[1] === TAB_H) ? restOf(corner(st.current.cfg, Lx), Lx, 14) : [s.G[0], s.G[1]];
+      s.Pt = st.current.cfg?.dir === 1 && !(s.G[1] === Lx.tab) ? restOf(corner(st.current.cfg, Lx), Lx, 14) : [s.G[0], s.G[1]];
     }
   };
   const release = () => {
@@ -463,11 +471,11 @@ export function GalleryBook() {
       // 책등을 넘겨 놓았다 — 이제 끝까지 넘어간다(제자리로 돌아가는 경우에는 소리를 내지 않는다)
       playPageSound();
     }
-    else { s.mode = 'return'; s.Pt = c.dir === 1 && s.G[1] !== TAB_H ? restOf(s.G, Lx, 14) : [s.G[0], s.G[1]]; }
+    else { s.mode = 'return'; s.Pt = c.dir === 1 && s.G[1] !== Lx.tab ? restOf(s.G, Lx, 14) : [s.G[0], s.G[1]]; }
   };
   const onLeave = () => {
     const s = st.current;
-    if (s.mode === 'peek' && L) { s.mode = 'return'; s.Pt = s.cfg?.dir === 1 && s.G[1] !== TAB_H ? restOf(s.G, L, 14) : [s.G[0], s.G[1]]; }
+    if (s.mode === 'peek' && L) { s.mode = 'return'; s.Pt = s.cfg?.dir === 1 && s.G[1] !== L.tab ? restOf(s.G, L, 14) : [s.G[0], s.G[1]]; }
   };
 
   useEffect(() => {
@@ -497,7 +505,7 @@ export function GalleryBook() {
   const W = L?.W ?? 0;
   const H = L?.H ?? 0;
   const famCount = (f: GalleryFamily) => { const list = cardsOfFamily(f); return { n: list.filter(x => owned[x.id]).length, total: list.length }; };
-  const tabProps = (f: GalleryFamily) => ({ family: f, index: GALLERY_FAMILIES.indexOf(f), count: famCount(f), W, ready: !!col, onJump: () => jump(startSpread[f]) });
+  const tabProps = (f: GalleryFamily) => ({ family: f, index: GALLERY_FAMILIES.indexOf(f), count: famCount(f), W, ui: L?.ui ?? 1, ready: !!col, onJump: () => jump(startSpread[f]) });
   /** 넘긴 종이의 꼬리표(왼쪽에 선다) — 표지와 함께 닫힌다 */
   const leftTabs = [...tabLeaf.entries()].filter(([j]) => j < spread).map(([, f]) => f);
 
@@ -509,7 +517,7 @@ export function GalleryBook() {
             className="book-box"
             ref={boxRef}
             data-phase={phase === 'open' ? undefined : phase}
-            style={{ width: 2 * W, height: TAB_H + H, ['--page-w' as string]: `${W}px`, ['--tab-h' as string]: `${TAB_H}px` } as React.CSSProperties}
+            style={{ width: 2 * W, height: L.tab + H, ['--page-w' as string]: `${W}px`, ['--tab-h' as string]: `${L.tab}px` } as React.CSSProperties}
           >
           <div
             className="book-spread"
@@ -538,9 +546,9 @@ export function GalleryBook() {
                 <Tab {...tabProps(f)} side={j < spread ? 'left' : 'right'} />
               </div>
             ))}
-            <div className="book-spine" aria-hidden="true" style={{ top: TAB_H, height: H }} />
+            <div className="book-spine" aria-hidden="true" style={{ top: L.tab, height: H }} />
             {/* 넘어가는 쪽에 드리운 그늘 */}
-            <svg className="book-fx" ref={fx.low} width={2 * W} height={TAB_H + H} visibility="hidden" aria-hidden="true">
+            <svg className="book-fx" ref={fx.low} width={2 * W} height={L.tab + H} visibility="hidden" aria-hidden="true">
               <defs>
                 <linearGradient ref={fx.underG} id="bookUnderG" gradientUnits="userSpaceOnUse">
                   <stop offset="0" stopColor="#3a2410" stopOpacity=".42" />
@@ -557,7 +565,7 @@ export function GalleryBook() {
               </div>
             )}
             {/* 접힌 선 옆 그늘 · 넘어간 종이의 그림자 */}
-            <svg className="book-fx" ref={fx.mid} width={2 * W} height={TAB_H + H} visibility="hidden" aria-hidden="true">
+            <svg className="book-fx" ref={fx.mid} width={2 * W} height={L.tab + H} visibility="hidden" aria-hidden="true">
               <defs>
                 <linearGradient ref={fx.baseG} id="bookBaseG" gradientUnits="userSpaceOnUse">
                   <stop offset="0" stopColor="#3a2410" stopOpacity=".3" />
@@ -576,7 +584,7 @@ export function GalleryBook() {
               </div>
             )}
             {/* 말림 — 접힌 선의 주름 그늘 → 조금 떨어져 하이라이트 → 끝으로 갈수록 살짝 어둡게(원본 데모의 curlG) */}
-            <svg className="book-fx" ref={fx.top} width={2 * W} height={TAB_H + H} visibility="hidden" aria-hidden="true">
+            <svg className="book-fx" ref={fx.top} width={2 * W} height={L.tab + H} visibility="hidden" aria-hidden="true">
               <defs>
                 <linearGradient ref={fx.curlG} id="bookCurlG" gradientUnits="userSpaceOnUse">
                   <stop offset="0" stopColor="#3a2410" stopOpacity=".38" />
@@ -610,7 +618,7 @@ export function GalleryBook() {
                     <PageFace page={leftOf(spread)} side="left" L={L} owned={owned} onZoom={setZoom} have={have} total={total} ready={!!col} famCount={famCount} />
                   </div>
                   {leftTabs.map(f => <div key={f} className="book-tabrow"><Tab {...tabProps(f)} side="left" /></div>)}
-                  <div className="book-spine" style={{ top: TAB_H, height: H }} />
+                  <div className="book-spine" style={{ top: L.tab, height: H }} />
                 </div>
               </div>
               <div className="book-flip-front">
@@ -632,10 +640,10 @@ export function GalleryBook() {
 }
 
 /** 꼬리표 — 그 묶음 첫 쪽의 종이 위로 튀어나온다. 왼쪽(넘긴 쪽)에서는 책등 기준으로 거울 자리에 선다 */
-function Tab({ family, index, count, W, side, back, ready, onJump }: {
-  family: GalleryFamily; index: number; count: { n: number; total: number }; W: number; side: 'left' | 'right'; back?: boolean; ready: boolean; onJump: () => void;
+function Tab({ family, index, count, W, ui, side, back, ready, onJump }: {
+  family: GalleryFamily; index: number; count: { n: number; total: number }; W: number; ui: number; side: 'left' | 'right'; back?: boolean; ready: boolean; onJump: () => void;
 }) {
-  const tw = Math.min(118, (W * 0.93 - 4 * 3) / 5);
+  const tw = Math.min(118 * ui, (W * 0.93 - 4 * 3) / 5);
   const fromSpine = W * 0.035 + index * (tw + 3);
   const x = side === 'right' ? fromSpine : W - fromSpine - tw;
   return (
@@ -661,14 +669,14 @@ function PageFace({ page, side, L, owned, onZoom, have, total, ready, famCount }
 }) {
   const ch = Math.round((L.cw * 7) / 5);
   return (
-    <div className="book-page" data-side={side} data-kind={page.kind} data-family={'family' in page ? page.family : undefined} style={{ top: TAB_H, width: L.W, height: L.H }}>
+    <div className="book-page" data-side={side} data-kind={page.kind} data-family={'family' in page ? page.family : undefined} style={{ top: L.tab, width: L.W, height: L.H }}>
       {page.kind === 'cards' && (
         <>
           <div className="book-page-head">
             <b>{ACORN_FAMILY_NAME[page.family]}</b>
             <span>{page.no} / {page.of}</span>
           </div>
-          <div className="book-grid" style={{ gridTemplateColumns: `repeat(${COLS}, ${L.cw}px)`, gridAutoRows: `${ch}px`, gap: GAP }}>
+          <div className="book-grid" style={{ gridTemplateColumns: `repeat(${COLS}, ${L.cw}px)`, gridAutoRows: `${ch}px`, gap: GAP * L.ui }}>
             {page.cards.map(def => {
               const n = owned[def.id] ?? 0;
               return (

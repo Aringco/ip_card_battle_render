@@ -72,7 +72,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={`icon-button ${className}`}
-      style={{ '--icon-btn': typeof size === 'number' ? `${size}px` : size } as React.CSSProperties}
+      style={{ '--icon-btn': typeof size === 'number' ? `calc(${size}px * var(--ui))` : size } as React.CSSProperties}
     >
       <img src={LOBBY_ASSETS[name]} alt="" aria-hidden draggable={false} />
       {children}

@@ -54,7 +54,7 @@
   border-image: none;
   border-radius: var(--sk-radius);
   /* 원래 테두리 12px 28px → --rim: 그 차이를 안여백에 더한다(바깥 크기 그대로 — ③) */
-  padding: calc(0.35rem + 12px - var(--rim)) calc(0.25rem + 28px - var(--rim));
+  padding: calc(0.35rem + 12px * var(--ui) - var(--rim)) calc(0.25rem + 28px * var(--ui) - var(--rim));
   background: var(--sk-btn);
   /* 아래 턱 · 그림자 — 바깥 모양을 아래로 옮긴 것이라 크기가 달라도 모양이 같다 */
   box-shadow:
@@ -85,14 +85,14 @@
 /* 원래 안여백 · 테두리가 다른 변형들 — 각자의 (테두리 + 안여백) 합을 그대로 둔다 */
 :root[data-skin="enhance"] .wood-button {
   --rim: 0.26em;
-  padding: calc(0.5rem - var(--rim)) calc(0.4rem + 13px - var(--rim));
+  padding: calc(0.5rem - var(--rim)) calc(0.4rem + 13px * var(--ui) - var(--rim));
 }
 :root[data-skin="enhance"] .wood-button-sm {
   --rim: 0.2em;
-  padding: calc(0.3rem - var(--rim)) calc(0.25rem + 9px - var(--rim));
+  padding: calc(0.3rem - var(--rim)) calc(0.25rem + 9px * var(--ui) - var(--rim));
 }
-:root[data-skin="enhance"] .wood-button-lg { padding-inline: calc(0.4rem + 19.5px - var(--rim)); }
-:root[data-skin="enhance"] .plank-button.pause-btn { padding: calc(0.5rem + 12px - var(--rim)) calc(0.75rem + 28px - var(--rim)); }
+:root[data-skin="enhance"] .wood-button-lg { padding-inline: calc(0.4rem + 19.5px * var(--ui) - var(--rim)); }
+:root[data-skin="enhance"] .plank-button.pause-btn { padding: calc(0.5rem + 12px * var(--ui) - var(--rim)) calc(0.75rem + 28px * var(--ui) - var(--rim)); }
 
 /* ── 입력칸 · 선택 상자(.input-base) — 크림색 판 ──
    대화 입력창(.input-plain)은 나무틀에서 빼 둔다 — 채팅은 줄이 쌓이는 자리라 틀을 두르면 시끄럽다. */
@@ -102,7 +102,7 @@
   border-image: none;
   border-radius: var(--sk-radius);
   /* 원래 테두리 0 13px → --rim: 세로는 안여백에서 빼고, 가로는 차이를 더한다(③) */
-  padding: calc(0.55rem - var(--rim)) calc(0.15rem + 13px - var(--rim));
+  padding: calc(0.55rem - var(--rim)) calc(0.15rem + 13px * var(--ui) - var(--rim));
   background: var(--sk-inp);
   box-shadow: 0 0.12em 0.2em rgba(0, 0, 0, 0.25);
   color: #4a2a10;
@@ -115,7 +115,7 @@
 }
 :root[data-skin="enhance"] .input-base.input-compact:not(.input-plain) {
   --rim: 0.2em;
-  padding: calc(0.2rem - var(--rim)) calc(0.4rem + 13px - var(--rim));
+  padding: calc(0.2rem - var(--rim)) calc(0.4rem + 13px * var(--ui) - var(--rim));
 }
 
 /* ── 주사위(무작위 이름) — 나무틀 그림 대신 같은 버튼 그림 + 주사위 그림만 ── */
@@ -287,7 +287,7 @@
     align-items: center;
     gap: 0.5em;
     /* 꺾쇠 자리 — 레이아웃의 !px-2(Tailwind)보다 구체적이어야 이긴다 */
-    padding-right: calc(0.6em + 13px - var(--rim)) !important;
+    padding-right: calc(0.6em + 13px * var(--ui) - var(--rim)) !important;
     font-weight: 900;
     color: #4a2a10;
     cursor: pointer;

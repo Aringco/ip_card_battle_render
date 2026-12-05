@@ -105,9 +105,9 @@ export interface WaitingRoomProps {
 
 const ONLY_PLAYER_SEAT: Seat[] = [PLAYER_SEAT];
 
-/** 시작·준비 팻말의 최대 가로폭(px). 대기실 카드는 700px 남짓이라 그대로 두면
+/** 시작·준비 팻말의 최대 가로폭. 대기실 카드는 700px 남짓이라 그대로 두면
  *  팻말이 지나치게 길어져 글자만 가운데 조그맣게 남는다. */
-const PLANK_MAX_PX = 420;
+const PLANK_MAX = 'calc(420px * var(--ui))';
 
 /**
  * 방 설정창(2026-12-04) — 일반전 / 강화전 카드를 누르면 방이 만들어지고 곧바로 이 창이 열린다. 혼자 놀기 · 다같이 놀기를 가르지 않는다:
@@ -282,7 +282,7 @@ export function WaitingRoom({
             disabled={blockReason !== null && (individual || !alone)}
             block
             className="self-center text-xl"
-            style={{ maxWidth: PLANK_MAX_PX }}
+            style={{ maxWidth: PLANK_MAX }}
           >
             게임 시작
           </PlankButton>
@@ -303,7 +303,7 @@ export function WaitingRoom({
             onClick={() => onReady(!me?.ready)}
             block
             className={`self-center text-xl ${me?.ready ? 'opacity-70' : ''}`}
-            style={{ maxWidth: PLANK_MAX_PX }}
+            style={{ maxWidth: PLANK_MAX }}
           >
             {me?.ready ? '준비 완료 ✓ (누르면 취소)' : '준비'}
           </PlankButton>
@@ -419,7 +419,7 @@ function TeamColumn({
   const meta = SEAT_META[team];
 
   return (
-    <div className={`board-panel p-4 min-h-[140px] border ${meta.border}`}>
+    <div className={`board-panel p-4 min-h-[calc(140px*var(--ui))] border ${meta.border}`}>
       <TeamNameRow
         team={team}
         name={name}
@@ -534,7 +534,7 @@ function IndividualRoster({
 }) {
   const iAmPlayer = me !== null && me.team === PLAYER_SEAT;
   return (
-    <div className={`board-panel p-4 min-h-[140px] border ${SEAT_META[PLAYER_SEAT].border}`}>
+    <div className={`board-panel p-4 min-h-[calc(140px*var(--ui))] border ${SEAT_META[PLAYER_SEAT].border}`}>
       <div className="flex items-baseline justify-center gap-2 flex-wrap text-center">
         <p className="font-semibold text-board-ink text-lg">
           {SEAT_META[PLAYER_SEAT].badge} 플레이어 ({players.length}/{INDIVIDUAL_MAX_PLAYERS}명)
