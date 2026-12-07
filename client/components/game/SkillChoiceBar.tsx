@@ -256,6 +256,15 @@ const PROMO_SHADOW: Record<EnhanceCardTier, string[]> = {
   rainbow: ['hsla(0, 100%, 70%, 0.95)', 'hsla(48, 100%, 65%, 0.95)', 'hsla(140, 90%, 62%, 0.95)', 'hsla(200, 100%, 68%, 0.95)', 'hsla(275, 100%, 72%, 0.95)'],
 };
 
+// 승격 빛의 색 단계 — 단계 k가 가장 밝은 시각(2.6초 중 비율)과 번짐의 세기(홀수 단계가 조금 더 크다). 예전 drop-shadow 키프레임의 시각 그대로다.
+const PROMO_HALO_PEAK = [0.18, 0.4, 0.62, 0.84];
+function promoHaloShadow(tier: EnhanceCardTier, k: number): string {
+  const shadows = PROMO_SHADOW[tier];
+  const a = k % 2 ? 1.15 : 1;
+  // 예전 drop-shadow 두 겹(그림자의 그림자라 더 넓게 번졌다)과 같은 넓이가 되게 번짐 · 퍼짐을 조금 키웠다
+  return `0 0 ${Math.round(20 * a)}px ${Math.round(4 * a)}px ${shadows[k % shadows.length]}, 0 0 ${Math.round(50 * a)}px ${Math.round(12 * a)}px ${shadows[(k + 1) % shadows.length]}`;
+}
+
 // 접점의 불꽃 — 경계선 위 가로 자리(x %)에서 튀어 오르거나 옆으로 흩어진 뒤 떨어진다(sx/sy px). 짧게(dur) 되풀이하며, 지연을 흩어 늘 몇 개씩 튄다.
 const PROMO_SPARKS = Array.from({ length: 26 }, (_, i) => {
   const x = ((i * 37) % 100) + 0.5;
@@ -288,20 +297,31 @@ function promoPieceColor(tier: EnhanceCardTier, k: number): string {
  */
 function PromotionBurst({ tier, level }: { tier: EnhanceCardTier; level: number }) {
   const ref = useRef<HTMLSpanElement>(null);
-  // 카드(칸) 자체에 거는 두 가지 — ① 승격하는 동안 1.1배로 커졌다 돌아온다(강조) ② 카드 뒤로 새 등급 색의 빛 그림자가 번진다.
+  // ① 카드(칸) 자체가 승격하는 동안 1.1배로 커졌다 돌아온다(강조) ② 카드 둘레로 새 등급 색의 빛이 번지며 색이 바뀐다.
   // ⚠️ 칸의 transform · filter는 hover(globals.css .holo-cell)가, translate · rotate는 내려찍기(SkillQuake)가 쓴다 — 그래서 확대는
-  //    개별 속성 `scale`로 건다(셋이 서로 덮지 않고 곱해진다). 그림자는 filter라 hover의 그림자를 잠깐 덮지만 2.6초 뒤 걷힌다.
+  //    개별 속성 `scale`로 건다(셋이 서로 덮지 않고 곱해진다).
+  // ⚠️ 빛은 칸의 filter(drop-shadow)를 움직이지 않는다 — 2.6초 내내 카드 전체를 다시 그려 승격이 버벅였다(2026-12-06).
+  //    색 단계마다 번진 빛을 한 번 그려 둔 층(.enh-promo-halo, PROMO_HALO_PEAK의 시각에 가장 밝다)의 opacity만 바꿔 넘긴다.
+  //    그 층은 이 컴포넌트 안이 아니라 **칸(.holo-cell)에 붙인다** — 카드 버튼(.skill-choice-panel)이 overflow: hidden이라 안에 두면
+  //    카드 밖으로 번지는 빛이 통째로 잘린다(예전 drop-shadow도 칸에 걸려 있었다). 연출이 끝나거나 사라지면 떼어 낸다.
   //    WAAPI라 승격이 이어서 또 일어나도(key가 바뀌어 다시 마운트) 처음부터 다시 돈다. 커진 카드가 이웃 카드 위에 오도록 z-index도 잠깐 올린다.
   useEffect(() => {
     const cell = ref.current?.closest('.holo-cell');
     if (!(cell instanceof HTMLElement) || typeof cell.animate !== 'function') return;
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    const shadows = PROMO_SHADOW[tier];
-    const shadowAt = (i: number, a: number) =>
-      `drop-shadow(0 0 ${Math.round(18 * a)}px ${shadows[i % shadows.length]}) drop-shadow(0 0 ${Math.round(38 * a)}px ${shadows[(i + 1) % shadows.length]})`;
     // ⚠️ 곡선(easing)은 키프레임마다 단다 — 전체 timing에 걸면 진행률 자체가 휘어 offset이 어긋난다(1.1배 머묾이 일찍 풀렸다).
     const timing = { duration: PROMO_MS };
     const ease = 'ease-in-out';
+    const radius = getComputedStyle(cell.querySelector('.skill-choice-panel') ?? cell).borderRadius;
+    const halos = PROMO_HALO_PEAK.map((_, k) => {
+      const el = document.createElement('span');
+      el.className = 'enh-promo-halo';
+      el.setAttribute('aria-hidden', 'true');
+      el.style.boxShadow = promoHaloShadow(tier, k);
+      el.style.borderRadius = radius;
+      cell.appendChild(el);
+      return el;
+    });
     const anims = [
       cell.animate(
         [
@@ -312,21 +332,24 @@ function PromotionBurst({ tier, level }: { tier: EnhanceCardTier; level: number 
         ],
         timing,
       ),
-      cell.animate(
-        [
-          { filter: shadowAt(0, 0), offset: 0, easing: ease },
-          { filter: shadowAt(0, 1), offset: 0.18, easing: ease },
-          { filter: shadowAt(1, 1.15), offset: 0.4, easing: ease },
-          { filter: shadowAt(2, 1), offset: 0.62, easing: ease },
-          { filter: shadowAt(3, 1.15), offset: 0.84, easing: ease },
-          { filter: shadowAt(4, 0), offset: 1 },
-        ],
-        timing,
-      ),
+      // 빛 층 k는 앞 층이 가장 밝은 시각에 켜지기 시작해 제 시각에 가장 밝고 다음 층의 시각에 꺼진다(처음 · 끝은 0)
+      ...halos.map((el, k) => {
+        const from = k === 0 ? 0 : PROMO_HALO_PEAK[k - 1];
+        const to = k === PROMO_HALO_PEAK.length - 1 ? 1 : PROMO_HALO_PEAK[k + 1];
+        return el.animate(
+          [
+            { opacity: 0, offset: from, easing: ease },
+            { opacity: 1, offset: PROMO_HALO_PEAK[k], easing: ease },
+            { opacity: 0, offset: to },
+          ],
+          { ...timing, fill: 'both' },
+        );
+      }),
     ];
     cell.style.zIndex = '40';
     const done = () => {
       cell.style.zIndex = '';
+      halos.forEach(el => el.remove());
     };
     anims[0].onfinish = done;
     return () => {
@@ -337,7 +360,9 @@ function PromotionBurst({ tier, level }: { tier: EnhanceCardTier; level: number 
 
   return (
     <span ref={ref} className="enh-promo" data-tier={tier} aria-hidden>
-      <span className="enh-promo-glow" />
+      <span className="enh-promo-glow">
+        <span className="enh-promo-glow-in" />
+      </span>
       <span className="enh-promo-edge" />
       {/* 빛이 걷히는 접점(경계선)을 따라 올라가며 튀는 불꽃 — 경계선과 같은 시간표로 움직이는 줄 위에서 조각마다 되풀이해 튄다 */}
       <span className="enh-promo-sparks">
@@ -388,7 +413,7 @@ function PromotionBurst({ tier, level }: { tier: EnhanceCardTier; level: number 
  */
 type CardBurst = { n: number; promo: EnhanceCardTier | null; hold: EnhanceCardTier | null };
 
-/** 승격의 빛이 카드를 완전히 덮는 시각 — globals.css enhPromoGlow의 16%(2600ms 중) */
+/** 승격의 빛이 카드를 완전히 덮는 시각 — 10-enhance.css enhPromoWipe의 16%(2600ms 중) */
 const PROMO_HOLD_MS = Math.round(PROMO_MS * 0.16);
 
 /**

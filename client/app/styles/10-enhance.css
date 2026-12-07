@@ -366,64 +366,125 @@
   pointer-events: none;
   --promo-r: var(--card-radius, var(--cell-r, 16px));
 }
-.enh-promo-glow {
+/* 승격하는 동안 카드 둘레로 번지는 빛 — 색 단계마다 한 장씩 그려 두고(번짐 · 모서리는 컴포넌트가 인라인으로) opacity만 넘긴다
+   (SkillChoiceBar의 PROMO_HALO_PEAK — 예전에는 칸의 filter: drop-shadow를 움직여 매 프레임 카드 전체를 다시 그렸다).
+   카드 버튼이 overflow: hidden이라 칸(.holo-cell)에 붙는다 — 카드 위에 겹치므로 누름을 가로채지 않게 한다 */
+.enh-promo-halo {
   position: absolute;
   inset: 0;
-  border-radius: var(--promo-r);
-  background-size: 100% 100%, 260% 260%;
-  background-repeat: no-repeat;
   opacity: 0;
-  animation: enhPromoGlow 2600ms ease-in-out forwards;
+  pointer-events: none;
 }
-.enh-promo[data-tier='gold'] .enh-promo-glow {
-  background-image:
-    radial-gradient(circle at 50% 45%, rgba(255, 255, 240, 0.95), rgba(255, 230, 150, 0) 68%),
-    linear-gradient(115deg, #fff4c2 0%, #f7c948 18%, #fffbe6 32%, #e0a526 48%, #ffe9a0 62%, #c98a14 78%, #fff1b8 100%);
-  box-shadow: 0 0 26px 10px rgba(255, 206, 84, 0.85);
+/* 덮는 빛 — 덮기(0 → 16%) · 머묾(→ 42%) · 아래부터 걷힘(→ 92%). **transform · opacity만 움직인다**(2026-12-06 — 예전에는
+   clip-path · background-position을 움직여 2.6초 내내 빛을 다시 그렸고, 도토리 카드 얻기 · 승격이 버벅였다):
+   창(.enh-promo-glow — 카드보다 위 · 양옆 30%, 아래 3% 넓다. 넘친 빛 번짐까지 보이게)이 위로 올라가며 아래부터 걷고,
+   안쪽(.enh-promo-glow-in — 카드 자리)이 같은 만큼 거꾸로 내려가 빛은 제자리에 남는다. 두 시간표는 짝이다(창 높이 1.33배:
+   −2.2556% = −3%H · −77.4436% = −103%H). 흐르는 빛 띠(::before)는 2.6배 큰 그림을 옆으로 민다(예전 background-size 260%).
+   색은 단계마다 --promo-rad(가운데 빛) · --promo-lin(흐르는 띠) · --promo-shadow(번짐)로 정한다. */
+.enh-promo-glow {
+  position: absolute;
+  top: -30%;
+  left: -30%;
+  right: -30%;
+  bottom: -3%;
+  overflow: hidden;
+  opacity: 0;
+  animation: enhPromoWipe 2600ms ease-in-out forwards;
 }
-.enh-promo[data-tier='silver'] .enh-promo-glow {
-  background-image:
-    radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.95), rgba(226, 236, 255, 0) 68%),
-    linear-gradient(115deg, #ffffff 0%, #cfd8e3 18%, #ffffff 32%, #9fb0c4 48%, #eef3fa 62%, #8d9aab 78%, #ffffff 100%);
-  box-shadow: 0 0 26px 10px rgba(220, 232, 255, 0.85);
+.enh-promo-glow-in {
+  position: absolute;
+  top: 22.5564%; /* 30 / 133 */
+  bottom: 2.2556%; /* 3 / 133 */
+  left: 18.75%; /* 30 / 160 */
+  right: 18.75%;
+  border-radius: var(--promo-r);
+  overflow: hidden;
+  box-shadow: var(--promo-shadow);
+  animation: enhPromoWipeIn 2600ms ease-in-out forwards;
 }
-.enh-promo[data-tier='rainbow'] .enh-promo-glow {
-  background-image:
-    radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 68%),
-    linear-gradient(115deg, #ffffff 0%, hsl(0 100% 80%) 12%, hsl(48 100% 76%) 24%, #ffffff 34%, hsl(130 85% 74%) 46%, hsl(195 100% 78%) 58%, #ffffff 68%, hsl(258 100% 82%) 80%, hsl(318 100% 80%) 90%, #ffffff 100%);
-  box-shadow: 0 0 26px 10px rgba(255, 255, 255, 0.85), 0 0 46px 16px rgba(186, 150, 255, 0.55);
+.enh-promo-glow-in::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -80%;
+  width: 260%;
+  height: 260%;
+  background: var(--promo-lin);
+  animation: enhPromoSheen 2600ms ease-in-out forwards;
 }
-/* 덮기(0 → 16%) · 머묾(→ 42%) · 아래부터 걷힘(→ 92%). clip-path의 바깥 −30%는 그림자(빛 번짐)까지 살려 두려는 것이다 */
-@keyframes enhPromoGlow {
-  0%   { opacity: 0; transform: scale(0.94); clip-path: inset(-30% -30% 0% -30%); background-position: center, 0% 50%; }
-  16%  { opacity: 1; transform: scale(1.04); }
-  26%  { transform: scale(1); }
-  42%  { opacity: 1; clip-path: inset(-30% -30% 0% -30%); }
-  92%  { opacity: 1; clip-path: inset(-30% -30% 100% -30%); background-position: center, 100% 50%; }
-  100% { opacity: 0; clip-path: inset(-30% -30% 100% -30%); background-position: center, 100% 50%; }
+.enh-promo-glow-in::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--promo-rad);
 }
+.enh-promo[data-tier='gold'] {
+  --promo-rad: radial-gradient(circle at 50% 45%, rgba(255, 255, 240, 0.95), rgba(255, 230, 150, 0) 68%);
+  --promo-lin: linear-gradient(115deg, #fff4c2 0%, #f7c948 18%, #fffbe6 32%, #e0a526 48%, #ffe9a0 62%, #c98a14 78%, #fff1b8 100%);
+  --promo-shadow: 0 0 26px 10px rgba(255, 206, 84, 0.85);
+}
+.enh-promo[data-tier='silver'] {
+  --promo-rad: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.95), rgba(226, 236, 255, 0) 68%);
+  --promo-lin: linear-gradient(115deg, #ffffff 0%, #cfd8e3 18%, #ffffff 32%, #9fb0c4 48%, #eef3fa 62%, #8d9aab 78%, #ffffff 100%);
+  --promo-shadow: 0 0 26px 10px rgba(220, 232, 255, 0.85);
+}
+.enh-promo[data-tier='rainbow'] {
+  --promo-rad: radial-gradient(circle at 50% 45%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 68%);
+  --promo-lin: linear-gradient(115deg, #ffffff 0%, hsl(0 100% 80%) 12%, hsl(48 100% 76%) 24%, #ffffff 34%, hsl(130 85% 74%) 46%, hsl(195 100% 78%) 58%, #ffffff 68%, hsl(258 100% 82%) 80%, hsl(318 100% 80%) 90%, #ffffff 100%);
+  --promo-shadow: 0 0 26px 10px rgba(255, 255, 255, 0.85), 0 0 46px 16px rgba(186, 150, 255, 0.55);
+}
+@keyframes enhPromoWipe {
+  0%   { opacity: 0; transform: translateY(0); }
+  16%  { opacity: 1; }
+  26%  { transform: translateY(0); }
+  42%  { opacity: 1; transform: translateY(-2.2556%); }
+  92%  { opacity: 1; transform: translateY(-77.4436%); }
+  100% { opacity: 0; transform: translateY(-77.4436%); }
+}
+@keyframes enhPromoWipeIn {
+  0%   { transform: translateY(0) scale(0.94); }
+  16%  { transform: translateY(0) scale(1.04); }
+  26%  { transform: translateY(0) scale(1); }
+  42%  { transform: translateY(3%) scale(1); }
+  92%  { transform: translateY(103%) scale(1); }
+  100% { transform: translateY(103%) scale(1); }
+}
+@keyframes enhPromoSheen {
+  0%   { transform: translateX(0); }
+  92%, 100% { transform: translateX(-61.5385%); } /* 160 / 260 — 띠의 오른쪽 끝이 카드 오른쪽 끝에 닿는다 */
+}
+/* 걷히는 자리를 따라 올라가는 경계선 — 카드 높이의 상자를 transform으로 올리고 선은 그 아래 끝(::before)에 그린다
+   (예전에는 bottom을 움직여 매 프레임 배치를 다시 했다) */
 .enh-promo-edge {
   position: absolute;
   left: -4%;
   right: -4%;
+  top: 0;
+  bottom: 0;
+  opacity: 0;
+  animation: enhPromoEdge 2600ms ease-in-out forwards;
+}
+.enh-promo-edge::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
   bottom: 0;
   height: 6px;
   border-radius: 3px;
   background: #fff;
-  opacity: 0;
-  animation: enhPromoEdge 2600ms ease-in-out forwards;
 }
-.enh-promo[data-tier='gold'] .enh-promo-edge { box-shadow: 0 0 12px 4px rgba(255, 214, 102, 0.95), 0 0 26px 8px rgba(255, 180, 40, 0.6); }
-.enh-promo[data-tier='silver'] .enh-promo-edge { box-shadow: 0 0 12px 4px rgba(235, 242, 255, 0.95), 0 0 26px 8px rgba(160, 190, 235, 0.6); }
-.enh-promo[data-tier='rainbow'] .enh-promo-edge {
+.enh-promo[data-tier='gold'] .enh-promo-edge::before { box-shadow: 0 0 12px 4px rgba(255, 214, 102, 0.95), 0 0 26px 8px rgba(255, 180, 40, 0.6); }
+.enh-promo[data-tier='silver'] .enh-promo-edge::before { box-shadow: 0 0 12px 4px rgba(235, 242, 255, 0.95), 0 0 26px 8px rgba(160, 190, 235, 0.6); }
+.enh-promo[data-tier='rainbow'] .enh-promo-edge::before {
   background: linear-gradient(90deg, hsl(0 100% 80%), hsl(60 100% 80%), #fff, hsl(180 100% 80%), hsl(280 100% 85%));
   box-shadow: 0 0 12px 4px rgba(255, 255, 255, 0.95), 0 0 26px 8px rgba(170, 140, 255, 0.6);
 }
 @keyframes enhPromoEdge {
-  0%, 41% { opacity: 0; bottom: 0%; }
-  44%     { opacity: 1; bottom: 0%; }
-  90%     { opacity: 1; bottom: calc(100% - 6px); }
-  100%    { opacity: 0; bottom: calc(100% - 6px); }
+  0%, 41% { opacity: 0; transform: translateY(0); }
+  44%     { opacity: 1; transform: translateY(0); }
+  90%     { opacity: 1; transform: translateY(calc(-100% + 6px)); }
+  100%    { opacity: 0; transform: translateY(calc(-100% + 6px)); }
 }
 /* 접점의 불꽃(2026-10-31 요청) — 경계선과 **같은 시간표**(enhPromoEdge)로 올라가는 줄 위에서, 조각마다 짧게 되풀이하며
    튀어 올랐다 떨어진다. 자리 · 방향 · 길이 · 색(--x · --sx/--sy · --rot · --c)은 SkillChoiceBar의 PROMO_SPARKS가 정한다. */
@@ -431,15 +492,15 @@
   position: absolute;
   left: 0;
   right: 0;
-  bottom: 0;
-  height: 6px;
+  top: 0;
+  bottom: 0; /* 경계선과 같은 카드 높이 상자 — 불꽃은 그 아래 끝(선의 가운데)에 선다 */
   opacity: 0;
   animation: enhPromoEdge 2600ms ease-in-out forwards;
 }
 .enh-promo-spark {
   position: absolute;
   left: var(--x, 50%);
-  top: 50%;
+  top: calc(100% - 3px);
   width: 3px;
   height: 11px;
   border-radius: 2px;
@@ -534,7 +595,9 @@
   .enh-promo-edge,
   .enh-promo-sparks { display: none; }
   /* 승격의 덮었다 걷히는 빛은 움직임 없이 잠깐 비췄다 사라지기만 한다 */
-  .enh-promo-glow { animation: enhFlash 900ms ease-out forwards; clip-path: none; }
+  .enh-promo-glow { animation: enhFlash 900ms ease-out forwards; }
+  .enh-promo-glow-in,
+  .enh-promo-glow-in::before { animation: none; }
 }
 
 /* ── 카드 강화 3차 표 — 체력창의 지속 효과(TeamTotalPanel) ──────────────────────────────────────────

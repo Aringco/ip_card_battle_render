@@ -352,7 +352,9 @@ function AcornShelf({ title, owned, side, incoming, closing, initialMode = 'card
                           걷히는 경계선을 따라 불꽃이 튄다 */}
                       <span className="enh-promo" data-tier={acornSkinOf(incoming.id, incoming.tier)} aria-hidden>
                         <span className="enh-promo-ring" />
-                        <span className="enh-promo-glow" />
+                        <span className="enh-promo-glow">
+                          <span className="enh-promo-glow-in" />
+                        </span>
                         <span className="enh-promo-edge" />
                         <span className="enh-promo-sparks">
                           {RISE_SPARKS.map((sp, j) => (

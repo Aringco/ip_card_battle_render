@@ -352,20 +352,18 @@
   14%, 86% { opacity: 1; }
 }
 /* 승격 층에 없는 두 단계(작은 = 브론즈 · 다이아) */
-.enh-promo[data-tier='bronze'] .enh-promo-glow {
-  background-image:
-    radial-gradient(circle at 50% 45%, rgba(255, 244, 230, 0.95), rgba(240, 184, 138, 0) 68%),
-    linear-gradient(115deg, #ffe3c8 0%, #e8a26c 18%, #fff1e2 32%, #b8693a 48%, #f6c49a 62%, #8a4a22 78%, #ffe3c8 100%);
-  box-shadow: 0 0 26px 10px rgba(232, 162, 108, 0.85);
+.enh-promo[data-tier='bronze'] {
+  --promo-rad: radial-gradient(circle at 50% 45%, rgba(255, 244, 230, 0.95), rgba(240, 184, 138, 0) 68%);
+  --promo-lin: linear-gradient(115deg, #ffe3c8 0%, #e8a26c 18%, #fff1e2 32%, #b8693a 48%, #f6c49a 62%, #8a4a22 78%, #ffe3c8 100%);
+  --promo-shadow: 0 0 26px 10px rgba(232, 162, 108, 0.85);
 }
-.enh-promo[data-tier='diamond'] .enh-promo-glow {
-  background-image:
-    radial-gradient(circle at 50% 45%, rgba(240, 255, 255, 0.95), rgba(80, 240, 255, 0) 68%),
-    linear-gradient(115deg, #e6fdff 0%, #3fe0f0 18%, #ffffff 32%, #0a8fa8 48%, #b8f8ff 62%, #22c7dd 78%, #e6fdff 100%);
-  box-shadow: 0 0 26px 10px rgba(80, 240, 255, 0.85);
+.enh-promo[data-tier='diamond'] {
+  --promo-rad: radial-gradient(circle at 50% 45%, rgba(240, 255, 255, 0.95), rgba(80, 240, 255, 0) 68%);
+  --promo-lin: linear-gradient(115deg, #e6fdff 0%, #3fe0f0 18%, #ffffff 32%, #0a8fa8 48%, #b8f8ff 62%, #22c7dd 78%, #e6fdff 100%);
+  --promo-shadow: 0 0 26px 10px rgba(80, 240, 255, 0.85);
 }
-.enh-promo[data-tier='bronze'] .enh-promo-edge { box-shadow: 0 0 12px 4px rgba(240, 184, 138, 0.95), 0 0 26px 8px rgba(184, 105, 58, 0.6); }
-.enh-promo[data-tier='diamond'] .enh-promo-edge { box-shadow: 0 0 12px 4px rgba(120, 245, 255, 0.95), 0 0 26px 8px rgba(10, 143, 168, 0.6); }
+.enh-promo[data-tier='bronze'] .enh-promo-edge::before { box-shadow: 0 0 12px 4px rgba(240, 184, 138, 0.95), 0 0 26px 8px rgba(184, 105, 58, 0.6); }
+.enh-promo[data-tier='diamond'] .enh-promo-edge::before { box-shadow: 0 0 12px 4px rgba(120, 245, 255, 0.95), 0 0 26px 8px rgba(10, 143, 168, 0.6); }
 .enh-promo[data-tier='bronze'] .enh-promo-ring { --ring: rgba(236, 172, 120, 0.75); }
 .enh-promo[data-tier='diamond'] .enh-promo-ring { --ring: rgba(100, 243, 255, 0.75); }
 /* 목록 보기 — 한 줄에 카드 하나(배지 · 이름 · 단계 · 효과) */

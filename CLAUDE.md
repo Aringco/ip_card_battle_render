@@ -395,6 +395,7 @@ woff 906KB / **woff2 392KB**) 있지만 **woff2를 쓴다** — 한글 글꼴은
 - **번지는 빛**: 다 번진 그림자를 `::before`에 한 번 그려 두고 `opacity`만 바꾼다(`.glow-pulse` · `.skill-card-lethal` · `.m-hp[data-low]`). 색이 바뀌면 `filter: saturate() brightness() hue-rotate()`로(`turnBorderPulse` · `festivalHeaderBlink`). ⚠️ `blur` · `drop-shadow`는 이렇게 처리되지 않는다.
 - **지나가는 무늬(홀로)**: 세 배 큰 그림을 가상 요소에 두고 `translate`로 밀며 부모가 자른다(`.enh-*::before` · `.m-hp-holo::before` · `.acorn-card::before`).
 - **층으로 나눌 수 없는 것**(자기 테두리 배경 · 가상 요소 자신)만 `steps()`로 초당 15번쯤 그린다(`enhBorderFlow` · 배수 카드 · 순위 카드 홀로).
+- **한 번 도는 큰 연출도 같다**(2026-12-06 — 도토리 카드 얻기 · 승격이 버벅였다): 승격 빛(`.enh-promo-glow`)이 아래부터 걷히는 것은 clip-path가 아니라 **창이 올라가고 안쪽(`-glow-in`)이 같은 만큼 내려가는** transform 짝이고, 경계선은 카드 높이 상자를 옮긴다. 카드 둘레의 빛은 칸의 `filter: drop-shadow` 대신 색마다 그려 둔 층(`.enh-promo-halo`)의 opacity — ⚠️ 카드 버튼이 overflow: hidden이라 그 층은 칸(`.holo-cell`)에 붙인다. 얻기 연출 부하 약 30% ↓. ⚠️ 반대로 **작은 조각 수십 개**(승격 · 레벨업 폭죽)는 transform으로 바꾸면 합성 층이 늘어 메인 스레드가 1.5배가 돼 left · top 그대로 뒀다 — 바꾸기 전후를 재 볼 것.
 
 ### PC · 모바일이 함께 쓰는 기능은 디자인도 함께 바꾼다 (2026-12-04 요청)
 같은 기능의 버튼 · 창은 스타일을 **한 규칙**으로 두고 크기만 자리마다 정한다(예: 감정표현 버튼의 `--btn`). 한쪽만 바꾸라는 요청이어도 같은 기능이 다른 쪽에 있으면 함께 맞춘다.
