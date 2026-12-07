@@ -297,6 +297,7 @@ b[data-rarity='rainbow'] {
 .book-page[data-family='mermaid'] { --fam: #4fa9cf; }
 .book-page[data-family='tiger'] { --fam: #e0952a; }
 .book-page[data-family='diamond'] { --fam: #2bb8c6; }
+.book-page[data-family='squad'] { --fam: #c8453a; }
 .book-page-head {
   flex: none;
   height: calc(28px * var(--ui));
@@ -319,6 +320,9 @@ b[data-rarity='rainbow'] {
 .book-section { min-height: 0; overflow: hidden; }
 /* 그림은 쪽 높이를 따라 준다 — 가로 폰의 낮은 쪽에서 아래 수집 막대가 잘렸다 */
 .book-section img { flex: 0 1 auto; min-height: 0; height: min(34%, 150px * var(--ui)); width: auto; max-width: 42%; aspect-ratio: 1; object-fit: contain; filter: drop-shadow(0 6px 10px rgba(90, 56, 22, 0.35)); }
+/* 팀전 전용 묶음의 표지 — 카드의 깃발(두 사람) 그림을 크게(2026-12-08) */
+.book-section-flag { flex: 0 1 auto; height: min(34%, calc(150px * var(--ui))); aspect-ratio: 1 / 1.5; display: grid; place-items: center; padding-bottom: 6%; background: linear-gradient(#f87171, #b91c1c); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 80%, 0 100%); }
+.book-section-flag > svg { width: 66%; fill: #fff; }
 .book-section h2 { font-size: clamp(20px * var(--ui), 2.6vw, 32px * var(--ui)); font-weight: 900; color: color-mix(in srgb, var(--fam) 70%, #3a1f0c); line-height: 1.2; }
 .book-section p { font-size: calc(15px * var(--ui)); font-weight: 800; font-variant-numeric: tabular-nums; }
 .book-section small { font-size: calc(12px * var(--ui)); opacity: 0.65; }
@@ -360,6 +364,7 @@ b[data-rarity='rainbow'] {
 .book-tab[data-family='mermaid'] { --fam: #7fcdec; }
 .book-tab[data-family='tiger'] { --fam: #f6b14a; }
 .book-tab[data-family='diamond'] { --fam: #6ff0fa; }
+.book-tab[data-family='squad'] { --fam: #f87171; }
 /* 카드가 손톱만 한 화면(세로 폰) — 미획득 표시는 회색만으로, 장수 배지는 작게 */
 .book-spread[data-small] .book-lock { display: none; }
 .book-spread[data-small] .book-count { top: calc(-4px * var(--ui)); right: calc(-4px * var(--ui)); min-width: 0; padding: 0 calc(4px * var(--ui)); font-size: calc(9px * var(--ui)); }

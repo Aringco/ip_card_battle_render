@@ -13,6 +13,16 @@ const HOLO: Record<string, string> = {
 };
 const ENH: Record<string, number> = { bronze: 0.35, silver: 0.55, gold: 0.8, rainbow: 1, diamond: 0.7 };
 
+/** 팀전 전용 카드의 깃발 그림(두 사람) — 갤러리 북의 팀전 묶음 표지도 같은 그림 */
+export function SquadPeopleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden>
+      <circle cx="8" cy="8" r="3.6" /><circle cx="16.5" cy="8.6" r="3" />
+      <path d="M1.5 20c0-4.4 2.9-7 6.500-7s6.500 2.600 6.500 7zM15.800 20h6.700c0-3.900-2.500-6.300-6-6.300-.8 0-1.500.1-2.100.4 1 1.500 1.400 3.500 1.400 5.900z" />
+    </svg>
+  );
+}
+
 export function AcornCard({ id, tier, compact = false }: { id: string; tier: AcornTier; compact?: boolean }) {
   const def = acornCard(id);
   if (!def) return null;
@@ -26,10 +36,7 @@ export function AcornCard({ id, tier, compact = false }: { id: string; tier: Aco
       <div className={`${HOLO[skin]} acorn-card-holo`} aria-hidden />
       {def.scope === 'squad' && (
         <span className="acorn-card-flag" role="img" aria-label="팀전 전용">
-          <svg viewBox="0 0 24 24" aria-hidden>
-            <circle cx="8" cy="8" r="3.6" /><circle cx="16.5" cy="8.6" r="3" />
-            <path d="M1.5 20c0-4.4 2.9-7 6.500-7s6.500 2.600 6.500 7zM15.800 20h6.700c0-3.900-2.500-6.300-6-6.300-.8 0-1.500.1-2.100.4 1 1.500 1.400 3.500 1.400 5.900z" />
-          </svg>
+          <SquadPeopleIcon />
         </span>
       )}
       <div className="acorn-card-body">

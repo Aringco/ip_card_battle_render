@@ -3,8 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { AcornCardDef } from 'shared';
-import { ACORN_CARDS, ACORN_FAMILY_NAME, ACORN_SCOPE_NAME } from 'shared';
-import { AcornCard, CardBack } from '@/components/game/acorn/AcornCard';
+import { ACORN_FAMILY_NAME, ACORN_SCOPE_NAME, acornCard } from 'shared';
+import { AcornCard, CardBack, SquadPeopleIcon } from '@/components/game/acorn/AcornCard';
 import { acornCardDetail, splitNumbers } from '@/lib/acornDetail';
 import { PLAY_ASSETS } from '@/lib/playAssets';
 import { playSoundClip } from '@/lib/sounds';
@@ -17,7 +17,7 @@ import { useCardsPhase } from './cardsTransition';
 const PAGE_SOUND_FROM_SEC = 0.5;
 const playPageSound = () => playSoundClip('page', PAGE_SOUND_FROM_SEC);
 import {
-  GALLERY_FAMILIES, RARITY_NAME, cardsOfFamily, displayTierOf, rarityOf, useAcornCollection, type GalleryFamily,
+  COLLECTION_CARDS, GALLERY_FAMILIES, GALLERY_FAMILY_NAME, RARITY_NAME, cardsOfFamily, displayTierOf, rarityOf, useAcornCollection, type GalleryFamily,
 } from '@/lib/acornCollection';
 
 /*
@@ -62,7 +62,9 @@ const NAV_SPACE = 58;
 /** 이 폭 이하(세로 폰)에서는 자리를 비우지 않고 단추를 표지 가장자리에 작게 얹는다 — 비우면 책이 3분의 1쯤 줄어 카드를 못 읽는다 */
 const NAV_OVER_MAX_W = 640;
 /** 꼬리표 글자 — 폭이 좁아 다이아 도토리만 줄인다 */
-const TAB_NAME: Record<GalleryFamily, string> = { sheep: '실용신양', rabbit: '상표토끼', mermaid: '디자인어', tiger: '특허랑이', diamond: '다이아' };
+const TAB_NAME: Record<GalleryFamily, string> = { sheep: '실용신양', rabbit: '상표토끼', mermaid: '디자인어', tiger: '특허랑이', diamond: '다이아', squad: '팀전' };
+/** 꼬리표가 좁을 때(폰) — 네 글자 이름이 말줄임으로 잘렸다(2026-12-08, 꼬리표가 여섯이 되며 가로 폰에서도) */
+const TAB_SHORT: Record<GalleryFamily, string> = { sheep: '양', rabbit: '토끼', mermaid: '인어', tiger: '호랑이', diamond: '다이아', squad: '팀전' };
 
 type Page =
   | { kind: 'cards'; family: GalleryFamily; cards: AcornCardDef[]; no: number; of: number }
@@ -494,8 +496,8 @@ export function GalleryBook() {
     return () => window.removeEventListener('keydown', onKey);
   }, [jump, spread, zoom, phase]);
 
-  const total = ACORN_CARDS.length;
-  const have = ACORN_CARDS.filter(c => owned[c.id]).length;
+  const total = COLLECTION_CARDS.length;
+  const have = COLLECTION_CARDS.filter(c => owned[c.id]).length;
 
   // 어느 쪽을 어느 층에 — 앞으로: 밑 왼쪽 = 지금 왼쪽, 밑 오른쪽 = 다음 오른쪽, 넘어가는 앞면 = 지금 오른쪽, 뒷면 = 다음 왼쪽
   // 펼쳐지고 닫히는 동안에는 넘길 종이를 그리지 않는다 — 카드 수십 장을 한꺼번에 그리느라 책이 들어오기 전에 0.5초쯤 멈췄다
@@ -648,7 +650,7 @@ export function GalleryBook() {
         )}
       </div>
       <p className="book-hint">
-        {sectionFamilyAt(spread) ? `${ACORN_FAMILY_NAME[sectionFamilyAt(spread)!]} · ` : ''}
+        {sectionFamilyAt(spread) ? `${GALLERY_FAMILY_NAME[sectionFamilyAt(spread)!]} · ` : ''}
         모서리를 잡고 끌거나 ‹ › 를 눌러 넘겨요 · 꼬리표를 누르면 그 장으로 · {spread + 1} / {spreads}
       </p>
       {zoom && <CardZoom id={zoom} count={owned[zoom] ?? 0} onClose={() => setZoom(null)} />}
@@ -660,7 +662,8 @@ export function GalleryBook() {
 function Tab({ family, index, count, W, ui, side, back, ready, onJump }: {
   family: GalleryFamily; index: number; count: { n: number; total: number }; W: number; ui: number; side: 'left' | 'right'; back?: boolean; ready: boolean; onJump: () => void;
 }) {
-  const tw = Math.min(118 * ui, (W * 0.93 - 4 * 3) / 5);
+  const n = GALLERY_FAMILIES.length;
+  const tw = Math.min(118 * ui, (W * 0.93 - (n - 1) * 3) / n);
   const fromSpine = W * 0.035 + index * (tw + 3);
   const x = side === 'right' ? fromSpine : W - fromSpine - tw;
   return (
@@ -672,9 +675,9 @@ function Tab({ family, index, count, W, ui, side, back, ready, onJump }: {
       tabIndex={back ? -1 : 0}
       style={{ left: x, width: tw }}
       onClick={onJump}
-      aria-label={`${ACORN_FAMILY_NAME[family]} 장으로`}
+      aria-label={`${GALLERY_FAMILY_NAME[family]} 장으로`}
     >
-      <span className="book-tab-name">{TAB_NAME[family]}</span>
+      <span className="book-tab-name">{tw < 48 * ui ? TAB_SHORT[family] : TAB_NAME[family]}</span>
       <small>{ready ? count.n : '—'}/{count.total}</small>
     </button>
   );
@@ -690,7 +693,7 @@ function PageFace({ page, side, L, owned, onZoom, have, total, ready, famCount }
       {page.kind === 'cards' && (
         <>
           <div className="book-page-head">
-            <b>{ACORN_FAMILY_NAME[page.family]}</b>
+            <b>{GALLERY_FAMILY_NAME[page.family]}</b>
             <span>{page.no} / {page.of}</span>
           </div>
           <div className="book-grid" style={{ gridTemplateColumns: `repeat(${COLS}, ${L.cw}px)`, gridAutoRows: `${ch}px`, gap: GAP * L.ui }}>
@@ -712,15 +715,17 @@ function PageFace({ page, side, L, owned, onZoom, have, total, ready, famCount }
               );
             })}
           </div>
-          <div className="book-page-foot">{side === 'left' ? '◂' : ''} {ACORN_FAMILY_NAME[page.family]} {side === 'right' ? '▸' : ''}</div>
+          <div className="book-page-foot">{side === 'left' ? '◂' : ''} {GALLERY_FAMILY_NAME[page.family]} {side === 'right' ? '▸' : ''}</div>
         </>
       )}
       {page.kind === 'section' && (() => {
         const cnt = famCount(page.family);
         return (
           <div className="book-section">
-            <img src={page.family === 'diamond' ? PLAY_ASSETS.iconAcorn : `/howto/face_${page.family}.webp`} alt="" draggable={false} />
-            <h2>{ACORN_FAMILY_NAME[page.family]}</h2>
+            {page.family === 'squad'
+              ? <span className="book-section-flag" aria-hidden><SquadPeopleIcon /></span>
+              : <img src={page.family === 'diamond' ? PLAY_ASSETS.iconAcorn : `/howto/face_${page.family}.webp`} alt="" draggable={false} />}
+            <h2>{GALLERY_FAMILY_NAME[page.family]}</h2>
             <p>{ready ? cnt.n : '—'} / {cnt.total}종 수집</p>
             <span className="book-progress-bar"><i style={{ width: `${(cnt.n / cnt.total) * 100}%` }} /></span>
           </div>
@@ -755,7 +760,7 @@ function BoldNumbers({ text }: { text: string }) {
  * 바깥(어두운 막) · ✕ · Esc로 닫는다.
  */
 function CardZoom({ id, count, onClose }: { id: string; count: number; onClose: () => void }) {
-  const def = ACORN_CARDS.find(c => c.id === id);
+  const def = acornCard(id);
   const [flipped, setFlipped] = useState(false);
   if (!def || typeof document === 'undefined') return null;
   const rarity = rarityOf(def);
@@ -796,7 +801,7 @@ function CardZoom({ id, count, onClose }: { id: string; count: number; onClose: 
               </li>
             ))}
           </ul>
-          <p className="book-zoom-foot">카드 강화 판의 도토리 축제에서 이 카드를 고르면 그 판이 끝날 때까지 내 것이 돼요. 여기서 모은 카드가 판에 들고 가지는 않아요.</p>
+          <p className="book-zoom-foot">{def.scope === 'squad' ? '강화전 팀전의 도토리 축제에서만 나와요. 고르면 그 판이 끝날 때까지 효과가 이어져요.' : '카드 강화 판의 도토리 축제에서 이 카드를 고르면 그 판이 끝날 때까지 내 것이 돼요.'} 여기서 모은 카드가 판에 들고 가지는 않아요.</p>
         </section>
       </div>
       <button type="button" className="book-zoom-close" onClick={onClose} aria-label="닫기">✕</button>

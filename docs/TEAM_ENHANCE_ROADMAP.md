@@ -365,7 +365,7 @@ export function targetSpec(state, animal: Animal, level: number): { ally: boolea
 ### 5-4. 팀전 전용 카드의 표시 — 깃발(사용자 2026-12-04)
 
 - 팀전 전용 카드는 기존 카드와 **한눈에 구분**되어야 한다(사용자 요청). 앞면 왼쪽 위에 **두 사람이 그려진 빨간 깃발**을 단다(`.acorn-card-flag`).
-- **갤러리 북 · 상점 팩에도 넣는다**(사용자 U6 — `app/cards/`):
+- **갤러리 북 · 상점 팩에도 넣는다**(사용자 U6 — `app/cards/`) — **2026-12-08 끝**: 여섯째 묶음 "팀전 전용"(표지는 깃발 그림), 팩 · 확률표 · 판매는 `COLLECTION_CARDS`. 팩 한 장 중 팀전 카드 약 16%, 팩 하나를 모두 판 기댓값은 그대로 약 50개(20000팩 굴림):
   - 갤러리 북(`GalleryBook`): "팀전" 꼬리표의 묶음을 하나 더한다(묶음마다 첫 쪽에 꼬리표 — 지금 규칙). 크게 보기(`CardZoom`)의 설명(`lib/acornDetail.ts`)에 팀전 전용 효과 문구를 더한다.
   - 상점 팩(`rollPack` · `lib/acornCollection.ts`): 카드 목록에서 뽑으므로 팀전 전용 카드도 같은 단계 확률로 섞여 나온다. [확률 정보](`packOdds()`)는 같은 함수에서 나오므로 따로 고칠 것이 없다.
     ⚠️ 장수가 22장 늘면 팩 하나를 모두 판 기댓값(중복 판매 — 팩 값의 절반이어야 한다)이 바뀌는지 다시 계산한다(CLAUDE.md "중복 카드 판매").
@@ -553,7 +553,7 @@ export function targetSpec(state, animal: Animal, level: number): { ally: boolea
 `REFACTOR_ROADMAP.md`의 단계 중 **이 설계가 지나가는 길만 먼저** 하고, 나머지는 팀전을 넣은 뒤에 한다(그 문서 §2-1과 같은 순서).
 팀전은 개인전 화면만 넓히므로 옛 팀전 화면(`GameLayout` · `MobileLayout`) 쪽 리팩토링은 뒤로 미룬다.
 
-> **진행(2026-12-04)**: R0 ~ R3 끝 · **T1의 뼈대 끝**(팀 · 게이지 · 휴식 · 아군 지정 · 차례 순서 · 순위 — `server/engine/squads.ts`, 테스트 `squads.test.ts`). **팀전 전용 도토리 카드 22장 · 후보 4장 끝**(`shared/acornSquad.ts` · `server/engine/squadCards.ts`, 테스트 `squadCards.test.ts`) — T1은 끝났다. **T2(방 · 대기실) 끝** — [팀전] 버튼 · 팀 상자 · 시작 조건 · 일시정지 · 항복 투표 · 나간 자리 봇(`squadRoom.test.ts`). **개인전 두 화면의 판단을 훅으로 합쳤다(R4-1 · 2 · 5)**. **T3(게임 화면) 끝** — 시작 룰렛까지(2026-12-05). **R4-7(카드 겹침 공통 부품) 끝**(2026-12-08 — `CardSpread`). **T4(모바일 — 667px 위 띠 · 8인 측정) · T5(판 길이 — §9 · §12) 끝**(2026-12-08). 남은 것(봇의 도토리 카드 고르기 · 갤러리 북에 팀전 카드)은 [`NEXT_SESSION.md`](NEXT_SESSION.md) 맨 위.
+> **진행(2026-12-04)**: R0 ~ R3 끝 · **T1의 뼈대 끝**(팀 · 게이지 · 휴식 · 아군 지정 · 차례 순서 · 순위 — `server/engine/squads.ts`, 테스트 `squads.test.ts`). **팀전 전용 도토리 카드 22장 · 후보 4장 끝**(`shared/acornSquad.ts` · `server/engine/squadCards.ts`, 테스트 `squadCards.test.ts`) — T1은 끝났다. **T2(방 · 대기실) 끝** — [팀전] 버튼 · 팀 상자 · 시작 조건 · 일시정지 · 항복 투표 · 나간 자리 봇(`squadRoom.test.ts`). **개인전 두 화면의 판단을 훅으로 합쳤다(R4-1 · 2 · 5)**. **T3(게임 화면) 끝** — 시작 룰렛까지(2026-12-05). **R4-7(카드 겹침 공통 부품) 끝**(2026-12-08 — `CardSpread`). **T4(모바일 — 667px 위 띠 · 8인 측정) · T5(판 길이 — §9 · §12) 끝**(2026-12-08). 갤러리 북 · 팩에 팀전 카드도 넣었다. 남은 것(봇의 도토리 카드 고르기)은 [`NEXT_SESSION.md`](NEXT_SESSION.md) 맨 위.
 > 순서 5(R4 일부 — 화면 정리)는 T3의 화면에만 필요해 **T3 바로 앞**으로 옮겼다.
 
 | 순서 | 단계 | 이 설계와의 관계 |

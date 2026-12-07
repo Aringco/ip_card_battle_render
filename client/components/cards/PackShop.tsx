@@ -4,10 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Link from 'next/link';
 import { PlankButton } from '@/components/ui/PlankButton';
-import { ACORN_CARDS } from 'shared';
 import { AcornCard } from '@/components/game/acorn/AcornCard';
 import {
-  DAILY_CHIPS, PACK_PRODUCTS, PACK_SIZE, RARITY_NAME, RARITY_RANK, SELL_PRICE, buyProduct, canClaimDaily, claimDaily, displayTierOf,
+  COLLECTION_CARDS, DAILY_CHIPS, PACK_PRODUCTS, PACK_SIZE, RARITY_NAME, RARITY_RANK, SELL_PRICE, buyProduct, canClaimDaily, claimDaily, displayTierOf,
   packOdds, rarityOf, sellAllDuplicates, sellCards, sellableOf, useAcornCollection,
   type AcornCollection, type PackRarity,
 } from '@/lib/acornCollection';
@@ -147,7 +146,7 @@ function DuplicateSeller({ col, onSold }: { col: AcornCollection; onSold: (text:
   const [confirmAll, setConfirmAll] = useState(false);
   const dups = useMemo(
     () =>
-      ACORN_CARDS.map(def => ({ def, rarity: rarityOf(def), sellable: sellableOf(col, def.id) }))
+      COLLECTION_CARDS.map(def => ({ def, rarity: rarityOf(def), sellable: sellableOf(col, def.id) }))
         .filter(d => d.sellable > 0)
         .sort((a, b) => RARITY_RANK[b.rarity] - RARITY_RANK[a.rarity] || a.def.id.localeCompare(b.def.id)),
     [col],

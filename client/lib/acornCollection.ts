@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from 'react';
 import type { AcornCardDef, AcornTier } from 'shared';
-import { ACORN_CARDS, ACORN_DIAMOND_SLOT_CHANCE, ACORN_TIER_NAME, ACORN_TIER_ODDS, ACORN_TIERS, acornCard } from 'shared';
+import { ACORN_CARDS, ACORN_DIAMOND_SLOT_CHANCE, ACORN_FAMILY_NAME, ACORN_SQUAD_CARDS, ACORN_TIER_NAME, ACORN_TIER_ODDS, ACORN_TIERS, acornCard } from 'shared';
 
 /**
  * 도토리 증강 카드 수집(갤러리 북 · 상점 · 팩 열기 — app/cards/).
@@ -51,6 +51,12 @@ export function displayTierOf(def: AcornCardDef): AcornTier {
   return def.family === 'diamond' ? 3 : (def.tier as AcornTier);
 }
 
+/**
+ * 모을 수 있는 모든 카드 — 판 안의 카드 + 팀전 전용 카드(2026-12-08, 설계서 §5-4). 팩 · 확률표 · 판매 목록 · 갤러리 북이 모두 이 목록을 본다.
+ * 팩은 레어도를 먼저 굴리고 그 안에서 고르므로, 카드가 늘어도 레어도 확률 · 팩 하나를 모두 판 기댓값은 그대로다(아래 SELL_PRICE).
+ */
+export const COLLECTION_CARDS: readonly AcornCardDef[] = [...ACORN_CARDS, ...ACORN_SQUAD_CARDS];
+
 // ─── 확률(상점의 [확률 정보]가 이 숫자를 그대로 보여 준다) ─────────────────────────
 const DIAMOND_PCT = ACORN_DIAMOND_SLOT_CHANCE * 100;
 export interface RarityOdds { rarity: PackRarity; pct: number; count: number }
@@ -60,9 +66,9 @@ export function packOdds(): RarityOdds[] {
   const rows: RarityOdds[] = ACORN_TIERS.map(t => ({
     rarity: TIER_RARITY[t],
     pct: (rest * ACORN_TIER_ODDS[t]) / 100,
-    count: ACORN_CARDS.filter(c => c.family !== 'diamond' && c.tier === t).length,
+    count: COLLECTION_CARDS.filter(c => c.family !== 'diamond' && c.tier === t).length,
   }));
-  rows.push({ rarity: 'diamond', pct: DIAMOND_PCT, count: ACORN_CARDS.filter(c => c.family === 'diamond').length });
+  rows.push({ rarity: 'diamond', pct: DIAMOND_PCT, count: COLLECTION_CARDS.filter(c => c.family === 'diamond').length });
   return rows.sort((a, b) => RARITY_RANK[a.rarity] - RARITY_RANK[b.rarity]);
 }
 
@@ -72,7 +78,7 @@ export function rollPack(rng: () => number = Math.random): string[] {
   for (let i = 0; i < PACK_SIZE; i++) {
     let pool: AcornCardDef[];
     if (rng() * 100 < DIAMOND_PCT) {
-      pool = ACORN_CARDS.filter(c => c.family === 'diamond');
+      pool = COLLECTION_CARDS.filter(c => c.family === 'diamond');
     } else {
       let r = rng() * 100;
       let tier: AcornTier = 1;
@@ -80,7 +86,7 @@ export function rollPack(rng: () => number = Math.random): string[] {
         r -= ACORN_TIER_ODDS[t];
         if (r < 0) { tier = t; break; }
       }
-      pool = ACORN_CARDS.filter(c => c.family !== 'diamond' && c.tier === tier);
+      pool = COLLECTION_CARDS.filter(c => c.family !== 'diamond' && c.tier === tier);
     }
     out.push(pool[Math.floor(rng() * pool.length)].id);
   }
@@ -234,9 +240,12 @@ export function sellAllDuplicates(rarities?: readonly PackRarity[]): { cards: nu
   return { cards, chips };
 }
 
-/** 갤러리 북의 쪽 순서 — 동물 넷 + 다이아, 쪽 안에서는 단계 순 */
-export const GALLERY_FAMILIES = ['sheep', 'rabbit', 'mermaid', 'tiger', 'diamond'] as const;
+/** 갤러리 북의 쪽 순서 — 동물 넷 + 다이아 + 팀전 전용, 쪽 안에서는 단계 순(팀전 묶음의 다이아는 끝에) */
+export const GALLERY_FAMILIES = ['sheep', 'rabbit', 'mermaid', 'tiger', 'diamond', 'squad'] as const;
 export type GalleryFamily = (typeof GALLERY_FAMILIES)[number];
+export const GALLERY_FAMILY_NAME: Record<GalleryFamily, string> = { ...ACORN_FAMILY_NAME, squad: '팀전 전용' };
+const tierRank = (c: AcornCardDef) => (c.family === 'diamond' ? 9 : c.tier);
 export function cardsOfFamily(f: GalleryFamily): AcornCardDef[] {
-  return ACORN_CARDS.filter(c => c.family === f).slice().sort((a, b) => a.tier - b.tier || a.id.localeCompare(b.id));
+  const list = f === 'squad' ? ACORN_SQUAD_CARDS : ACORN_CARDS.filter(c => c.family === f);
+  return list.slice().sort((a, b) => tierRank(a) - tierRank(b) || a.id.localeCompare(b.id));
 }
