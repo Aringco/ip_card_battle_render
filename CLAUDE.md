@@ -66,6 +66,12 @@ npm run build
 2. **게이지 폭은 클라이언트가 짐작하지 않는다.** 실제 제한시간은 방 설정값에 예약 뽑기 연장(`SHEEP_EXTRA_TIME_PER_DRAW_SEC`)이나 "고를 행동이 없을 때"의 단축이 섞여 있다. 서버가 `turnTotalMs`로 알려주고 클라이언트는 그대로 쓴다.
 3. **연출 시간은 제한시간에서 깎지 않는다.** 서버는 액션 처리 즉시 타이머를 걸지만 플레이어는 연출이 끝나야 조작할 수 있으므로, `Room.settleGraceMs(events)`가 그 액션의 연출 길이를 추정해 `turnTotalMs` 위에 유예로 얹는다. 유예 구간에는 남은 시간이 `turnTotalMs`를 넘는데, `TurnTimer`가 `turnTotalMs`로 잘라 표시하므로 화면에는 "설정값 그대로 가득 찬 게이지"로 보인다.
 
+**다음 수는 화면이 연출을 다 보인 뒤에 온다 — `server/room/settleGate.ts`(2026-12-06).** 짐작(`settleGraceMs`)은 **최소** 대기일 뿐이다. `actionResult`마다 번호(`ClientGameState.settleSeq`)가 붙고, 화면은 그 연출이 끝나면(`animState.isSettling`이 false — 방 화면의 이펙트) `settled`로 알린다. 서버는 봇의 수(짐작 → 화면 기다림 → 생각할 시간, 생각할 시간은 **기다림이 끝난 뒤부터** 센다) · 사람의 장소 · 기술 · 턴 마치기 · 시간초과를 그때까지 붙든다(사람의 조작은 `Room.holdUntilSettled`가 한 사람에 하나 붙들었다 다시 검사해 처리). 예전에는 짐작만 해서, 화면이 그보다 느리면(느린 기기 · 서버와 화면의 버전이 어긋남 — 12/04에 띄운 로컬 서버와 12/05 화면) 봇의 다음 수가 연출 도중에 와 짝이 상대 카드로 날아가는 연출이 통째로 사라졌다(실측: 짐작을 20%로 줄인 서버에서 문을 끄면 43수 중 15수가 앞 연출을 잘랐고, 켜면 0). 규칙:
+- **기다리는 화면** = 연결된 사람 중 관전석이 아닌 사람(순위가 정해져 지켜보는 사람 포함) · 그중 `settled`를 한 번이라도 보낸 연결만(옛 화면 · `aiLoadTest` · 시험의 가짜 ws는 예전처럼 짐작만). 재접속 · 끊김이면 다시 보낼 때까지 빼고, 숨긴 탭은 곧바로 보낸다(`useDocumentHidden`).
+- **상한** = 짐작 + `SETTLE_WAIT_EXTRA_MS`(6초). 일시정지 동안은 그 시계도 멈추고(`freeze` · `thaw`), 봇의 대기는 단계째 보관한다(`ComputerPlayer.suspend` · `resume` — 예전 `remaining` · `start`는 생각할 시간을 건너뛴다). 붙든 사람의 조작은 멈추면 버린다.
+- 짐작보다 늦게 열리면 지금 결정하는 사람의 제한시간을 처음부터 다시 주고 `pauseState`로 알린다(규칙 3 — 그사이 터진 시간초과도 걷는다). 시연은 기다리지 않는다. 도토리 카드 고르기 · 리롤은 붙들지 않는다(모두 함께 고른다).
+- ⚠️ `actionResult`는 **반드시 `Room.sendActionResult`로** 보낸다 — `broadcast`로 직접 보내면 번호가 안 올라 화면이 지난 번호로 알리고 서버는 상한까지 기다린다. 시험은 `server/__tests__/settleGate.test.ts`.
+
 ### 게임 엔진 3계층 (server/engine/, UI와 완전 분리 — 순수 함수 + 단위 테스트 대상)
 1. **`gameEngine.ts`** — 외부에서 부르는 진입점. `processPlayerAction`(장소 클릭 → 뽑기+정산) → `processSkillChoice`/`processPass`(턴 종료 시 행동 선택) 2단계 흐름. `processTimeout`이 두 대기 상태 모두를 대신 처리(장소 대기 중이면 무작위 장소, 행동 대기 중이면 무작위 유효 행동 또는 자동 패스).
 2. **`drawCard.ts`** — 실용신양으로 예약된 추가 뽑기(`pendingExtraDraws`, `SHEEP_SAFETY_CAP`까지 — 카드 강화 판만 상한 없음) 소모 → 클릭한 장소에서 1장 뽑기 → 동물별 미획득 스택이 짝수면 한 번에 정산(`settleStacks`). 정산은 경험치만 올리고 체력은 건드리지 않는다.

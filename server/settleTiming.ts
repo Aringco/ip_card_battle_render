@@ -115,3 +115,9 @@ function settleEstimateMs(events: GameEvent[], enhance: boolean): number {
 // 여유분. 유예 구간은 화면에 드러나지 않으므로(게이지는 turnTotalMs 기준으로 가득 찬
 // 상태를 유지한다) 이 값을 늘려도 표시되는 숫자는 변하지 않는다.
 export const SETTLE_GRACE_MARGIN_MS = 600;
+
+/**
+ * 화면이 "연출 끝남"(settled)을 알려 오기를 짐작(settleGraceMs)보다 더 기다리는 상한(room/settleGate.ts, 2026-12-06).
+ * 짐작은 최소 대기로 남고, 느린 화면은 이만큼까지 더 기다려 준다 — 화면이 멈추거나 사라져도 판이 서지 않게.
+ */
+export const SETTLE_WAIT_EXTRA_MS = 6000;

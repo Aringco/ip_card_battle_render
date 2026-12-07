@@ -225,6 +225,11 @@ export function createConnectionHandler(roomManager: RoomManager) {
           roomManager.getRoom(currentRoomId)?.handleEmote(currentPlayerId, msg.emoteId);
           break;
         }
+        case 'settled': {
+          if (!currentRoomId || !currentPlayerId || typeof msg.seq !== 'number') return;
+          roomManager.getRoom(currentRoomId)?.handleSettled(currentPlayerId, msg.seq);
+          break;
+        }
 
         case 'drawCard': {
           if (!currentRoomId || !currentPlayerId) return;

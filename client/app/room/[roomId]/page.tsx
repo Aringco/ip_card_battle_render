@@ -23,6 +23,7 @@ import { MobileIndividualLayout } from '@/components/game/mobile/MobileIndividua
 import { useMobileLayout } from '@/lib/mobileLayout';
 import { useEnhanceSkin } from '@/lib/skin';
 import { setGamePaused } from '@/lib/gameClock';
+import { useDocumentHidden } from '@/lib/documentHidden';
 
 const STORAGE_TEAM = 'cardBattle_team';
 const GAME_BGM_VOLUME = 0.5; // 게임 효과음이 함께 들려야 하므로 BGM은 절반 볼륨으로
@@ -34,7 +35,7 @@ export default function GamePage() {
     error, connected, playerId,
     pauseRequest, pauseWaitingUntil, resumeVoteUntil, pauseUntil, pauseNotice, clearPauseNotice,
     requestPause, respondPause, resumeGame, surrender, surrenderVote, respondSurrender, leaveGame,
-    emotes, sendEmote,
+    emotes, sendEmote, reportSettled,
   } = useWebSocket();
   const [myTeam, setMyTeam] = useState<SideId | null>(null);
   // 개인전에서 [나가기]로 판을 나온 사람의 편 — 그 뒤로는 서버가 이 화면에 아무것도 보내지 않으므로(방에서 빠졌다)
@@ -57,6 +58,16 @@ export default function GamePage() {
     [emotes, duelKey],
   );
   const animState = useAnimationQueue(viewEvents, viewState);
+  // 연출을 다 보였다고 서버에 알린다(2026-12-06) — 서버는 다음 수(봇 · 다른 사람 · 시간초과)를 짐작한 연출 길이와 이 알림 중
+  // 늦은 쪽까지 붙든다(server/room/settleGate.ts). 예전에는 짐작만 해서, 화면이 그보다 느리면 짝 연출이 도중에 잘렸다.
+  // 숨긴 탭은 곧바로 알린다 — 브라우저가 타이머를 늦춰 연출이 한참 뒤에 끝나므로, 기다리면 판 전체가 매번 상한까지 선다.
+  const docHidden = useDocumentHidden();
+  const settleSeq = gameState?.settleSeq;
+  const settledNow = !animState.isSettling || docHidden;
+  useEffect(() => {
+    if (settleSeq !== undefined && settledNow) reportSettled(settleSeq);
+    // gameState — 재접속하면 같은 번호라도 새 연결로 다시 보낸다(reportSettled가 연결마다 한 번으로 거른다)
+  }, [settleSeq, settledNow, gameState, reportSettled]);
   // 강화전 팀전의 시작 룰렛 — 걸릴 시간(ms). null = 아직 모름 · 0 = 끝났거나 없음
   const [startSpin, setStartSpin] = useState<number | null>(null);
   if (startSpin === null && gameState) setStartSpin(gameState.orderRouletteMs ?? 0);

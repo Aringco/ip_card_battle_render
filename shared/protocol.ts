@@ -47,6 +47,8 @@ export type ClientMessage =
   | { type: 'chat'; text: string } // 대기실 채팅 — 게임이 시작된 뒤에는 서버가 무시한다
   // 개인전 게임 중 감정표현 — emoteId는 shared/emotes.ts 목록의 id. 목록에 없거나 너무 잦으면(EMOTE_MIN_INTERVAL_MS) 서버가 조용히 버린다
   | { type: 'emote'; emoteId: string }
+  // 이 화면이 그 번호(ClientGameState.settleSeq)의 연출을 다 보였다 — 서버는 다음 수를 그때까지 붙든다(server/room/settleGate.ts)
+  | { type: 'settled'; seq: number }
   | { type: 'drawCard'; place: Place }
   // 턴 종료 시 4가지 스킬 중 하나 선택. target은 개인전의 특허랑이가 노릴 상대(편 id) — 다른 기술이나
   // 팀전에서는 서버가 무시한다.
@@ -242,6 +244,11 @@ export interface ClientGameState extends GameState {
   demo?: DemoView;
   /** 강화전 팀전 — 시작 룰렛이 끝날 때까지 남은 ms. 그동안 서버는 조작을 받지 않는다 */
   orderRouletteMs?: number;
+  /**
+   * 마지막 actionResult의 번호(2026-12-06) — 화면이 그 연출을 다 보이면 이 번호로 `settled`를 보낸다. 서버는 다음 수(봇 · 사람 ·
+   * 시간초과)를 짐작한 연출 길이와 그 알림 중 늦은 쪽까지 붙든다(server/room/settleGate.ts). 시작 · 재접속처럼 연출이 없으면 곧바로 보낸다.
+   */
+  settleSeq?: number;
   // 남은 턴 제한시간(ms) — 서버가 이 상태를 직렬화하는 순간을 기준으로 잰 "상대 시간"이다.
   // 예전에는 서버 시계의 절대 시각(turnDeadline)을 그대로 보냈는데, 그러면 클라이언트 PC
   // 시계가 서버와 어긋난 만큼 표시가 그대로 틀어졌다(엉뚱한 숫자에서 시작해 0에 멈춰

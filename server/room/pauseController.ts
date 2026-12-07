@@ -1,6 +1,7 @@
 import type { GameState, ServerMessage, SideId } from 'shared';
 import { INDIVIDUAL_PAUSE_VOTE_SEC, PAUSE_REQUEST_TIMEOUT_SEC } from 'shared';
-import type { ComputerPlayer } from './computerPlayer';
+import type { ComputerPlayer, ComputerSuspend } from './computerPlayer';
+import type { SettleGate } from './settleGate';
 import type { TurnTimer } from './turnTimer';
 import type { PlayerConnection } from './types';
 
@@ -10,6 +11,10 @@ export interface PauseContext {
   readonly players: ReadonlyMap<string, PlayerConnection>;
   readonly turnTimer: TurnTimer;
   readonly computer: ComputerPlayer;
+  /** 화면의 연출이 끝나기를 기다리는 문 — 멈춘 동안은 그 상한 시계도 멈춘다(화면의 연출도 멈춘다) */
+  readonly settle: SettleGate;
+  /** 연출이 끝나기를 기다리던 사람의 조작을 버린다(멈춘 판에는 받지 않는다) */
+  dropHeldActions(): void;
   /** 혼자 노는 방 — 횟수 · 시간 제한이 없다(기다리게 할 상대가 없다) */
   readonly unlimited: boolean;
   /** 게임을 뛰고 있는 사람인지 — 아니면 이유를 알려주고 null */
@@ -40,7 +45,8 @@ export class PauseController {
   // 이 값을 챙기지 않으면 멈춘 동안의 게이지 폭이 0이 되고, 재개한 뒤에도 0으로 남아
   // 남은 시간이 1초에 고정된 채 얼어붙는다(TurnTimer가 maxSeconds로 잘라 표시한다).
   private pausedTurnTotalMs = 0;
-  private pausedCpuRemainingMs: number | null = null;
+  // 봇이 다음 수를 기다리던 단계와 남은 시간(연출 최소 대기 · 화면 기다림 · 생각) — 재개하면 그 자리에서 잇는다
+  private pausedCpu: ComputerSuspend | null = null;
   // 대답을 기다리는 중인 요청(멀티 플레이 전용). kind 'pause'는 일시정지 요청(묻는 동안에도 판은 멈춰 있다),
   // 'resume'은 개인전에서 멈추지 않은 사람이 낸 다시 시작 요청(이미 멈춘 판에서 묻는다).
   // waiting은 아직 답하지 않은 사람들(개인전 — **전원**이 수락해야 성립한다). 팀전은 null이고 한 사람의 답으로 정해진다.
@@ -317,7 +323,9 @@ export class PauseController {
     if (!this.room.state || this.room.state.phase !== 'playing' || this.paused) return;
     this.pausedTurnRemainingMs = this.room.turnTimer.deadline === 0 ? 0 : Math.max(0, this.room.turnTimer.deadline - Date.now());
     this.pausedTurnTotalMs = this.room.turnTimer.totalMs;
-    this.pausedCpuRemainingMs = this.room.computer.remaining();
+    this.pausedCpu = this.room.computer.suspend();
+    this.room.settle.freeze();
+    this.room.dropHeldActions();
     this.room.clearTimer(); // ⚠️ turnDeadline·turnTotalMs를 0으로 되돌린다 — 위에서 먼저 챙긴 이유다.
     this.paused = true;
     this.by = by;
@@ -369,10 +377,11 @@ export class PauseController {
 
     const turnMs = this.pausedTurnRemainingMs;
     const totalMs = this.pausedTurnTotalMs;
-    const cpuMs = this.pausedCpuRemainingMs;
+    const cpu = this.pausedCpu;
     this.pausedTurnRemainingMs = 0;
     this.pausedTurnTotalMs = 0;
-    this.pausedCpuRemainingMs = null;
+    this.pausedCpu = null;
+    this.room.settle.thaw();
 
     if (this.room.state && this.room.state.phase === 'playing') {
       if (turnMs > 0) {
@@ -382,7 +391,7 @@ export class PauseController {
         // 날리지 않고 새로 시간을 준다 — 멈춰 있는 동안에는 아무도 생각할 수 없었다.
         this.room.resetTimer();
       }
-      if (cpuMs !== null) this.room.computer.start(cpuMs);
+      if (cpu !== null) this.room.computer.resume(cpu);
       else this.room.computer.schedule(); // 멈춘 사이 차례가 봇에게 넘어갔을 수 있다
     }
 
@@ -405,7 +414,8 @@ export class PauseController {
     this.clearPauseAutoResume();
     this.pausedTurnRemainingMs = 0;
     this.pausedTurnTotalMs = 0;
-    this.pausedCpuRemainingMs = null;
+    this.pausedCpu = null;
+    this.room.settle.thaw();
     this.asking = null;
     if (this.requestTimer !== null) {
       clearTimeout(this.requestTimer);

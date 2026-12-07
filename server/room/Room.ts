@@ -48,6 +48,7 @@ import { ComputerPlayer } from './computerPlayer';
 import { LobbyChat } from './lobbyChat';
 import { PauseController } from './pauseController';
 import type { PauseContext } from './pauseController';
+import { SettleGate } from './settleGate';
 import { SquadSeats } from './squadSeats';
 import { SurrenderVotes } from './surrenderVote';
 import { TurnTimer, turnTimeMs } from './turnTimer';
@@ -59,6 +60,9 @@ import type { BotMember, PlayerConnection } from './types';
 import { SETTLE_GRACE_MARGIN_MS, settleGraceMs } from '../settleTiming';
 
 export { LOBBY_RECONNECT_GRACE_MS, SOLO_ABANDON_MS };
+
+/** 연출이 끝나기를 기다리며 붙든 시간초과의 자리(사람 id와 겹치지 않는다) */
+const TIMEOUT_HOLD_KEY = '#timeout';
 
 export class Room {
   private players = new Map<string, PlayerConnection>();  // playerId → PlayerConnection
@@ -84,6 +88,11 @@ export class Room {
   private settings: GameSettings = DEFAULT_SETTINGS;
   private state: GameState | null = null;
   private turnTimer = new TurnTimer(() => this.handleTimeout());
+  // 화면의 연출이 끝나기를 기다리는 문(2026-12-06) — 다음 수(봇 · 사람 · 시간초과)는 짐작한 연출 길이(settleGraceMs)와
+  // 화면들이 "연출 끝남"을 알려 온 순간 중 늦은 쪽까지 붙든다. 예전에는 짐작만 했고, 화면이 그보다 느리면 짝 연출이 잘렸다.
+  private settle = new SettleGate(late => this.onSettleOpen(late));
+  // 연출이 끝나기를 기다리는 사람의 조작(장소 · 기술 · 턴 마치기)과 시간초과 — 사람마다 하나. 열리면 다시 검사해 처리한다
+  private held = new Map<string, () => void>();
   private vsComputer = false;
   // 카드 강화(shared/enhance.ts) — 혼자 놀기는 팀전 1:1에 강화 규칙을 얹어(tryStartGame → initEnhanceGame), 개인전 '강화' 방은
   // 개인전에 얹어(startIndividualGame → initIndividualGame의 enhance) 시작한다.
@@ -103,6 +112,7 @@ export class Room {
     sideNow: () => this.botSideNow(),
     levelOf: side => this.botLevelOf(side),
     holdMs: () => this.rouletteMs(),
+    afterSettle: fn => this.settle.wait(fn),
     apply: (state, events, keepTimer) => this.applyAction(state, events, keepTimer),
   });
   // 옛 혼자 놀기 대기실(createSoloRoom lobby — 옛 클라이언트) — 개인전 방에 사람은 방장 한 명뿐이고 다른 사람은 들어올 수 없다.
@@ -129,6 +139,8 @@ export class Room {
       get players() { return room.players; },
       get turnTimer() { return room.turnTimer; },
       get computer() { return room.computer; },
+      get settle() { return room.settle; },
+      dropHeldActions: () => room.dropHeldActions(),
       get unlimited() { return room.vsComputer; },
       playingMember: id => room.playingMember(id),
       sideOf: p => room.sideOf(p),
@@ -998,6 +1010,8 @@ export class Room {
     // ⚠️ 재접속(gameSnapshot)도 이 경로를 쓴다 — 여기서 빠뜨리면 시연 중 F5를 눌렀을 때
     //    화면만 평범한 게임으로 돌아가 장소가 전부 열린다.
     if (this.demo) snap.demo = this.demo.view();
+    // 마지막 actionResult의 번호 — 화면이 그 연출을 다 보이면 이 번호로 settled를 보낸다(재접속 · 시작은 곧바로)
+    snap.settleSeq = this.settle.seq;
     const spin = this.rouletteMs();
     if (spin > 0) snap.orderRouletteMs = spin;
     return snap;
@@ -1100,6 +1114,7 @@ export class Room {
   handleDrawCard(playerId: string, place: Place): void {
     if (this.rejectIfSpectator(playerId)) return;
     if (this.rejectIfPaused(playerId)) return;
+    if (this.holdUntilSettled(playerId, () => this.handleDrawCard(playerId, place))) return;
     if (!this.state || this.state.phase !== 'playing') {
       this.sendTo(playerId, { type: 'error', code: 'GAME_NOT_STARTED', message: '게임이 시작되지 않았습니다.' });
       return;
@@ -1164,6 +1179,7 @@ export class Room {
   handleChooseSkill(playerId: string, animal: Animal, target?: SideId, ally?: SideId): void {
     if (this.rejectIfSpectator(playerId)) return;
     if (this.rejectIfPaused(playerId)) return;
+    if (this.holdUntilSettled(playerId, () => this.handleChooseSkill(playerId, animal, target, ally))) return;
     if (this.rejectIfAcorn(playerId)) return;
     if (!this.state || this.state.phase !== 'playing' || this.state.pendingChoice === null) {
       this.sendTo(playerId, { type: 'error', code: 'NO_PENDING_CHOICE', message: '지금은 스킬을 선택할 차례가 아닙니다.' });
@@ -1197,6 +1213,7 @@ export class Room {
   handlePassSkill(playerId: string): void {
     if (this.rejectIfSpectator(playerId)) return;
     if (this.rejectIfPaused(playerId)) return;
+    if (this.holdUntilSettled(playerId, () => this.handlePassSkill(playerId))) return;
     if (this.rejectIfAcorn(playerId)) return;
     if (!this.state || this.state.phase !== 'playing' || this.state.pendingChoice === null) {
       this.sendTo(playerId, { type: 'error', code: 'NO_PENDING_CHOICE', message: '지금은 스킬을 선택할 차례가 아닙니다.' });
@@ -1221,6 +1238,8 @@ export class Room {
   /** 컴퓨터가 다음 수를 두기까지의 대기 타이머 — 일시정지 재개에서도 같은 길을 쓴다. */
   handleTimeout(): void {
     if (!this.state || this.state.phase !== 'playing') return;
+    // 제한시간이 짧으면(고를 것이 없을 때 2초까지) 느린 화면의 연출 도중에 터질 수 있다 — 연출이 끝날 때까지 미룬다
+    if (this.holdUntilSettled(TIMEOUT_HOLD_KEY, () => this.handleTimeout())) return;
 
     const { state, events } = processTimeout(this.state);
     this.state = state;
@@ -1239,8 +1258,7 @@ export class Room {
       this.clearTimer();
     }
 
-    const clientState = this.snapshot();
-    this.broadcast({ type: 'actionResult', events: clientEvents, state: clientState });
+    this.sendActionResult(events, clientEvents);
 
     if (this.state.phase === 'playing') this.computer.schedule(events);
   }
@@ -1261,9 +1279,75 @@ export class Room {
 
   private broadcastResult(events: ReturnType<typeof processPlayerAction>['events']): void {
     if (!this.state) return;
-    const clientEvents = serializeEvents(events);
-    const clientState = this.snapshot();
-    this.broadcast({ type: 'actionResult', events: clientEvents, state: clientState });
+    this.sendActionResult(events);
+  }
+
+  // ─── 화면의 연출이 끝나기를 기다린다(settleGate) ─────────────────────────
+
+  /**
+   * actionResult는 모두 여기로 보낸다 — 번호(settleSeq)를 올리고, 이번 연출을 다 볼 때까지 기다릴 화면을 정한다.
+   * clientEvents는 화면에만 있는 이벤트(시간초과의 'timeout')를 얹을 때만 따로 준다.
+   */
+  private sendActionResult(events: GameEvent[], clientEvents = serializeEvents(events)): void {
+    if (!this.state) return;
+    // 시연은 진행자가 대본을 넘긴다(봇 · 시계 없음) — 기다리지 않는다
+    if (!this.demo) this.settle.begin(this.settleWatchers(), settleGraceMs(events, !!this.state.enhance));
+    this.broadcast({ type: 'actionResult', events: clientEvents, state: this.snapshot() });
+  }
+
+  /**
+   * 연출을 다 볼 때까지 기다려 줄 사람 — 연결된 사람 중 관전석이 아닌 사람(순위가 정해져 지켜보는 사람도 포함).
+   * 관전석은 기다리지 않는다 — 느린 관전자 한 명이 매 수마다 판 전체를 붙들 수 있다.
+   */
+  private settleWatchers(): string[] {
+    return [...this.players.values()].filter(p => p.connected && p.team !== SPECTATOR).map(p => p.playerId);
+  }
+
+  /** 화면이 그 번호의 연출을 다 보였다 */
+  handleSettled(playerId: string, seq: number): void {
+    if (!this.players.has(playerId) || !Number.isInteger(seq)) return;
+    this.settle.settled(playerId, seq);
+  }
+
+  /**
+   * 다른 화면이 아직 연출 중이면 이 조작을 붙들었다가 끝나면 다시 처리한다(검사부터 다시 — 그사이 판이 바뀌었을 수 있다).
+   * 붙들었으면 true. 한 사람에 하나 — 새 조작이 오면 앞의 것을 버린다.
+   */
+  private holdUntilSettled(key: string, run: () => void): boolean {
+    if (this.demo || this.settle.isOpen()) return false;
+    this.held.get(key)?.();
+    let cancel = () => {};
+    cancel = this.settle.wait(() => {
+      if (this.held.get(key) === cancel) this.held.delete(key);
+      if (this.state?.phase === 'playing' && !this.pause.paused) run();
+    });
+    this.held.set(key, cancel);
+    return true;
+  }
+
+  /** 붙들어 둔 조작을 모두 버린다(멈춘 판 · 끝난 판에는 받지 않는다) */
+  private dropHeldActions(): void {
+    for (const cancel of this.held.values()) cancel();
+    this.held.clear();
+  }
+
+  /**
+   * 기다릴 사람이 있던 번호가 열렸다. 짐작보다 늦게 열렸으면(느린 화면) 그동안은 아무도 조작할 수 없었으므로 지금 결정하는
+   * 사람의 제한시간을 처음부터 다시 준다 — "연출 시간은 제한시간에서 깎지 않는다"(CLAUDE.md 턴 타이머 규칙 3). 그사이 터진
+   * 시간초과도 걷는다. 화면의 시계도 맞춰야 하므로 상태를 다시 보낸다(이벤트가 없는 갱신이라 pauseState).
+   */
+  private onSettleOpen(late: boolean): void {
+    if (!late || !this.state || this.state.phase !== 'playing' || this.pause.paused || this.demo) return;
+    const totalMs = this.turnTimer.totalMs;
+    if (totalMs <= 0) return;
+    const timedOut = this.held.get(TIMEOUT_HOLD_KEY);
+    if (timedOut) {
+      timedOut();
+      this.held.delete(TIMEOUT_HOLD_KEY);
+    } else if (this.turnTimer.deadline - Date.now() >= totalMs) return;
+    this.turnTimer.clear();
+    this.turnTimer.start(totalMs, totalMs + SETTLE_GRACE_MARGIN_MS);
+    this.broadcast({ type: 'pauseState', state: this.snapshot() });
   }
 
   // ─── 타이머 ──────────────────────────────────────────────────────────────
@@ -1351,7 +1435,7 @@ export class Room {
       this.clearTimer();
       this.state = { ...this.state, phase: 'ended', winner, forfeitedBy: p.team };
       const events: GameEvent[] = [{ type: 'gameEnd', winner, reason: 'forfeit' }];
-      this.broadcast({ type: 'actionResult', events: serializeEvents(events), state: this.snapshot() });
+      this.sendActionResult(events);
     }
 
     if (leave) this.removeFromGame(playerId);
@@ -1390,7 +1474,7 @@ export class Room {
       if (this.pause.paused) this.pause.forgetTurnTime();
       else this.resetTimer(events);
     }
-    this.broadcast({ type: 'actionResult', events: serializeEvents(events), state: this.snapshot() });
+    this.sendActionResult(events);
     // 봇 방 — 항복한 사람의 차례가 봇에게 넘어갔으면 봇이 이어서 둔다(resetTimer가 컴퓨터 타이머도 걷었다)
     if (state.phase === 'playing') this.computer.schedule(events);
   }
@@ -1436,12 +1520,17 @@ export class Room {
     if (!p) return;
     this.sendTo(playerId, { type: 'leftRoom' });
     this.players.delete(playerId);
+    this.held.get(playerId)?.();
+    this.held.delete(playerId);
+    this.settle.forget(playerId);
     const ids = this.teamPlayerIds[p.team];
     const idx = ids.indexOf(playerId);
     if (idx !== -1) ids.splice(idx, 1);
     if (this.players.size === 0) {
       this.clearTimer();
       this.pause.reset();
+      this.dropHeldActions();
+      this.settle.reset();
       this.onEmpty();
     }
   }
@@ -1486,6 +1575,11 @@ export class Room {
     }
     // 게임 중 이탈: 차례가 오면 타이머 만료로 자동 강제진행
 
+    // 끊긴 화면의 연출은 기다리지 않는다(붙들어 둔 그 사람의 조작도 버린다)
+    this.held.get(playerId)?.();
+    this.held.delete(playerId);
+    this.settle.forget(playerId);
+
     // 요청한 사람이 사라지면 그 요청은 성립하지 않는다 — 물어본 쪽 화면에
     // 20초짜리 창만 덩그러니 남지 않도록 곧바로 걷는다. 개인전에서 답할 사람이 사라지면 그 사람만 빼고 센다.
     this.pause.dropVoter(playerId);
@@ -1502,6 +1596,8 @@ export class Room {
           if ([...this.players.values()].some(q => q.connected)) return;
           this.clearTimer();
           this.pause.reset();
+          this.dropHeldActions();
+          this.settle.reset();
           this.onEmpty();
         }, SOLO_ABANDON_MS);
       }
@@ -1536,6 +1632,8 @@ export class Room {
       this.sendChatHistory(playerId);
       this.broadcastLobbyState();
     } else {
+      // 새 화면은 연출 없이 지금 상태로 그린다 — settled를 다시 보낼 때까지 기다리지 않는다
+      this.settle.forget(playerId);
       const clientState = this.snapshot();
       this.sendTo(playerId, { type: 'gameSnapshot', state: clientState });
     }

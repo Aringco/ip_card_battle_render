@@ -163,6 +163,8 @@ export interface UseWebSocketReturn {
   /** target은 개인전 특허랑이의 대상(편 id) — 다른 기술·팀전에서는 서버가 무시한다 */
   chooseSkill: (animal: Animal, target?: SideId, ally?: SideId) => void;
   passSkill: () => void;
+  /** 이 화면이 그 번호(ClientGameState.settleSeq)의 연출을 다 보였다 — 같은 연결에 같은 번호는 한 번만 보낸다 */
+  reportSettled: (seq: number) => void;
   /** 도토리 축제 — 후보 셋 중 하나를 고른다 */
   /** choice — 대상을 고르는 팀전 전용 카드만 */
   pickAcorn: (id: string, choice?: { squad?: SquadId; ally?: SideId }) => void;
@@ -569,6 +571,15 @@ export function useWebSocket(): UseWebSocketReturn {
   }, [send]);
 
   const passSkill = useCallback(() => send({ type: 'passSkill' }), [send]);
+  // 연결이 바뀌면(재접속) 같은 번호도 다시 보낸다 — 서버는 재접속한 화면을 settled가 다시 올 때까지 기다리지 않는다(settleGate)
+  const settledSentRef = useRef<{ ws: WebSocket | null; seq: number }>({ ws: null, seq: -1 });
+  const reportSettled = useCallback((seq: number) => {
+    const ws = wsRef.current;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    if (settledSentRef.current.ws === ws && settledSentRef.current.seq === seq) return;
+    settledSentRef.current = { ws, seq };
+    ws.send(JSON.stringify({ type: 'settled', seq } satisfies ClientMessage));
+  }, []);
   const pickAcorn = useCallback((id: string, choice?: { squad?: SquadId; ally?: SideId }) => send({ type: 'pickAcorn', id, ...choice }), [send]);
   const rerollAcorn = useCallback((slot: number) => send({ type: 'rerollAcorn', slot }), [send]);
   const demoContinue = useCallback(() => send({ type: 'demoContinue' }), [send]);
@@ -613,7 +624,7 @@ export function useWebSocket(): UseWebSocketReturn {
     pauseRequest, pauseWaitingUntil, resumeVoteUntil, pauseUntil, pauseNotice, clearPauseNotice, surrenderVote,
     createRoom, joinRoom, sendReady, leaveRoom,
     movePlayer, kickPlayer, setRoomMode, setNickname, addBot, addSquad, removeSquad, setBotLevel, transferHost, setTeamName, selectColor, updateSettings, startGame, sendChat, sendEmote,
-    drawCard, chooseSkill, passSkill, pickAcorn, rerollAcorn, demoContinue, demoScene,
+    drawCard, chooseSkill, passSkill, reportSettled, pickAcorn, rerollAcorn, demoContinue, demoScene,
     requestPause, respondPause, resumeGame, surrender, respondSurrender, leaveGame,
   };
 }

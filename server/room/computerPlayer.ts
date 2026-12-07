@@ -17,13 +17,30 @@ export interface ComputerContext {
   levelOf(side: SideId): BotLevel;
   /** 판이 아직 붙들려 있는 시간(시작 룰렛) — 그 뒤에 생각하기 시작한다 */
   holdMs(): number;
+  /** 화면들이 직전 연출을 다 보이면 fn을 부른다(이미 그렇다면 곧바로) — 돌려준 함수로 취소한다(room/settleGate.ts) */
+  afterSettle(fn: () => void): () => void;
   /** 엔진이 낸 결과를 방에 반영한다(시계 · 방송 · 다음 봇). keepTimer면 시계는 그대로 둔다 */
   apply(state: GameState, events: GameEvent[], keepTimer?: boolean): void;
 }
 
 /** 컴퓨터 플레이어 — 생각하는 척 기다렸다가 한 수를 둔다(옛 혼자 놀기의 컴퓨터와 개인전 봇이 같은 길) */
+/**
+ * 봇이 다음 수를 기다리는 단계 — ① 짐작한 연출 길이(최소) → ② 화면들이 연출을 다 보였다고 알려 올 때까지 → ③ 생각하는 척.
+ * 생각할 시간은 ②가 끝난 뒤부터 센다 — 겹쳐 세면 느린 화면에서 [행동 선택] 단계가 스치듯 지나간다.
+ */
+type Stage = { kind: 'min'; thinkMs: number } | { kind: 'settle'; thinkMs: number } | { kind: 'think' };
+
+/** 일시정지가 보관하는 봇의 대기 — 어느 단계였고 얼마 남았는가(resume이 그 자리에서 잇는다) */
+export interface ComputerSuspend {
+  stage: Stage;
+  ms: number;
+}
+
 export class ComputerPlayer {
   private timer: ReturnType<typeof setTimeout> | null = null;
+  private stage: Stage | null = null;
+  /** ② 단계에서 화면을 기다리는 것을 취소한다 */
+  private cancelSettle: (() => void) | null = null;
   // 컴퓨터 타이머가 터질 예정인 시각 — 일시정지할 때 "얼마나 남았는지"를 재려면
   // 핸들만으로는 알 수 없어 따로 기억해둔다.
   private deadline = 0;
@@ -39,11 +56,31 @@ export class ComputerPlayer {
       clearTimeout(this.timer);
       this.timer = null;
     }
+    this.cancelSettle?.();
+    this.cancelSettle = null;
+    this.stage = null;
   }
 
-  /** 다음 수까지 남은 시간 — 기다리는 수가 없으면 null */
-  remaining(): number | null {
-    return this.timer !== null ? Math.max(0, this.deadline - Date.now()) : null;
+  /** 다음 수를 기다리는 중인가(세 단계 중 어디든) — 두 번 걸면 봇이 두 번 둔다 */
+  private busy(): boolean {
+    return this.stage !== null;
+  }
+
+  /** 일시정지 — 기다리던 단계와 남은 시간을 챙겨 걷는다. 기다리는 수가 없으면 null */
+  suspend(): ComputerSuspend | null {
+    const stage = this.stage;
+    if (stage === null) return null;
+    const ms = this.timer !== null ? Math.max(0, this.deadline - Date.now()) : 0;
+    this.clear();
+    return { stage, ms };
+  }
+
+  /** 재개 — 멈췄던 단계에서 잇는다 */
+  resume(s: ComputerSuspend): void {
+    this.clear();
+    if (s.stage.kind === 'min') this.waitMin(s.ms, s.stage.thinkMs);
+    else if (s.stage.kind === 'settle') this.waitSettle(s.stage.thinkMs);
+    else this.start(s.ms);
   }
 
   /**
@@ -54,16 +91,16 @@ export class ComputerPlayer {
   schedule(lastActionEvents?: GameEvent[]): void {
     const state = this.room.state();
     if (!this.room.enabled() || !state || state.phase !== 'playing') return;
-    if (this.timer !== null) return;
+    if (this.busy()) return;
     // 지금 봇이 둘 편(옛 혼자 놀기는 B, 봇 방은 자리 주인이 봇인 편) — 없으면 사람 차례다
     const side = this.room.sideNow();
     if (side === null) return;
     // 도토리 카드 고르기 — 봇은 고르기 창이 뜬 뒤(직전 연출이 끝난 뒤) 잠시 생각하고 고른다(여럿이면 하나씩 차례로)
     if (state.enhance?.acorn?.offer) {
       const graceMs = this.room.holdMs() + (lastActionEvents ? settleGraceMs(lastActionEvents, true) : 0);
-      const acornDelay = graceMs + CPU_SKILL_THINK_MIN_MS + Math.floor(Math.random() * (CPU_THINK_MAX_MS - CPU_SKILL_THINK_MIN_MS));
-      this.requestAiDecision(side, acornDelay);
-      this.start(acornDelay);
+      const thinkMs = CPU_SKILL_THINK_MIN_MS + Math.floor(Math.random() * (CPU_THINK_MAX_MS - CPU_SKILL_THINK_MIN_MS));
+      this.requestAiDecision(side, graceMs + thinkMs);
+      this.waitMin(graceMs, thinkMs);
       return;
     }
 
@@ -77,9 +114,31 @@ export class ComputerPlayer {
     const needsGrace = isSkillChoice || this.room.individual();
     const graceMs = needsGrace && lastActionEvents ? settleGraceMs(lastActionEvents, !!state.enhance) : 0;
 
-    const delay = this.room.holdMs() + graceMs + minMs + Math.floor(Math.random() * (maxMs - minMs));
-    this.requestAiDecision(side, delay);
-    this.start(delay);
+    const thinkMs = minMs + Math.floor(Math.random() * (maxMs - minMs));
+    this.requestAiDecision(side, this.room.holdMs() + graceMs + thinkMs);
+    this.waitMin(this.room.holdMs() + graceMs, thinkMs);
+  }
+
+  /** ① 짐작한 연출 길이(최소 대기) */
+  private waitMin(ms: number, thinkMs: number): void {
+    this.stage = { kind: 'min', thinkMs };
+    this.deadline = Date.now() + ms;
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.waitSettle(thinkMs);
+    }, ms);
+  }
+
+  /** ② 화면들이 연출을 다 보였다고 알려 올 때까지(상한은 settleGate) */
+  private waitSettle(thinkMs: number): void {
+    this.stage = { kind: 'settle', thinkMs };
+    let fired = false;
+    const cancel = this.room.afterSettle(() => {
+      fired = true;
+      this.cancelSettle = null;
+      this.start(thinkMs);
+    });
+    if (!fired) this.cancelSettle = cancel;
   }
 
   /**
@@ -125,11 +184,13 @@ export class ComputerPlayer {
     return r.decision;
   }
 
-  /** 다음 수를 두기까지의 대기 타이머 — 일시정지 재개에서도 같은 길을 쓴다. */
-  start(delayMs: number): void {
+  /** ③ 생각하는 척 — 끝나면 둔다 */
+  private start(delayMs: number): void {
+    this.stage = { kind: 'think' };
     this.deadline = Date.now() + delayMs;
     this.timer = setTimeout(() => {
       this.timer = null;
+      this.stage = null;
       this.act();
     }, delayMs);
   }
