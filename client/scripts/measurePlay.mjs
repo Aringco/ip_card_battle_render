@@ -80,7 +80,7 @@ await pool(jobs, 3, async ({ kind, view, name }) => {
       await game.page.screenshot({ path: path.join(SHOTS, `${label}.png`) });
     };
     await take(name, RANDOM_INSIDE);
-    if (view.w !== 1366 && ['enhance-3', 'enhance-8'].includes(kind)) {
+    if (view.w !== 1366 && ['enhance-3', 'enhance-8', 'squad-4'].includes(kind)) {
       // 상대 정보 카드 펼치기 → 한 사람 자세히 → (PC) 내 카드 펼치기
       const press = async (sel, times = 1) => {
         for (let i = 0; i < times; i++) { await game.page.$eval(sel, e => e.click()); await sleep(150); }
@@ -92,18 +92,18 @@ await pool(jobs, 3, async ({ kind, view, name }) => {
       await press('.ofan-scrim');
       if (!view.phone) {
         await press('.play-cell-exp-a');
-        await take(`${name}+내 카드`, RANDOM_INSIDE);
+        await take(`${name}+${KINDS[kind].squads ? '우리 팀' : '내 카드'}`, RANDOM_INSIDE);
         await press('.ofan-scrim');
       }
     }
-    if (KINDS[kind].enhance && KINDS[kind].players <= 3) {
+    if (KINDS[kind].enhance && (KINDS[kind].players <= 3 || KINDS[kind].squads)) {
       for (let i = 0; !(await toChoice(game.page)) && i < 12; i++) {
         tries++;
         await game.close();
         game = await openGame(browser, kind, view);
       }
       await take(`${name}+행동`, RANDOM_AFTER_DRAW);
-      if (kind === 'enhance-3' && view.w !== 1366) {
+      if (['enhance-3', 'squad-4'].includes(kind) && view.w !== 1366) {
         // 특허랑이 → 대상 고르기(폰은 한 번 눌러 고르고 한 번 더)
         for (let i = 0; i < (view.phone ? 2 : 1); i++) {
           await game.page.evaluate(() => [...document.querySelectorAll('.play-cards-grid button, .m-cards button')].find(b => b.textContent.includes('특허랑이')).click());
