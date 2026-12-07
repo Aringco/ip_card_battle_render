@@ -80,7 +80,8 @@
 .sq-box > .sqg { align-self: center; font-size: clamp(10px * var(--ui), calc(var(--ui-fs, 16px) * 0.72), 18px * var(--ui)); }
 .sq-box-row { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; }
 .ofan-row[data-squads] { gap: calc(10px * var(--ui)); }
-.sq-box .ofan-slot + .ofan-slot { --gap-x: min(12px * var(--ui), calc((100cqw - var(--w)) / max(1, var(--n) - 1) - var(--w))); }
+/* 팀 상자 안의 줄 — 겹침은 상자 폭 그대로(안여백을 빼지 않는다) 안에서(CardSpread) */
+.sq-box-row { --spread-avail: 100cqw; }
 .ofan-m .sq-box { padding: 3px 5px 5px; gap: 3px; }
 /* 대상 고르기 — 상자가 카드에 맞게 줄고, 게이지는 카드 아래(위는 미리보기 자리) */
 .tpick-row:has(> .sq-box) { gap: calc(10px * var(--ui)); }

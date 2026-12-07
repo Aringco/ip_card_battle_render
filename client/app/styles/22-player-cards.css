@@ -178,9 +178,10 @@
 /* 열린 판은 바깥으로 넉넉히 연다 — inset(0)이면 테두리(box-shadow — 판 바깥에 그린다)가 잘려 안쪽만 넓어진 것처럼 보였다(2026-11-29 요청) */
 .ofan[data-open] .ofan-panel { pointer-events: auto; clip-path: inset(-80px); }
 .ofan-tip { flex: none; text-align: center; color: #fde68a; font-weight: 700; font-size: clamp(11px * var(--ui), calc(var(--pf-w, 1600px) * 0.008), 15px * var(--ui)); }
-/* 겹쳐 놓기 — 도토리 카드 보기 창(.acorn-slot)과 같은 식: 칸 폭 안에 다 들어가면 간격 g, 넘치면 그만큼 겹친다 */
+/* 겹쳐 놓기 — 공통 부품(CardSpread · 25-card-spread.css): 줄 폭(안여백 24px을 뺀) 안에 다 들어가면 간격 g, 넘치면 그만큼 겹친다 */
 .ofan-row {
   --g: calc(12px * var(--ui));
+  --spread-avail: calc(100cqw - 24px * var(--ui));
   --w: min(calc(var(--pf-w, 1600px) * 0.15), 260px * var(--ui));
   flex: 1;
   min-height: 0;
@@ -191,8 +192,6 @@
 }
 .ofan-m .ofan-row { --w: min(210px, 34vw); }
 .ofan-slot { position: relative; flex: 0 0 var(--w); min-height: 0; transition: transform 0.18s ease; }
-/* --gap-x — 카드 사이(양수 = 띄움 · 음수 = 그만큼 겹침). 아래 겹친 귀퉁이 채우기(::before)가 겹친 폭을 여기서 읽는다 */
-.ofan-slot + .ofan-slot { --gap-x: min(var(--g), calc((100cqw - 24px * var(--ui) - var(--w)) / max(1, var(--n) - 1) - var(--w))); margin-left: var(--gap-x); }
 /* R3 — 가리킨(모바일: 누른) 카드가 맨 앞으로 */
 .ofan-slot[data-front] { z-index: 5; transform: translateY(-3%); }
 .ofan-slot > .pcard { max-height: 100%; overflow: hidden; --pcard-fs: calc(var(--w) * 0.068); }
@@ -405,10 +404,9 @@ button.acorn-deck-empty { background: none; cursor: pointer; font: inherit; colo
 .enh-frame > :is(.play-cell-exp-a, .play-cell-exp-b):has(.play-team-member) { padding: 2%; }
 
 /* ── 대상 고르기(PC 강화 판) — 판의 정보 카드와 같은 카드(SelfPanel, 내 정보 카드와 같은 크기 --w · --ch). 많으면 펼치기처럼 겹친다 ── */
-/* 한 줄 — 겹치는 폭(--ml)은 TargetPicker가 정한다(네 장 폭 안 — 여러 장이면 반쯤 가린다) */
+/* 한 줄 — 겹치는 폭(--gap-x)은 TargetPicker가 정한다(lib/cardSpread.ts spreadGap — 판 폭 안, 넘치면 겹친다) */
 .tpick-row[data-variant='panel'] { width: 100%; align-items: center; gap: 0; padding-top: 2.6em; }
 .tpick-row[data-variant='panel'] .tpick-slot { position: relative; z-index: 1; flex: 0 0 var(--w); height: var(--ch); }
-.tpick-row[data-variant='panel'] .tpick-slot + .tpick-slot { margin-left: var(--ml, 16px); }
 .tpick-row[data-variant='panel'] .tpick-slot[data-aimed] { z-index: 6; }
 .tpick-cell { width: 100%; height: 100%; box-shadow: -6px 0 10px rgba(0, 0, 0, 0.55), 0 8px 18px rgba(0, 0, 0, 0.45); }
 .tpick-cell:focus-visible { outline: 3px solid #fde68a; outline-offset: 3px; }
@@ -774,25 +772,7 @@ body:has(.m-layout) .acorn-sum-tip { pointer-events: auto; } /* 손가락으로 
    덮여 있으므로 그 연출을 감춘다(연출 시계는 그대로 흐른다 — 카드는 제자리에 놓인다) */
 html:has(.ofan[data-open]) .big-slam { visibility: hidden; }
 
-/* 겹친 카드의 귀퉁이 — 앞 카드의 둥근 왼쪽 모서리 바깥으로 뒤 카드의 **안쪽 몸통**(짙은 고동색)이 비쳐, 테와 몸통이 어긋난 까만 귀퉁이처럼
-   보였다(2026-11-30 요청). 그 자리(앞 카드 왼쪽 끝 · 모서리 반지름 폭)에 뒤 카드의 테 색(--prev-pc — OpponentFan)을 깔아, 뒤 카드의 테가
-   앞 카드 밑으로 이어지는 것처럼 보이게 한다. 칸(.ofan-slot)의 ::before라 뒤 카드보다 위 · 앞 카드보다 아래에 그려진다 */
-.ofan-row[data-variant='panel'] .ofan-slot + .ofan-slot::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  /* 폭 = 실제로 겹친 폭(모서리 반지름까지) — 카드가 떨어져 있으면 0이다(2026-11-30: 떨어진 카드 왼쪽에 이 띠가 네모로 삐져나왔다) */
-  width: clamp(0px, calc(var(--gap-x, 0px) * -1), calc(var(--w) * 0.1));
-  height: var(--ch, 100%);
-  background-image: linear-gradient(
-    180deg,
-    color-mix(in srgb, var(--prev-pc, #c79a5e) 45%, white) 0%,
-    var(--prev-pc, #c79a5e) 30%,
-    color-mix(in srgb, var(--prev-pc, #c79a5e) 55%, black) 100%
-  );
-  pointer-events: none;
-}
+/* 겹친 카드의 귀퉁이 채우기는 공통 부품으로 옮겼다(25-card-spread.css — 펼치기는 CardSpread corners) */
 
 /* ── 순위 카드의 홀로(2026-11-30 요청 — 기술 카드 등급의 홀로를 그대로 빌린다: 10-enhance.css .enh-gold · .enh-silver · .enh-sheen) ──
    1위 금빛 · 2위 은빛 · 3위부터 기본 광택(빛 반사 띠) · 탈락 카드는 광택 없음. ::after(색 물들이기) 위 · 카드 글자 위에 screen으로 겹친다 */

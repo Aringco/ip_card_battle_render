@@ -400,6 +400,9 @@ woff 906KB / **woff2 392KB**) 있지만 **woff2를 쓴다** — 한글 글꼴은
 ### PC · 모바일이 함께 쓰는 기능은 디자인도 함께 바꾼다 (2026-12-04 요청)
 같은 기능의 버튼 · 창은 스타일을 **한 규칙**으로 두고 크기만 자리마다 정한다(예: 감정표현 버튼의 `--btn`). 한쪽만 바꾸라는 요청이어도 같은 기능이 다른 쪽에 있으면 함께 맞춘다.
 
+### 카드를 한 줄에 늘어놓으면 겹침은 공통 부품으로 (2026-12-08 — `docs/TEAM_ENHANCE_ROADMAP.md` §8-0)
+줄은 `CardSpread`, 칸은 `CardSpreadItem`(`components/ui/CardSpread.tsx`) — 자리마다 제 클래스를 **앞에** 두고 카드 폭 `--w` · 최대 간격 `--g` · 줄 폭 `--spread-avail`(기본 100cqw)만 정한다. 겹치는 식과 겹친 귀퉁이 채우기(`corners` · `prevColor`)는 `styles/25-card-spread.css` 한 곳이고, 줄 폭을 JS로 재야 하면 `lib/cardSpread.ts`의 `spreadGap`을 `gap`으로 넘긴다. 새로 카드를 늘어놓는 자리를 만들 때 겹침 식을 따로 적지 말 것.
+
 ### 고른 것 표시(테두리 강조)는 스크롤바를 만들지 않는다 (2026-11-25 요청 — 앞으로 모든 선택 표시에 적용)
 사용자가 고른 · 초점을 둔 항목을 테두리로 강조할 때 **그 항목이 들어 있는 스크롤 상자(overflow auto · scroll)에 스크롤바가 생기면 안 된다.** 모바일 대상 고르기(`.m-target-row[data-focus]`)가 고르는 순간 `scale(1.02)`로 커져 목록 밖으로 나가 스크롤바가 생겼다.
 - **크기를 바꾸지 않는다** — 고를 때 `transform: scale/translate`로 키우거나 `border-width`를 두껍게 하지 말 것(스크롤 영역이 늘어난다). 강조는 `border-color` · `box-shadow`(링 · 빛) · `outline`으로 한다 — 그림자는 스크롤 영역을 늘리지 않는다.

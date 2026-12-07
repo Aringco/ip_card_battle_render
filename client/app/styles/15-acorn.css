@@ -291,8 +291,10 @@
 .acorn-shelf-modes button[aria-pressed='true'] { background: #8a5a2b; color: #fff7e6; }
 /* 빈 자리(음영)는 그리지 않는다 — 얻은 카드만 가운데부터 놓이고(1 · 2 · 3 · 4장은 간격 g로 나란히, 줄 가운데 정렬),
    다섯 장부터는 네 장 폭(--w × 4 + 간격 × 3) 안에서 겹친다(가로 스크롤 없음 — 2026-11-07).
-   둘째 칸부터의 왼쪽 여백 = min(g, (3w + 3g) / (n − 1) − w) — n ≤ 4이면 g, 늘어날수록 음수(겹침)가 된다. */
+   둘째 칸부터의 왼쪽 여백 = min(g, (3w + 3g) / (n − 1) − w) — n ≤ 4이면 g, 늘어날수록 음수(겹침)가 된다.
+   식은 공통 부품(CardSpread · 25-card-spread.css)이고, 줄 폭 = 네 장 폭(--spread-avail)이다. */
 .acorn-shelf-row {
+  --spread-avail: calc(var(--w) * 4 + var(--g) * 3);
   /* 얻기 · 보기 창 = 화면 폭의 60%(2026-11-08 요청 — 네 장 폭 + 창 안여백 36px), 높이도 60vh 안(카드 5:7 + 제목 · 여백 ≈ 100px) */
   --g: min(1.6vw, 14px * var(--ui));
   --w: min(calc((60vw - 36px * var(--ui) - var(--g) * 3) / 4), calc((60vh - 100px * var(--ui)) * 5 / 7));
@@ -312,7 +314,6 @@
   outline: none;
   transition: transform 0.18s ease, filter 0.18s ease;
 }
-.acorn-slot + .acorn-slot { margin-left: min(var(--g), calc((var(--w) * 3 + var(--g) * 3) / (var(--n, 4) - 1) - var(--w))); }
 /* 겹친 카드 — 가리키거나(PC) 누르면(폰 — 초점) 앞으로 나와 다 보인다. 새로 얻은 카드는 끝 칸이라 처음부터 맨 앞이다 */
 .acorn-slot[data-filled]:hover,
 .acorn-slot[data-filled]:focus,

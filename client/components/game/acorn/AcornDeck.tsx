@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { CardSpread, CardSpreadItem } from '@/components/ui/CardSpread';
 import { createPortal } from 'react-dom';
 import type { ClientGameState, SideId } from 'shared';
 import { acornCard, acornSkinOf } from 'shared';
@@ -128,14 +129,14 @@ export function AcornDeck({ gameState, side, label }: { gameState: ClientGameSta
             {n === 0 ? (
               <p className="acorn-deck-expand-empty">아직 고른 도토리 카드가 없어요</p>
             ) : (
-              <div className="acorn-deck-expand-row" style={{ ['--n' as string]: n } as React.CSSProperties}>
+              <CardSpread className="acorn-deck-expand-row" n={n}>
                 {/* 언제나 왼쪽부터 얻은 순서대로(2026-11-30 요청 — 예전에는 최근 카드가 더미 쪽 끝이라 왼쪽 더미는 거꾸로였다) */}
                 {owned.map(o => (
-                  <div key={o.id} className="acorn-deck-expand-slot" tabIndex={0}>
+                  <CardSpreadItem key={o.id} className="acorn-deck-expand-slot" tabIndex={0}>
                     <AcornCard id={o.id} tier={o.tier} />
-                  </div>
+                  </CardSpreadItem>
                 ))}
-              </div>
+              </CardSpread>
             )}
           </div>,
           expand.frame,

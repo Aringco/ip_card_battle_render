@@ -3,7 +3,9 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Animal, ClientGameState, SideId } from 'shared';
 import { allyPreview, targetPreview } from '@/lib/skills';
+import { spreadGap } from '@/lib/cardSpread';
 import { groupBySquad, squadColor } from '@/lib/squads';
+import { CardSpread, CardSpreadItem } from '@/components/ui/CardSpread';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
 import { sideColor } from '@/lib/individual';
 import { TargetPreviewTag } from './PlayerCard';
@@ -200,10 +202,7 @@ export function TargetPicker({
       const board = document.querySelector<HTMLElement>('.enh-frame')?.getBoundingClientRect().width ?? 0;
       const avail = Math.min(board > 0 ? board : maxW, maxW);
       // 모바일(focus)은 고루 띄우지 않고 좁은 간격으로 **가운데에 모은다**(2026-11-29 요청 — 두세 장이 화면 양 끝으로 흩어졌다)
-      const gap = mode === 'focus' ? 10 : w * 0.6;
-      const rows = Math.max(1, g);
-      const free = avail - g * pad - Math.max(0, g - 1) * 10;
-      const ml = n > rows ? Math.min(gap, (free - rows * w) / (n - rows) - w) : 0;
+      const ml = spreadGap({ n, w, avail, maxGap: mode === 'focus' ? 10 : w * 0.6, groups: g, groupPad: pad, groupGap: 10 });
       setDims({ w, h, ml });
     };
     measure();
@@ -256,7 +255,7 @@ export function TargetPicker({
       onPick(side);
     };
     return (
-      <div key={side} className="tpick-slot" data-aimed={on || undefined}>
+      <CardSpreadItem key={side} className="tpick-slot" data-aimed={on || undefined}>
         {on && team && <TargetPreviewTag gameState={gameState} side={side} preview={previewOf(side)} />}
         <div
           className="pcard-frame tpick-cell"
@@ -279,7 +278,7 @@ export function TargetPicker({
           {lethalTargets.includes(side) && <span className="tpick-lethal">{kind === 'ally' ? '목표 달성' : '마무리'}</span>}
           <SelfPanel side={side} mySide={mySide} gameState={gameState} animState={animState} opponent card hpBar anchors={false} cry={on && kind === 'enemy'} />
         </div>
-      </div>
+      </CardSpreadItem>
     );
   };
   return (
@@ -306,22 +305,35 @@ export function TargetPicker({
           <TurnTimer deadline={turnDeadline} paused={paused} totalMs={gameState.turnTotalMs} />
         </div>
       </div>
-      <div
-        ref={rowRef}
-        className="tpick-row"
-        data-variant="panel"
-        style={dims ? { ['--w' as string]: `${dims.w}px`, ['--ch' as string]: `${dims.h}px`, ['--ml' as string]: `${dims.ml}px` } : undefined}
-        onClick={e => { if (e.target === e.currentTarget) onBackdrop(); }}
-      >
-        {gameState.squads
-          ? groupBySquad(gameState, shown).map(g => (
-              <div key={g.squad} className="sq-box" style={{ ['--n' as string]: g.sides.length, ['--sq' as string]: squadColor(g.squad!) }}>
-                <div className="sq-box-row">{g.sides.map(cardOf)}</div>
-                <SquadGauge gameState={gameState} side={g.sides[0]} mySide={mySide} />
-              </div>
-            ))
-          : shown.map(cardOf)}
-      </div>
+      {/* 한 줄(팀전은 팀 상자마다 한 줄) — 겹침은 공통 부품(CardSpread), 간격은 위에서 잰 dims.ml */}
+      {gameState.squads ? (
+        <div
+          ref={rowRef}
+          className="tpick-row"
+          data-variant="panel"
+          style={dims ? { ['--w' as string]: `${dims.w}px`, ['--ch' as string]: `${dims.h}px` } : undefined}
+          onClick={e => { if (e.target === e.currentTarget) onBackdrop(); }}
+        >
+          {groupBySquad(gameState, shown).map(g => (
+            <div key={g.squad} className="sq-box" style={{ ['--n' as string]: g.sides.length, ['--sq' as string]: squadColor(g.squad!) }}>
+              <CardSpread className="sq-box-row" n={g.sides.length} gap={dims?.ml}>{g.sides.map(cardOf)}</CardSpread>
+              <SquadGauge gameState={gameState} side={g.sides[0]} mySide={mySide} />
+            </div>
+          ))}
+        </div>
+      ) : (
+        <CardSpread
+          ref={rowRef}
+          className="tpick-row"
+          n={shown.length}
+          gap={dims?.ml}
+          data-variant="panel"
+          style={dims ? { ['--w' as string]: `${dims.w}px`, ['--ch' as string]: `${dims.h}px` } : undefined}
+          onClick={e => { if (e.target === e.currentTarget) onBackdrop(); }}
+        >
+          {shown.map(cardOf)}
+        </CardSpread>
+      )}
       {/* 카드 위는 맞은 뒤 체력 줄 자리라 도토리 요약은 옆에. 모바일(focus)은 띄우지 않는다 — 정보 카드만(2026-11-29 요청).
           PC는 설정의 툴팁 '도토리'를 끄면 띄우지 않는다 */}
       {aimed && mode === 'hover' && (

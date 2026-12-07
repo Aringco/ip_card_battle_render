@@ -5,6 +5,7 @@ import type { Animal, ClientGameState, SideId } from 'shared';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
 import { finishLabel, finishTone, isFinished, sideColor, sideName } from '@/lib/individual';
 import { groupBySquad, squadColor } from '@/lib/squads';
+import { CardSpread, CardSpreadItem } from '@/components/ui/CardSpread';
 import { PlayerCard } from './PlayerCard';
 import { SelfPanel } from './SelfPanel';
 import { SquadGauge } from './SquadGauge';
@@ -232,16 +233,18 @@ export function OpponentFan({
   const sizeVars = animState && dims ? { ['--w' as string]: `${dims.w}px`, ['--ch' as string]: `${dims.h}px` } : {};
 
   const slot = (side: SideId, i: number, list: SideId[]) => (
-    <div
+    <CardSpreadItem
       key={side}
       className="ofan-slot"
       data-front={front === side || undefined}
-      // 앞 카드의 둥근 왼쪽 모서리 자리에 뒤 카드의 테 색을 깐다(22-player-cards.css — 뒤 카드의 까만 몸통이 비쳤다)
-      style={i > 0 ? ({ ['--prev-pc' as string]: sideColor(gameState, list[i - 1]) } as React.CSSProperties) : undefined}
+      // 앞 카드의 둥근 왼쪽 모서리 자리에 뒤 카드의 테 색을 깐다(25-card-spread.css — 뒤 카드의 까만 몸통이 비쳤다)
+      prevColor={i > 0 ? sideColor(gameState, list[i - 1]) : undefined}
     >
       {card(side, false)}
-    </div>
+    </CardSpreadItem>
   );
+  // 겹친 귀퉁이 채우기 — PC(정보창 카드)만
+  const corners = !!animState;
 
   return (
     <div ref={root} className={`ofan ${className}`} data-open={open || undefined} data-focus={focus !== null || undefined} inert={!open} aria-hidden={!open}>
@@ -265,22 +268,21 @@ export function OpponentFan({
                   : '누르면 앞으로 · 한 번 더 누르면 자세히'}
         </p>
         {focus === null ? (
-          <div
-            className="ofan-row"
-            data-variant={animState ? 'panel' : 'card'}
-            data-squads={gameState.squads && ''}
-            style={{ ['--n' as string]: sides.length, ...sizeVars }}
-          >
-            {/* 강화전 팀전 — 팀마다 그 팀 색 상자 하나(머리에 팀 게이지) */}
-            {gameState.squads
-              ? groupBySquad(gameState, sides).map(g => (
-                  <div key={g.squad} className="sq-box" style={{ ['--n' as string]: g.sides.length, ['--sq' as string]: squadColor(g.squad!) }}>
-                    <SquadGauge gameState={gameState} side={g.sides[0]} mySide={mySide} />
-                    <div className="sq-box-row">{g.sides.map(slot)}</div>
-                  </div>
-                ))
-              : sides.map(slot)}
-          </div>
+          gameState.squads ? (
+            <div className="ofan-row" data-variant={animState ? 'panel' : 'card'} data-squads="" style={{ ['--n' as string]: sides.length, ...sizeVars }}>
+              {/* 강화전 팀전 — 팀마다 그 팀 색 상자 하나(머리에 팀 게이지), 상자마다 한 줄 */}
+              {groupBySquad(gameState, sides).map(g => (
+                <div key={g.squad} className="sq-box" style={{ ['--n' as string]: g.sides.length, ['--sq' as string]: squadColor(g.squad!) }}>
+                  <SquadGauge gameState={gameState} side={g.sides[0]} mySide={mySide} />
+                  <CardSpread className="sq-box-row" n={g.sides.length} corners={corners}>{g.sides.map(slot)}</CardSpread>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <CardSpread className="ofan-row" n={sides.length} corners={corners} data-variant={animState ? 'panel' : 'card'} style={sizeVars}>
+              {sides.map(slot)}
+            </CardSpread>
+          )
         ) : (
           <div className="ofan-detail" data-variant={animState ? 'panel' : 'card'} style={sizeVars}>
             <div className="ofan-slot ofan-detail-card" data-front>

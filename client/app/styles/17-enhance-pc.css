@@ -620,7 +620,7 @@ body:has(.enh-top) .pause-fab {
   outline: none;
   transition: transform 0.18s ease, filter 0.18s ease;
 }
-.acorn-deck-expand-slot + .acorn-deck-expand-slot { margin-left: min(var(--g), calc((100cqw - var(--w)) / max(1, var(--n) - 1) - var(--w))); }
+/* 겹침 — 공통 부품(CardSpread · 25-card-spread.css): 줄 폭(100cqw) 안에 다 들어가면 간격 g, 넘치면 겹친다 */
 .acorn-deck-expand-slot > .acorn-card { position: absolute; inset: 0; }
 .acorn-deck-expand-slot + .acorn-deck-expand-slot > .acorn-card { box-shadow: -6px 0 10px rgba(0, 0, 0, 0.6), 0 6px 14px rgba(0, 0, 0, 0.4); }
 .acorn-deck-expand-slot:hover,

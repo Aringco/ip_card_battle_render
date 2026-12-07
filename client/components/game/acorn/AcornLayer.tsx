@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { CardSpread, CardSpreadItem } from '@/components/ui/CardSpread';
 import { createPortal } from 'react-dom';
 import type { AcornOwned, AcornSide, AcornTier, ClientGameEvent, ClientGameState, SideId, SquadId } from 'shared';
 import { ACORN_FLY_AT, ACORN_FLY_MS, ACORN_PICK_SEC, ACORN_TIER_NAME, ACORN_TIER_SKIN, acornCard, acornSkinOf, acornSummary } from 'shared';
@@ -332,12 +333,12 @@ function AcornShelf({ title, owned, side, incoming, closing, initialMode = 'card
         {mode === 'summary' ? (
           !empty && <AcornSummaryView side={side} />
         ) : (
-          <div className="acorn-shelf-row" style={{ ['--n' as string]: slots } as React.CSSProperties}>
+          <CardSpread className="acorn-shelf-row" n={slots}>
             {Array.from({ length: slots }, (_, i) => {
               const o = cards[i];
               const isNew = !!incoming && i === cards.length;
               return (
-                <div
+                <CardSpreadItem
                   key={i}
                   className="acorn-slot"
                   data-filled={o || isNew ? '' : undefined}
@@ -376,10 +377,10 @@ function AcornShelf({ title, owned, side, incoming, closing, initialMode = 'card
                       </span>
                     </div>
                   )}
-                </div>
+                </CardSpreadItem>
               );
             })}
-          </div>
+          </CardSpread>
         )}
         {empty && <p className="acorn-shelf-empty">아직 도토리 카드가 없어요</p>}
       </div>
