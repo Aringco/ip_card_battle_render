@@ -27,6 +27,8 @@ export const KINDS = {
   'enhance-8': { mode: 'individual', players: 8, enhance: true },
   // 강화전 팀전 2:2 — 나 + 봇 셋
   'squad-4': { mode: 'individual', players: 4, enhance: true, squads: true },
+  // 4:4 — 나 + 봇 일곱. 팀 안 순서가 4! × 4!가지라 "내가 먼저 · 우리 팀이 이어서"만 맞춘다(팀 안 순서는 판마다 다르다 — --diff로 견주기엔 맞지 않다)
+  'squad-8': { mode: 'individual', players: 8, enhance: true, squads: true, anyOrder: true },
   'team-2': { mode: 'team', players: 2 },
   'team-8': { mode: 'team', players: 8 },
   demo: { mode: 'team', players: 1, demo: true },
@@ -95,7 +97,10 @@ async function startGame(kind) {
     // 팀전은 내가 먼저 · 우리 팀이 이어서 두는 순서
     const mine = Object.values(state.squads ?? {}).find(q => q.sides.includes('p1'))?.sides ?? [];
     const expected = [...state.turnOrder].sort((a, b) => Number(mine.includes(b)) - Number(mine.includes(a)) || a.localeCompare(b));
-    if (state.activeTeam === state.turnOrder[0] && state.turnOrder.join() === expected.join()) {
+    const ordered = spec.anyOrder
+      ? state.turnOrder[0] === 'p1' && state.turnOrder.slice(0, mine.length).every(s => mine.includes(s))
+      : state.turnOrder.join() === expected.join();
+    if (state.activeTeam === state.turnOrder[0] && ordered) {
       return { roomId: room.roomId, playerId: room.playerId, team, leave: () => host.close(), close: () => others.forEach(o => o.close()) };
     }
     host.send({ type: 'forfeit', leave: true });
