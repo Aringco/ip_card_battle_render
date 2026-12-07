@@ -1351,14 +1351,16 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  min-width: 88px;
-  min-height: 128px;
+  /* 크기는 화면 배율(--ui)을 따른다 — 안의 얼굴 그림(w-16 = rem)은 큰 화면에서 커지는데 틀만 px로 남아 있으면 카드가
+     정사각형처럼 눌린다(2026-12-06, 2560×1440에서 118×142). 언제나 88 : 128 카드 비율이다. */
+  gap: calc(2px * var(--ui));
+  min-width: calc(88px * var(--ui));
+  min-height: calc(128px * var(--ui));
   background: #fff;
   border: 3px solid #fbbf24;
-  border-radius: 14px;
-  padding: 8px 14px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  border-radius: calc(14px * var(--ui));
+  padding: calc(8px * var(--ui)) calc(14px * var(--ui));
+  box-shadow: 0 calc(6px * var(--ui)) calc(16px * var(--ui)) rgba(0, 0, 0, 0.35);
 }
 @keyframes drawSlotShake {
   0%, 100% { transform: translate(-50%, -50%) rotate(0deg) scale(1); }
