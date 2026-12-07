@@ -1,5 +1,5 @@
 import { eligibleAnimals, levelOf } from './engine/skills';
-import { enhanceAmount, enhanceDivisorOf, enhanceHealAfterCut, enhanceHealCutOf, enhanceOverMultiplier, enhanceSheepExp, enhanceSheepExpStack, enhanceValue, losesAtZero, needsTarget, opponentsOf, winsByReach } from 'shared';
+import { alliesOf, enhanceAmount, enhanceDivisorOf, enhanceHealAfterCut, enhanceHealCutOf, enhanceOverMultiplier, enhanceSheepExp, enhanceSheepExpStack, enhanceValue, losesAtZero, needsTarget, opponentsOf, targetSpec, winsByReach } from 'shared';
 import type { Animal, GameState, SideId, Team } from 'shared';
 
 /**
@@ -98,7 +98,41 @@ export function pickTarget(state: GameState, side: SideId, animal: Animal): Side
   return foes.reduce((a, b) => (mult(b) > mult(a) || (mult(b) === mult(a) && hp(b) > hp(a)) ? b : a));
 }
 
-export interface BotSkillPick { animal: Animal; target?: SideId }
+export interface BotSkillPick { animal: Animal; target?: SideId; ally?: SideId }
+
+/** 이 편의 상표토끼 즉시 회복(강화 판 — 배율 · Lv.Max 별도 배수 · 나눗셈까지, 회복 효율 감소는 받는 사람 몫이라 부르는 쪽이 거친다) */
+function rabbitHealOf(state: GameState, side: SideId): number {
+  const me = state.teams[side];
+  const lv = levelOf(state, side, 'rabbit');
+  if (lv <= 0 || !state.enhance) return lv * me.pendingMultiplier;
+  return enhanceAmount(enhanceValue('rabbit', lv), me.pendingMultiplier * enhanceOverMultiplier('rabbit', me.exp.rabbit), enhanceDivisorOf(state, side));
+}
+
+/**
+ * 강화전 팀전 — 이로운 기술을 받을 아군(docs/TEAM_ENHANCE_ROADMAP.md §9). 팀전이 아니거나 고를 아군이 없으면 undefined(= 나 자신).
+ * - 상표토끼: 이 회복으로 승리선에 닿는 아군(게이지 +1 — 그중 체력이 높은 사람) › 체력이 가장 낮은 아군(쓰러지기 직전부터)
+ * - 실용신양 · 디자인어: 차례가 가장 먼저 오는 아군(다음 차례에 쓰이는 효과다 — 내 다음 차례는 한 바퀴 뒤)
+ */
+export function pickAlly(state: GameState, side: SideId, animal: Animal): SideId | undefined {
+  if (!state.squads || !targetSpec(state, animal, levelOf(state, side, animal)).ally) return undefined;
+  const allies = alliesOf(state, side);
+  if (allies.length <= 1) return undefined;
+  const hp = (s: SideId) => state.teams[s]?.hp ?? 0;
+  if (animal === 'rabbit') {
+    const winHp = state.settings.targetScore * 2;
+    const heal = rabbitHealOf(state, side);
+    const reach = winsByReach(state) ? allies.filter(s => hp(s) + enhanceHealAfterCut(heal, enhanceHealCutOf(state, s)) >= winHp) : [];
+    if (reach.length) return reach.reduce((a, b) => (hp(b) > hp(a) ? b : a));
+    return allies.reduce((a, b) => (hp(b) < hp(a) ? b : a));
+  }
+  const order = state.turnOrder;
+  const at = order.indexOf(side);
+  for (let i = 1; i < order.length; i++) {
+    const s = order[(at + i) % order.length];
+    if (s !== side && allies.includes(s)) return s;
+  }
+  return undefined;
+}
 
 /**
  * 보통 — 개인전 판단. 강화 판은 pickEnhanceComputerSkill(노릴 상대는 pickTarget), 일반 판은 "끝낼 수 있으면 끝내기, 아니면 무작위"
@@ -108,8 +142,16 @@ export function pickIndividualSkill(state: GameState, side: SideId, rng: () => n
   const options = eligibleAnimals(state, side);
   if (options.length === 0) return null;
   if (state.enhance) {
+    // 강화전 팀전 — 상표토끼로 아군을 승리선에 올릴 수 있으면(게이지 +1) 그것부터
+    if (state.squads && options.includes('rabbit') && winsByReach(state)) {
+      const ally = pickAlly(state, side, 'rabbit');
+      const winHp = state.settings.targetScore * 2;
+      if (ally !== undefined && ally !== side && (state.teams[ally]?.hp ?? 0) + enhanceHealAfterCut(rabbitHealOf(state, side), enhanceHealCutOf(state, ally)) >= winHp) {
+        return { animal: 'rabbit', ally };
+      }
+    }
     const animal = pickEnhanceComputerSkill(state, side, pickTarget(state, side, 'tiger'));
-    return animal === null ? null : { animal, target: pickTarget(state, side, animal) };
+    return animal === null ? null : { animal, target: pickTarget(state, side, animal), ally: pickAlly(state, side, animal) };
   }
   const me = state.teams[side];
   const winHp = state.settings.targetScore * 2;

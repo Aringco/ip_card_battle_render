@@ -14,7 +14,10 @@ function game(teams = 2): GameState {
   const players = Array.from({ length: teams * 2 }, (_, i) => ({
     side: `p${i + 1}`, nickname: `사람${i + 1}`, color: PLAYER_COLORS[i].id, squad: `s${Math.floor(i / 2) + 1}` as SquadId,
   }));
-  return initIndividualGame(players, () => 0.999, { ...ENHANCE_SETTINGS, targetScore: HP, festivalTurn: 999, secondComp: 'off' }, true);
+  const state = initIndividualGame(players, () => 0.999, { ...ENHANCE_SETTINGS, targetScore: HP, festivalTurn: 999, secondComp: 'off' }, true);
+  // 넉넉한 게이지(한 사람 2칸의 절반) — 기본값(한 사람 1칸)이면 두 명 팀은 한 번 쓰러져도 끝난다
+  for (const sq of Object.values(state.squads!)) Object.assign(sq!, { gauge: sq!.sides.length, gaugeMax: sq!.sides.length * 2 });
+  return state;
 }
 /** side가 그 카드를 고른다 */
 function take(state: GameState, side: SideId, id: string, choice: SquadChoice = {}) {

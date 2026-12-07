@@ -13,12 +13,12 @@ import { processAcornPick, processPass, processPlayerAction, processSkillChoice 
 import { acornOfferOpen, autoPickAcorns } from '../engine/acorn';
 import { eligibleAnimals, levelOf } from '../engine/skills';
 import { pickComputerSkill, pickEasySkill, pickEnhanceComputerSkill, pickIndividualSkill } from '../computerSkills';
-import { PLACES, needsTarget, opponentsOf } from 'shared';
+import { PLACES, alliesOf, opponentsOf, squadOf, targetSpec } from 'shared';
 import type { Animal, BotLevel, GameState, Place, SideId, Team } from 'shared';
 
 export type BotDecision =
   | { kind: 'place'; place: Place }
-  | { kind: 'skill'; animal: Animal; target?: SideId }
+  | { kind: 'skill'; animal: Animal; target?: SideId; ally?: SideId }
   | { kind: 'pass' }
   | { kind: 'acorn'; id: string };
 
@@ -55,10 +55,12 @@ export function candidatesOf(state: GameState, side: SideId): BotDecision[] {
   if (state.pendingChoice === side) {
     const skills: BotDecision[] = [];
     for (const animal of eligibleAnimals(state, side)) {
-      if (needsTarget(state, animal, levelOf(state, side, animal))) {
-        for (const target of opponentsOf(state, side)) skills.push({ kind: 'skill', animal, target });
-      } else {
-        skills.push({ kind: 'skill', animal });
+      // 대상(상대) × 받는 아군(강화전 팀전 — 나 포함)마다 후보 하나
+      const spec = targetSpec(state, animal, levelOf(state, side, animal));
+      const targets: (SideId | undefined)[] = spec.enemy ? opponentsOf(state, side) : [undefined];
+      const allies: (SideId | undefined)[] = spec.ally ? alliesOf(state, side) : [undefined];
+      for (const target of targets) {
+        for (const ally of allies) skills.push({ kind: 'skill', animal, ...(target ? { target } : {}), ...(ally && ally !== side ? { ally } : {}) });
       }
     }
     return [...skills, { kind: 'pass' }];
@@ -77,7 +79,7 @@ export function isLegalDecision(state: GameState, side: SideId, d: BotDecision):
 function sameDecision(a: BotDecision, b: BotDecision): boolean {
   if (a.kind !== b.kind) return false;
   if (a.kind === 'place') return a.place === (b as typeof a).place;
-  if (a.kind === 'skill') return a.animal === (b as typeof a).animal && a.target === (b as typeof a).target;
+  if (a.kind === 'skill') return a.animal === (b as typeof a).animal && a.target === (b as typeof a).target && a.ally === (b as typeof a).ally;
   if (a.kind === 'acorn') return a.id === (b as typeof a).id;
   return true;
 }
@@ -86,7 +88,7 @@ function sameDecision(a: BotDecision, b: BotDecision): boolean {
 export function applyDecision(state: GameState, side: SideId, d: BotDecision, rng: () => number): void {
   switch (d.kind) {
     case 'place': processPlayerAction(state, d.place, rng); break;
-    case 'skill': processSkillChoice(state, d.animal, d.target); break;
+    case 'skill': processSkillChoice(state, d.animal, d.target, d.ally); break;
     case 'pass': processPass(state); break;
     case 'acorn': processAcornPick(state, side, d.id, rng); break;
   }
@@ -114,7 +116,7 @@ export function heuristicDecision(
   if (state.pendingChoice === side) {
     if (state.mode === 'individual') {
       const pick = level === 'easy' ? pickEasySkill(state, side, rng) : pickIndividualSkill(state, side, rng);
-      return pick === null ? { kind: 'pass' } : { kind: 'skill', animal: pick.animal, ...(pick.target ? { target: pick.target } : {}) };
+      return pick === null ? { kind: 'pass' } : { kind: 'skill', animal: pick.animal, ...(pick.target ? { target: pick.target } : {}), ...(pick.ally && pick.ally !== side ? { ally: pick.ally } : {}) };
     }
     const animal = state.enhance ? pickEnhanceComputerSkill(state, side) : pickComputerSkill(state, side as Team);
     return animal === null ? { kind: 'pass' } : { kind: 'skill', animal };
@@ -141,6 +143,7 @@ function playoutStep(state: GameState, rng: () => number): void {
  * 아니면 체력 차(상대 중 가장 높은 사람과 — 개인전에서는 1위와 겨루는 셈이다).
  */
 function evaluate(state: GameState, side: SideId): number {
+  if (state.squads) return evaluateSquad(state, side);
   const n = state.turnOrder.length;
   const finish = state.teams[side]?.finish;
   if (finish && n > 1) return 1 - (finish.rank - 1) / (n - 1);
@@ -154,6 +157,27 @@ function evaluate(state: GameState, side: SideId): number {
   const best = foes.reduce((m, f) => Math.max(m, state.teams[f]?.hp ?? 0), 0);
   const diff = (state.teams[side]?.hp ?? 0) - best;
   return 0.5 + 0.5 * Math.max(-1, Math.min(1, diff / winHp));
+}
+
+/**
+ * 강화전 팀전의 판세(설계서 §9) — 팀 순위가 정해졌으면 그 순위, 아니면 팀 게이지(채운 비율) 차 + 팀원 체력 평균 차.
+ * 상대 팀은 그중 가장 앞선 팀과 견준다.
+ */
+function evaluateSquad(state: GameState, side: SideId): number {
+  const squads = state.squads!;
+  const ids = Object.keys(squads) as (keyof typeof squads)[];
+  const mine = squadOf(state, side);
+  if (mine === undefined) return 0.5;
+  const finish = squads[mine]!.finish;
+  if (finish) return ids.length > 1 ? 1 - (finish.rank - 1) / (ids.length - 1) : 1;
+  if (state.phase === 'ended') return 0.5;
+  const winHp = Math.max(1, state.settings.targetScore * 2);
+  const gauge = (id: typeof mine) => squads[id]!.gauge / Math.max(1, squads[id]!.gaugeMax);
+  const hp = (id: typeof mine) => squads[id]!.sides.reduce((sum, s) => sum + (state.teams[s]?.hp ?? 0), 0) / squads[id]!.sides.length / winHp;
+  const foes = ids.filter(id => id !== mine && !squads[id]!.finish);
+  if (foes.length === 0) return 1;
+  const d = 0.7 * (gauge(mine) - Math.max(...foes.map(gauge))) + 0.3 * (hp(mine) - Math.max(...foes.map(hp)));
+  return 0.5 + 0.5 * Math.max(-1, Math.min(1, d));
 }
 
 export function searchDecision(state: GameState, side: SideId, opts: SearchOptions): SearchResult {

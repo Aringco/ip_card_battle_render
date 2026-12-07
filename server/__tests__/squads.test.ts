@@ -12,7 +12,10 @@ function game(sizes: number[], settings: Partial<GameSettings> = {}): GameState 
   const players = sizes.flatMap((size, t) => Array.from({ length: size }, () => ({
     side: `p${++n}`, nickname: `사람${n}`, color: PLAYER_COLORS[n - 1].id, squad: `s${t + 1}` as SquadId,
   })));
-  return initIndividualGame(players, () => 0.999, { ...ENHANCE_SETTINGS, targetScore: HP, festivalTurn: 999, secondComp: 'off', ...settings }, true);
+  const state = initIndividualGame(players, () => 0.999, { ...ENHANCE_SETTINGS, targetScore: HP, festivalTurn: 999, secondComp: 'off', ...settings }, true);
+  // 게이지 규칙을 보는 시험은 넉넉한 게이지(한 사람 2칸의 절반)로 — 기본값(한 사람 1칸)이면 두 명 팀은 한 번 쓰러져도 끝난다
+  if (!settings.winMode) for (const sq of Object.values(state.squads!)) Object.assign(sq!, { gauge: sq!.sides.length, gaugeMax: sq!.sides.length * 2 });
+  return state;
 }
 /** 지금 차례를 side의 행동 선택으로 */
 function turnOf(state: GameState, side: SideId): void {
@@ -22,7 +25,7 @@ function turnOf(state: GameState, side: SideId): void {
 const of = <T extends GameEvent['type']>(events: GameEvent[], type: T) => events.filter((e): e is Extract<GameEvent, { type: T }> => e.type === type);
 
 describe('시작', () => {
-  it.each([['normal', 2, 4], ['annihilate', 2, 2], ['recovery', 0, 2]] as const)('%s — 두 명 팀의 게이지는 %d / %d칸', (winMode, gauge, gaugeMax) => {
+  it.each([['normal', 1, 2], ['annihilate', 2, 2], ['recovery', 0, 2]] as const)('%s — 두 명 팀의 게이지는 %d / %d칸', (winMode, gauge, gaugeMax) => {
     expect(game([2, 2], { winMode }).squads!.s1).toMatchObject({ sides: ['p1', 'p2'], gauge, gaugeMax });
   });
   it('팀 순서는 같은 팀이 연달아, 개인 순서는 모두 섞는다', () => {
@@ -37,7 +40,7 @@ describe('시작', () => {
   });
   it('팀 순서의 후공 보상은 팀의 자리로 — 뒤 팀 모두가 같은 만큼 더 받는다', () => {
     const s = game([2, 2], { secondComp: 'strong' });
-    expect(['p1', 'p2', 'p3', 'p4'].map(p => s.teams[p].exp.tiger)).toEqual([0, 0, 12, 12]);
+    expect(['p1', 'p2', 'p3', 'p4'].map(p => s.teams[p].exp.tiger)).toEqual([0, 0, 4, 4]);
   });
 });
 

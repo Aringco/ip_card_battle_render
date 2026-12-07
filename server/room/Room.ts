@@ -37,7 +37,7 @@ import {
   SQUAD_SIZE_MAX,
   squadOf,
 } from 'shared';
-import { BOT_LEVEL_LABEL, DEFAULT_BOT_LEVEL, ORDER_ROULETTE_MS, isBotLevel } from 'shared';
+import { BOT_LEVEL_LABEL, DEFAULT_BOT_LEVEL, ENHANCE_SETTINGS, ORDER_ROULETTE_MS, SQUAD_TARGET_SCORE, isBotLevel } from 'shared';
 import type { BotLevel } from 'shared';
 import { serializeEvents, serializeState } from '../serializer';
 import { isDemoRequest } from '../demo/trigger';
@@ -486,6 +486,9 @@ export class Room {
   private setSquadPlay(on: boolean): void {
     if (on === (this.squads !== null)) return;
     this.squads = on ? new SquadSeats() : null;
+    // 기본 체력이 팀전과 개인전이 다르다(SQUAD_TARGET_SCORE) — 방장이 기본값 그대로 두었을 때만 갈아 끼운다
+    const [from, to] = on ? [ENHANCE_SETTINGS.targetScore, SQUAD_TARGET_SCORE] : [SQUAD_TARGET_SCORE, ENHANCE_SETTINGS.targetScore];
+    if (this.settings.targetScore === from) this.settings = clampEnhanceSettings({ ...this.settings, targetScore: to });
     for (const id of this.teamPlayerIds[PLAYER_SEAT]) this.squads?.sit(id);
     this.pushSystem(on ? '팀전 방으로 바꿨어요' : '개인전 방으로 바꿨어요');
     this.broadcastLobbyState();

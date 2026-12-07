@@ -1,7 +1,7 @@
 // 강화전 팀전의 판 길이 · 팀 자리별 1위율 — 보통 봇끼리
 //   npx ts-node --transpile-only scripts/squadSim.ts [판 수=300] [구성=2x2] [team|individual] [normal|annihilate|recovery]
-//   구성은 "팀 인원x팀 수"(2x2 = 두 명씩 두 팀). 목표 체력은 HP=800처럼 환경변수로(화면의 "체력" — 저장값의 두 배)
-import { ENHANCE_SETTINGS, PLAYER_COLORS } from 'shared';
+//   구성은 "팀 인원x팀 수"(2x2 = 두 명씩 두 팀). 목표 체력은 HP=800처럼 환경변수로(화면의 "체력" — 저장값의 두 배, 기본은 팀전 기본값 SQUAD_TARGET_SCORE)
+import { ENHANCE_SETTINGS, PLAYER_COLORS, SQUAD_TARGET_SCORE } from 'shared';
 import type { GameSettings, GameState, SquadId } from 'shared';
 import { heuristicDecision } from '../ai/searchBot';
 import { processAcornPick, processPass, processPlayerAction, processSkillChoice } from '../engine/gameEngine';
@@ -9,7 +9,7 @@ import { initIndividualGame } from '../engine/turnManager';
 
 const [games = '300', shape = '2x2', squadOrder = 'team', winMode = 'normal'] = process.argv.slice(2);
 const [size, teams] = shape.split('x').map(Number);
-const settings = { ...ENHANCE_SETTINGS, squadOrder, winMode, ...(process.env.HP ? { targetScore: Number(process.env.HP) / 2 } : {}) } as GameSettings;
+const settings = { ...ENHANCE_SETTINGS, squadOrder, winMode, targetScore: process.env.HP ? Number(process.env.HP) / 2 : SQUAD_TARGET_SCORE } as GameSettings;
 
 function play(): { state: GameState; turns: number; gauges: number } {
   const players = Array.from({ length: size * teams }, (_, i) => ({ side: `p${i + 1}`, nickname: `봇${i + 1}`, color: PLAYER_COLORS[i].id, squad: `s${Math.floor(i / size) + 1}` as SquadId }));
@@ -24,7 +24,7 @@ function play(): { state: GameState; turns: number; gauges: number } {
     if (d.kind === 'acorn') events = processAcornPick(state, side, d.id).events;
     else if (d.kind === 'place') { turns++; events = processPlayerAction(state, d.place).events; }
     else {
-      events = d.kind === 'skill' ? processSkillChoice(state, d.animal, d.target).events : [];
+      events = d.kind === 'skill' ? processSkillChoice(state, d.animal, d.target, d.ally).events : [];
       if (events.length === 0) events = processPass(state).events;
     }
     gauges += events.filter(e => e.type === 'squadGauge').length;

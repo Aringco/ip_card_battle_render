@@ -217,7 +217,7 @@ export class ComputerPlayer {
       return;
     }
     if (decision.kind === 'skill') {
-      result = processSkillChoice(state, decision.animal, decision.target);
+      result = processSkillChoice(state, decision.animal, decision.target, decision.ally);
       // 엔진이 받지 않았으면(대상이 틀렸다 등) 이벤트가 없다 — 빈 actionResult는 화면이 "재접속"으로 읽으므로 턴을 마친다
       if (result.events.length === 0) result = processPass(state);
     }
