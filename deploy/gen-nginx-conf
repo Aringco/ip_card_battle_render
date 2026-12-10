@@ -129,6 +129,11 @@ CONF
       echo '}'
     fi
   fi
+
+  # 같은 서버의 다른 서비스가 얹는 사이트 (promote.sh가 ~/card-battle/nginx-extra를 붙인다).
+  # 폴더가 없거나 비어 있어도 nginx는 그대로 뜬다
+  echo
+  echo 'include /etc/nginx/extra/*.conf;'
 } > "$CONF"
 
 if [ "$HTTPS" = 1 ]; then

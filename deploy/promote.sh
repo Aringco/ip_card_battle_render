@@ -14,6 +14,8 @@ docker network inspect tupd >/dev/null 2>&1 || docker network create tupd
 
 # 운영 nginx 설정 생성기는 호스트 사본을 붙인다 — 이 파일이 없던 옛 이미지로 되돌려도 test.tupd.site가 산다
 install -m 755 deploy/gen-nginx-conf "$BASE/gen-nginx-conf"
+# 같은 서버의 다른 서비스(예: career.tupd.site)가 이 nginx에 얹는 사이트 설정 폴더 — gen-nginx-conf가 include한다
+mkdir -p "$BASE/nginx-extra"
 
 if docker image inspect card-battle-nginx:latest >/dev/null 2>&1; then
   docker tag card-battle-nginx:latest "card-battle-nginx:prev-$(date +%Y%m%d-%H%M)"
@@ -26,6 +28,7 @@ set -- -d --name card-battle --network tupd \
   -e DOMAIN=tupd.site -e HTTPS_REDIRECT=1 -e TEST_DOMAIN=test.tupd.site \
   -v "$BASE/letsencrypt:/etc/letsencrypt:ro" \
   -v "$BASE/certbot-www:/var/www/certbot:ro" \
-  -v "$BASE/gen-nginx-conf:/usr/local/bin/gen-nginx-conf:ro"
+  -v "$BASE/gen-nginx-conf:/usr/local/bin/gen-nginx-conf:ro" \
+  -v "$BASE/nginx-extra:/etc/nginx/extra:ro"
 docker run "$@" --restart unless-stopped card-battle-nginx:latest
 echo "운영 반영 — card-battle-nginx:$TAG → latest (되돌리기: ./deploy/promote.sh prev-…)"
