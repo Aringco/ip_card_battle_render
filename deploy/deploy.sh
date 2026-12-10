@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────
-# 테스트 서버(test.tupd.site) 자동 재배포 — 서버에서 돈다.
+# 운영 서버(tupd.site) 자동 재배포 — 서버에서 돈다(2026-12-11까지는 테스트 서버였다).
 #
 #   로컬에서 고친다 → GitHub main에 push → 서버의 cron이 1분마다 이 스크립트를 부른다
 #   → origin/main에 새 커밋이 있으면 받아서 다시 빌드 · 재시작한다(없으면 곧바로 끝난다).
@@ -110,7 +110,7 @@ fail() {
   exit 1
 }
 
-# 이미지에 적을 커밋 — /version이 돌려준다(docker-compose.yml의 build args · deploy-test.sh가 읽는다)
+# 이미지에 적을 커밋 — /version이 돌려준다(docker-compose.yml의 build args · release.sh가 읽는다)
 export GIT_COMMIT="$REMOTE"
 
 case "$DEPLOY_MODE" in

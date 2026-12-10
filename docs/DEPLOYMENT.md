@@ -3,7 +3,7 @@
 카드배틀을 **컨테이너 하나**로 띄워 운영하는 방법이다. 이미지 정의는 루트의 `Dockerfile.nginx`.
 
 > 루트의 `Dockerfile`은 nginx 없이 `server.ts` 한 프로세스만 띄우는 이미지다(로컬 확인용).
-> 운영(tupd.site) · 테스트(test.tupd.site)는 이 문서대로 자체 서버에 올린다.
+> 운영(tupd.site)은 이 문서대로 자체 서버에 올린다(테스트 서버 test.tupd.site는 2026-12-11 폐지).
 
 ---
 
@@ -137,27 +137,26 @@ crontab -e
      https가 켜진 뒤에는 기존 바로가기를 지우고 `https://tupd.site`에서 다시 추가할 것.
    - 아이콘은 `client/scripts/makeAppIcons.mjs`가 만든다(네 동물 얼굴 2×2). 바꾸려면 스크립트를 고쳐 다시 돌리고 이미지를 다시 빌드한다.
 
-## 5. 업데이트(재배포) — 테스트 서버를 거쳐 운영으로 (2026-11-07)
+## 5. 업데이트(재배포) — main push → 운영 자동 배포 (2026-12-11)
 
 ```
 브라우저 ─ 80/443 ─▶ card-battle(운영 nginx, Docker 네트워크 tupd)
                        ├─ tupd.site · www.tupd.site ─▶ 운영 게임(같은 컨테이너 안)
-                       └─ test.tupd.site ───────────▶ card-battle-test:3000 (호스트 3100으로도 열림)
+                       └─ career.tupd.site ─────────▶ career-app (다른 프로젝트 — ~/card-battle/nginx-extra)
 ```
+
+평소에는 main에 푸시하면 끝이다 — CI가 성공하면 서버 cron이 받아 빌드 · 반영한다(`deploy/README.md`). 손으로 할 때는 배포 서버의 main 체크아웃에서:
 
 ```bash
-cd tupd_card && git pull
-./deploy/deploy-test.sh      # 지금 소스 → card-battle-nginx:test → card-battle-test 재기동 (운영은 그대로)
-#   https://test.tupd.site 에서 확인
-./deploy/promote.sh          # 확인한 :test 를 다시 빌드하지 않고 운영으로 (지금 운영은 :prev-<날짜시각>으로 보관)
-./deploy/promote.sh pre-acorn2   # 되돌리기 — 보관한 태그 아무거나 (docker images card-battle-nginx)
-docker image prune -f        # 이름 잃은 옛 이미지 정리
+sh deploy/release.sh                 # 지금 소스 → card-battle-nginx:next 빌드 → 운영으로 (지금 운영은 :prev-<날짜시각>으로 보관, 최근 3개)
+sh deploy/promote.sh prev-20261211-0046  # 되돌리기 — 보관한 태그 아무거나 (docker images card-battle-nginx)
 ```
 
-- 운영 nginx가 `TEST_DOMAIN=test.tupd.site`로 온 요청을 테스트 컨테이너로 넘긴다(`deploy/gen-nginx-conf`). 테스트가 꺼져 있으면 test만 502이고 운영은 그대로다.
-- 운영 컨테이너는 그 생성기의 **호스트 사본**(`/home/ch_user/card-battle/gen-nginx-conf`)을 붙인다 — 생성기가 없던 옛 이미지로 되돌려도 test.tupd.site가 살아 있다.
-- 운영 반영은 여전히 운영 컨테이너를 다시 만드는 일이라 그 순간 열린 방이 사라진다. 테스트 재배포는 운영에 영향이 없다.
-- 홈 화면 앱 이름은 요청 주소로 가른다 — `test.`로 열면 `TUPD-test`(안드로이드 `app/manifest.ts` · iOS `FullscreenManager`), 그래서 같은 이미지를 올려도 운영은 `TUPD`다.
+- ⚠️ `promote.sh`는 **main 체크아웃에서** 돌린다 — 생성기 사본 · nginx-extra 마운트를 그 폴더의 스크립트로 정하므로, 옛 브랜치에서 돌리면 career.tupd.site가 빠질 수 있다.
+- 운영 컨테이너는 생성기의 **호스트 사본**(`/home/ch_user/card-battle/gen-nginx-conf`)을 붙인다 — 생성기가 없던 옛 이미지로 되돌려도 지금 설정으로 뜬다.
+- 앱 환경변수(예: 탐색 봇 `AI_BOT`)는 서버의 `/home/ch_user/card-battle/app.env`에 한 줄씩 — 다음 반영부터 붙는다.
+- 반영은 운영 컨테이너를 다시 만드는 일이라 그 순간 열린 방이 사라진다(career.tupd.site도 몇 초 끊긴다).
+- 2026-12-11까지는 테스트 서버(test.tupd.site, `deploy-test.sh`)를 거쳐 `promote.sh`로 올렸다 — `docs/TEST_SERVER_PLAN.md`.
 
 ⚠️ **방 · 진행 중인 게임은 서버 메모리에만 있다.** 컨테이너를 내리면(재배포 · 재시작 · 서버 재부팅)
 모든 방이 사라지고 접속 중인 사람은 "방을 찾을 수 없습니다"를 보게 된다. 사람이 적은 시간에 재배포할 것.
@@ -212,4 +211,4 @@ docker image prune -f        # 이름 잃은 옛 이미지 정리
 - 이미지 크기 약 1.2GB(압축 345MB). ts-node로 서버 소스를 그대로 실행하느라 개발 의존성까지 들어 있다 —
   줄이려면 서버를 `tsc`로 컴파일하고 `npm ci --omit=dev`로 런타임 의존성만 담는 단계를 더하면 된다.
 - nginx 설정 생성기는 `deploy/gen-nginx-conf`, 프록시 규칙 · 시작 스크립트는 `Dockerfile.nginx` 안의 `COPY <<'EOF'` 블록들(`card-battle-proxy.conf` · `start.sh`)에 있다. 생성기만 고쳤으면 `./deploy/promote.sh latest`로 운영에 반영된다(방은 사라진다).
-- 전부 걷어내기: `docker rm -f card-battle card-battle-test && docker rmi card-battle-nginx && docker network rm tupd`
+- 전부 걷어내기: `docker rm -f card-battle && docker rmi card-battle-nginx && docker network rm tupd`

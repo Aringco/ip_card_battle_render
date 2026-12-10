@@ -574,7 +574,7 @@ export function targetSpec(state, animal: Animal, level: number): { ally: boolea
 | 14 | **R7** CSS 지도 · **R8** 문서 | 리본 · 게이지 CSS까지 포함해 그린다 |
 
 - R과 T는 **다른 커밋**이다 — 리팩토링 커밋에 동작 변경을 섞지 않는다(리팩토링은 "움직인 상자 0"으로 검증한다).
-- main에 올리면 테스트 서버에 자동 배포되므로 작업 브랜치에서 한다.
+- main에 올리면 운영 서버에 자동 배포되므로 작업 브랜치에서 한다.
 
 ---
 

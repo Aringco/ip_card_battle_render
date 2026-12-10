@@ -9,7 +9,7 @@
  *   cd server && npx ts-node --transpile-only scripts/aiLoadTest.ts --url ws://localhost:8091 --rooms 30 --duration 120
  *
  * 옵션
- *   --url ws://…        대상 서버(기본 ws://localhost:8091) — 배포 서버면 wss://test.tupd.site/ws
+ *   --url ws://…        대상 서버(기본 ws://localhost:8091) — 배포 서버면 wss://tupd.site/ws
  *   --rooms N           동시 방 수(기본 20)
  *   --ramp 초           방을 이 시간에 걸쳐 나눠 연다(기본 10)
  *   --duration 초       시험 시간(기본 90)

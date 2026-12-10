@@ -14,7 +14,7 @@
 | 🧜‍♀️ **디자인어** | 디자인 | "보기 좋은 떡이 먹기도 좋다!" |
 | 🐯 **특허랑이** | 특허 | "독점적 실시를 통해 상대를 억제한다!" |
 
-> 배포판: <https://tupd.site> (테스트: <https://test.tupd.site>)
+> 배포판: <https://tupd.site>
 
 ---
 
@@ -217,7 +217,7 @@ WS 주소는 **넘기지 않는 것이 기본**입니다. 프로덕션 빌드의
 
 ### 서버 배포
 
-운영(tupd.site)·테스트(test.tupd.site)는 직접 운영하는 서버에서 nginx가 함께 든 이미지(`Dockerfile.nginx`)로 돌립니다. 테스트는 `./deploy/deploy-test.sh`, 운영 반영은 `./deploy/promote.sh`이고 절차 전문은 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)에 있습니다. 게임 자체에는 별도로 넣어야 할 환경변수가 없습니다(WS 주소는 위처럼 클라이언트가 스스로 찾습니다).
+운영(tupd.site)은 직접 운영하는 서버에서 nginx가 함께 든 이미지(`Dockerfile.nginx`)로 돌립니다. main에 푸시하면 CI 통과 뒤 서버가 자동으로 빌드 · 반영하고(`deploy/README.md`), 손으로는 `sh deploy/release.sh`이며 절차 전문은 [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md)에 있습니다. 게임 자체에는 별도로 넣어야 할 환경변수가 없습니다(WS 주소는 위처럼 클라이언트가 스스로 찾습니다).
 
 ---
 
