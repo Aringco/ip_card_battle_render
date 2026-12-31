@@ -1,5 +1,5 @@
 import type { GameState } from 'shared';
-import { ACORN_PICK_SEC, SHEEP_EXTRA_TIME_PER_DRAW_SEC, SHEEP_TIMER_EXTRA_DRAW_CAP } from 'shared';
+import { ACORN_PICK_SEC, ANIMALS, GROWTH_EXTRA_MAX_SEC, GROWTH_EXTRA_SEC, SHEEP_EXTRA_TIME_PER_DRAW_SEC, SHEEP_TIMER_EXTRA_DRAW_CAP } from 'shared';
 import { acornOfferOpen } from '../engine/acorn';
 import { eligibleAnimals } from '../engine/skills';
 
@@ -56,5 +56,17 @@ export function turnTimeMs(state: GameState): number {
   // 도토리 카드 고르기 — 15초(ACORN_PICK_SEC). 지나면 handleTimeout → processTimeout이 남은 사람 몫을 대신 고른다
   if (acornOfferOpen(state)) return ACORN_PICK_SEC * 1000;
   if (noEligibleChoice) return settings.noActionTimeSec * 1000;
-  return (baseSec + SHEEP_EXTRA_TIME_PER_DRAW_SEC * timerDraws) * 1000;
+  return (baseSec + SHEEP_EXTRA_TIME_PER_DRAW_SEC * timerDraws + growthExtraSec(state)) * 1000;
+}
+
+/**
+ * 스킬 트리 — 행동을 고르는 사람에게 고를 것이 쌓여 있으면 시간을 더 준다(기술을 쓰기 전에 고르면 바로 그 기술에 든다).
+ * 장소를 고를 때는 더하지 않는다 — 같은 고르기에 두 번 주게 된다. 쓸 기술이 없으면 위에서 이미 짧은 시간으로 끝났다
+ * (고를 것은 상대 차례에도 고를 수 있으므로 판을 붙들지 않는다).
+ */
+function growthExtraSec(state: GameState): number {
+  const cards = state.pendingChoice !== null ? state.enhance?.tree[state.pendingChoice]?.cards : undefined;
+  if (!cards) return 0;
+  const waiting = ANIMALS.reduce((n, a) => n + cards[a].queue.length, 0);
+  return Math.min(GROWTH_EXTRA_MAX_SEC, waiting * GROWTH_EXTRA_SEC);
 }

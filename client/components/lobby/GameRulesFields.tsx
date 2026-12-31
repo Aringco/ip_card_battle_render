@@ -38,13 +38,18 @@ interface RuleField {
 // 카드 강화 판의 축제는 "누른 장소의 장수 ×(1 + n)"이라(shared enhanceFestivalMultiplier, 2026-11-02) 두 칸의 이름을 바꿔 보인다
 // 카드 강화 판의 도토리 축제 = 도토리 카드 고르기(2026-11-06 — shared/acorn.ts): 시작 턴부터 주기마다 열린다. 축제 횟수 칸은 이 판에서 쓰지 않아 감춘다.
 const ENHANCE_FIELD_TEXT: Partial<Record<NumKey, Pick<RuleField, 'label' | 'title' | 'suffix' | 'hint'>>> = {
-  // 강화전은 "목표 점수" 대신 "체력"(2026-11-29 요청 — 값은 그대로 승리선 = 저장값 × 2)
-  targetScore: { label: '체력', title: '체력 — 이 체력에 닿으면 이긴다(섬멸전은 최대 체력)', suffix: '' },
   festivalTurn: { label: '축제 시작', title: '도토리 축제 시작 턴 — 이 턴부터 도토리 카드를 고른다', suffix: '턴' },
   festivalDrawIncreaseInterval: { label: '축제 주기', title: '도토리 축제 주기 — 이 턴마다 도토리 카드를 한 장 더 고른다', suffix: '턴', hint: undefined },
 };
 const enhanceField = (f: RuleField): RuleField => ({ ...f, ...ENHANCE_FIELD_TEXT[f.key] });
-const ENHANCE_HIDDEN: NumKey[] = ['festivalDrawCount'];
+// 체력(targetScore)도 고르지 않는다 — 서버가 정해진 값으로 덮어쓴다(clampEnhanceSettings, SKILL_TREE_CONCEPT.md §3-5)
+const ENHANCE_HIDDEN: NumKey[] = ['festivalDrawCount', 'targetScore'];
+// 카드 강화 판 — 기술 카드가 열리는 때(SKILL_TREE_CONCEPT.md §2-5)
+const UNLOCK_OPTIONS = [
+  { value: 'exp', label: '경험치 채우면' },
+  { value: 'start', label: '처음부터' },
+] as const satisfies ReadonlyArray<{ value: GameSettings['cardUnlock']; label: string }>;
+const UNLOCK_TITLE = '기술 카드 열기 — 경험치를 채우면: 첫 레벨업에 그 카드가 열린다 · 처음부터: 네 카드 모두 바로 쓴다';
 // 카드 강화 판의 "기술 카드 증가" 두 칸은 켜기/끄기 줄 아래에 따로 그린다(showSkillGrowth일 때만 — GROWTH_FIELDS)
 const RULE_FIELDS: RuleField[] = [
   { key: 'targetScore', label: '목표 점수', title: '목표 점수', suffix: '점' },
@@ -307,6 +312,10 @@ export function GameRulesInputs({
       {RULE_FIELDS.filter(f => !(showSkillGrowth && ENHANCE_HIDDEN.includes(f.key)) && !(hidePause && PAUSE_KEYS.includes(f.key))).map(f => (showSkillGrowth ? enhanceField(f) : f)).map(renderRow)}
       {showSkillGrowth && (
         <>
+          <div className="rules-row" title={UNLOCK_TITLE}>
+            <label>기술 카드 열기</label>
+            <ModeToggle options={UNLOCK_OPTIONS} value={settings.cardUnlock} onChange={v => onChange({ ...settings, cardUnlock: v })} label={UNLOCK_TITLE} still />
+          </div>
           <div className="rules-row" title={GROWTH_TITLE}>
             <label>기술 카드 증가</label>
             <ModeToggle
@@ -381,7 +390,8 @@ export function RuleSummary({
     <div className="board-panel p-4 text-base text-board-muted flex flex-col gap-1.5">
       {enhance && (
         <div className="flex flex-wrap gap-x-6 gap-y-1.5 justify-center font-semibold text-board-ink">
-          <span>⚒️ 카드 강화 — 모든 카드가 Lv.1부터 · 턴 제한 없음</span>
+          <span>⚒️ 카드 강화 — 턴 제한 없음</span>
+          <span>{settings.cardUnlock === 'start' ? '🔓 기술 카드 처음부터 열림' : '🔒 기술 카드는 경험치를 채우면 열림'}</span>
           <span>
             🃏{' '}
             {settings.skillGrowth

@@ -3,6 +3,7 @@ import { aiMode, getBotPool } from '../ai/pool';
 import { heuristicDecision, isLegalDecision, type BotDecision } from '../ai/searchBot';
 import { acornOfferOpen } from '../engine/acorn';
 import { processAcornPick, processPass, processPlayerAction, processSkillChoice } from '../engine/gameEngine';
+import { autoPickGrowth } from '../engine/growth';
 import { settleGraceMs } from '../settleTiming';
 import { CPU_SKILL_THINK_MAX_MS, CPU_SKILL_THINK_MIN_MS, CPU_THINK_MAX_MS, CPU_THINK_MIN_MS } from './types';
 
@@ -206,8 +207,10 @@ export class ComputerPlayer {
     if (side === null) return;
     // 어려움 봇이 답을 못 받으면 보통으로 대신 둔다(쉬움으로 떨어지지 않게)
     const level = this.room.levelOf(side) === 'easy' ? 'easy' : 'normal';
+    // 스킬 트리 — 봇은 두기 전에 쌓인 것을 모두 고른다(고른 것이 바로 이번 기술에 든다). 도토리 카드를 고르는 중이면 그다음 차례에
+    const grown = acornOfferOpen(state) ? [] : autoPickGrowth(state, side, Math.random, 'all');
     const heuristic = heuristicDecision(state, side, Math.random, level);
-    if (heuristic === null) return;
+    if (heuristic === null) return; // 도토리 카드를 고르는 중일 때뿐이라 grown은 비어 있다
     const decision = this.choose(side, heuristic);
 
     if (decision.kind === 'acorn') {
@@ -224,6 +227,7 @@ export class ComputerPlayer {
     else if (decision.kind === 'pass') result = processPass(state);
     else result = processPlayerAction(state, decision.place);
 
-    this.room.apply(result.state, result.events);
+    // ⚠️ 고른 것은 위의 "받지 않은 수" 검사가 끝난 뒤에 붙인다 — 먼저 붙이면 거절된 수가 통과한다
+    this.room.apply(result.state, [...grown, ...result.events]);
   }
 }

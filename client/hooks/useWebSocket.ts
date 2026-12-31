@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { BotLevel } from 'shared';
+import type { BotLevel, TreeCardId } from 'shared';
 import type {
   Animal,
   ClientGameEvent,
@@ -167,6 +167,10 @@ export interface UseWebSocketReturn {
   pickAcorn: (id: string, choice?: { squad?: SquadId; ally?: SideId }) => void;
   /** 도토리 축제 — 그 칸의 후보를 다시 뽑는다 */
   rerollAcorn: (slot: number) => void;
+  /** 스킬 트리 — 펼쳐진 후보 하나를 고른다. level · left는 지금 보고 있는 고르기의 것(두 번 눌러도 하나만 든다) */
+  pickGrowth: (animal: Animal, id: TreeCardId, level: number, left: number) => void;
+  /** 스킬 트리의 토큰 — 다시 뽑기 · 작은 강화. tokens는 지금 보이는 토큰 수 */
+  spendToken: (animal: Animal, use: 'reroll' | 'boost', tokens: number) => void;
   /** 시연 모드의 [계속 ▶] — 시연 방이 아니면 서버가 무시한다 */
   demoContinue: () => void;
   /** 시연 4장 — 볼 결말(강탈승·회복승·패배)을 고른다 */
@@ -368,6 +372,11 @@ export function useWebSocket(): UseWebSocketReturn {
 
         case 'actionResult':
           setLastEvents(msg.events);
+          applyState(msg.state);
+          break;
+
+        // 스킬 트리의 고르기 — 상태만 바꾼다. ⚠️ lastEvents에 넣지 않는다(돌던 연출이 잘린다)
+        case 'growthUpdate':
           applyState(msg.state);
           break;
 
@@ -577,6 +586,8 @@ export function useWebSocket(): UseWebSocketReturn {
   }, []);
   const pickAcorn = useCallback((id: string, choice?: { squad?: SquadId; ally?: SideId }) => send({ type: 'pickAcorn', id, ...choice }), [send]);
   const rerollAcorn = useCallback((slot: number) => send({ type: 'rerollAcorn', slot }), [send]);
+  const pickGrowth = useCallback((animal: Animal, id: TreeCardId, level: number, left: number) => send({ type: 'pickGrowth', animal, id, level, left }), [send]);
+  const spendToken = useCallback((animal: Animal, use: 'reroll' | 'boost', tokens: number) => send({ type: 'spendToken', animal, use, tokens }), [send]);
   const demoContinue = useCallback(() => send({ type: 'demoContinue' }), [send]);
   const demoScene = useCallback((key: string) => send({ type: 'demoScene', key }), [send]);
 
@@ -619,7 +630,7 @@ export function useWebSocket(): UseWebSocketReturn {
     pauseRequest, pauseWaitingUntil, resumeVoteUntil, pauseUntil, pauseNotice, clearPauseNotice, surrenderVote,
     createRoom, joinRoom, sendReady, leaveRoom,
     movePlayer, kickPlayer, setRoomMode, setNickname, addBot, setBotLevel, transferHost, setTeamName, selectColor, updateSettings, startGame, sendChat, sendEmote,
-    drawCard, chooseSkill, passSkill, reportSettled, pickAcorn, rerollAcorn, demoContinue, demoScene,
+    drawCard, chooseSkill, passSkill, reportSettled, pickAcorn, rerollAcorn, pickGrowth, spendToken, demoContinue, demoScene,
     requestPause, respondPause, resumeGame, surrender, respondSurrender, leaveGame,
   };
 }

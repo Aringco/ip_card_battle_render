@@ -26,6 +26,9 @@ export const DEFAULT_FESTIVAL_DRAW_INCREASE_INTERVAL = 2;
 // firstTeam 기본값은 'A' — 이 설정이 생기기 전부터 항상 A팀이 먼저 시작했던 기존 동작을
 // 그대로 유지한다(방장이 명시적으로 바꿔야만 B/무작위로 바뀐다).
 export const DEFAULT_FIRST_TEAM: 'A' | 'B' | 'random' = 'A';
+// 스킬 트리 — 행동을 고를 때 고를 것이 쌓여 있으면 더 주는 시간(하나에 5초 · 최대 15초)
+export const GROWTH_EXTRA_SEC = 5;
+export const GROWTH_EXTRA_MAX_SEC = 15;
 // targetScore(목표 점수) — 시작 체력이자 승리에 필요한 격차(시작 체력 = targetScore,
 // winHp = targetScore × 2). 기본값 10이면 체력 10에서 시작해 20 이상이면 즉시 승리.
 export const DEFAULT_TARGET_SCORE = 7;

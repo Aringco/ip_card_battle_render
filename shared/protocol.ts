@@ -1,6 +1,7 @@
 import type { Animal, GameEvent, GameMode, GameSettings, GameState, Place, Seat, SideId, SquadId, Team } from './types';
 import type { PlayerColorId } from './constants';
 import type { BotLevel } from './bots';
+import type { TreeCardId } from './skillTree';
 
 // ─── 클라이언트 → 서버 ───────────────────────────────────────────────────────
 
@@ -57,6 +58,11 @@ export type ClientMessage =
   // 도토리 축제 — 후보 중 하나를 고른다(shared/acorn.ts). squad · ally는 팀전 전용 카드가 고르게 하는 적 팀 · 팀원(생략하면 서버가 고른다)
   | { type: 'pickAcorn'; id: string; squad?: SquadId; ally?: SideId }
   | { type: 'rerollAcorn'; slot: number } // 도토리 축제 — 그 칸의 후보를 다시 뽑는다(칸마다 축제에 한 번)
+  // 스킬 트리 — 펼쳐진 후보 하나를 고른다. 차례와 무관하게 언제든 받는다. level은 화면이 보고 있던 고르기의 레벨(queue[0].level)이고
+  // left는 그때 더 고를 수 있던 수다 — 고른 즉시 다음 후보가 펼쳐지므로, 두 번 눌러 온 둘째 것은 이 값이 달라 버려진다
+  | { type: 'pickGrowth'; animal: Animal; id: TreeCardId; level: number; left: number }
+  // 스킬 트리의 토큰 — 후보 다시 뽑기(reroll) · 작은 강화(boost). tokens는 화면이 보고 있던 토큰 수(두 번 누르면 둘째 것은 버린다)
+  | { type: 'spendToken'; animal: Animal; use: 'reroll' | 'boost'; tokens: number }
   | { type: 'reconnect'; roomId: string; playerId: string }
   // ─ 게임 중 메뉴(⏸) ─
   // 일시정지 요청. 상대 팀에 사람이 한 명도 없으면(싱글 모드·전원 접속 끊김) 곧바로
@@ -109,6 +115,9 @@ export type ServerMessage =
   | { type: 'gameStart'; state: ClientGameState }
   | { type: 'gameSnapshot'; state: ClientGameState }   // 재접속용
   | { type: 'actionResult'; events: ClientGameEvent[]; state: ClientGameState }
+  // 스킬 트리에서 누가 고르거나 토큰을 썼다 — 남의 차례 · 연출 도중에도 오므로 actionResult와 따로 보낸다.
+  // ⚠️ 화면은 상태만 바꾼다(lastEvents로 넣으면 돌던 연출이 잘린다). settleSeq · 제한시간도 그대로다
+  | { type: 'growthUpdate'; events: ClientGameEvent[]; state: ClientGameState }
   // 개인전 감정표현 — 방 전체(보낸 사람 포함)에 간다. 게임 상태가 아니라 지나가는 알림이라 스냅샷에 남지 않는다.
   | { type: 'emote'; side: SideId; emoteId: string }
   // 일시정지 상태가 바뀌었다(멈춤/재개). 멈춤 여부 자체는 state 안에 들어 있어

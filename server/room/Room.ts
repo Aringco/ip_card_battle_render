@@ -8,6 +8,8 @@ import {
   processTimeout,
   processAcornPick,
   processAcornReroll,
+  processGrowthPick,
+  processGrowthToken,
   processForfeit,
   initGame,
   initIndividualGame,
@@ -15,8 +17,9 @@ import {
 } from '../engine/gameEngine';
 import { acornOfferOpen } from '../engine/acorn';
 import type { SquadChoice } from '../engine/squadCards';
-import type { GameEvent, GameSettings, GameState } from 'shared';
+import type { GameEvent, GameSettings, GameState, TreeCard, TreeCardId } from 'shared';
 import {
+  ANIMALS,
   randomTeamName,
   TEAM_NAME_MAX_LEN,
   CHAT_MAX_LEN,
@@ -1112,6 +1115,41 @@ export class Room {
       return;
     }
     this.broadcastResult(events);
+  }
+
+  /**
+   * 스킬 트리 — 후보 하나를 고른다. 남의 차례에도, 도토리 카드를 고르는 중에도, 연출이 도는 중에도 받는다.
+   * level · left가 지금 펼쳐진 것과 다르면 조용히 버린다(두 번 누름 — 고른 즉시 다음 후보가 펼쳐진다).
+   */
+  handlePickGrowth(playerId: string, animal: Animal, id: TreeCardId, level: number, left: number): void {
+    const found = this.growthCardOf(playerId, animal);
+    if (!found || found.card.offer?.left !== left || found.card.queue[0]?.level !== level) return;
+    this.sendGrowth(processGrowthPick(this.state!, found.side, animal, id).events);
+  }
+
+  /** 스킬 트리의 토큰 하나를 쓴다 — tokens가 지금 가진 수와 다르면 버린다(두 번 누름) */
+  handleSpendToken(playerId: string, animal: Animal, use: 'reroll' | 'boost', tokens: number): void {
+    const found = this.growthCardOf(playerId, animal);
+    if (!found || found.card.tokens !== tokens) return;
+    this.sendGrowth(processGrowthToken(this.state!, found.side, animal, use).events);
+  }
+
+  /** 이 사람이 지금 손댈 수 있는 카드 — 관전자 · 멈춘 판 · 강화 판이 아니면 없다 */
+  private growthCardOf(playerId: string, animal: Animal): { side: SideId; card: TreeCard } | null {
+    if (this.rejectIfSpectator(playerId) || this.rejectIfPaused(playerId)) return null;
+    const p = this.players.get(playerId);
+    const side = p ? this.sideOf(p) : null;
+    const cards = side === null ? undefined : this.state?.enhance?.tree[side]?.cards;
+    // 화면이 보낸 값이라 동물 이름이 아닐 수 있다
+    return cards && ANIMALS.includes(animal) ? { side: side!, card: cards[animal] } : null;
+  }
+
+  /**
+   * ⚠️ sendActionResult를 쓰지 않는다 — 남의 차례 · 연출 도중에 오므로, 번호(settleSeq)를 올리면 화면이 돌던 연출을 자르고
+   *    시계 · 봇의 다음 수가 처음부터 다시 걸린다. 상태만 새로 알린다.
+   */
+  private sendGrowth(events: GameEvent[]): void {
+    if (events.length > 0) this.broadcast({ type: 'growthUpdate', events: serializeEvents(events), state: this.snapshot() });
   }
 
   handleDrawCard(playerId: string, place: Place): void {

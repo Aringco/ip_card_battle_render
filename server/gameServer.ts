@@ -250,6 +250,18 @@ export function createConnectionHandler(roomManager: RoomManager) {
           break;
         }
 
+        case 'pickGrowth': {
+          if (!currentRoomId || !currentPlayerId) return;
+          roomManager.getRoom(currentRoomId)?.handlePickGrowth(currentPlayerId, msg.animal, msg.id, msg.level, msg.left);
+          break;
+        }
+
+        case 'spendToken': {
+          if (!currentRoomId || !currentPlayerId) return;
+          roomManager.getRoom(currentRoomId)?.handleSpendToken(currentPlayerId, msg.animal, msg.use, msg.tokens);
+          break;
+        }
+
         case 'passSkill': {
           if (!currentRoomId || !currentPlayerId) return;
           roomManager.getRoom(currentRoomId)?.handlePassSkill(currentPlayerId);
