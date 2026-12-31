@@ -128,3 +128,40 @@ html[data-finishing] :is(.growth-panel, .growth-fab) { visibility: hidden; }
 .skill-cool-back[data-lock] .skill-cool-icon { opacity: 0.85; }
 .skill-cool-back[data-lock] .skill-cool-turns { font-size: calc(var(--deco, 40px) * 0.75); white-space: nowrap; }
 .skill-cool-back[data-lock] .skill-cool-sub { max-width: 90%; text-align: center; word-break: keep-all; line-height: 1.35; }
+
+/* 남이 고른 것 알림(GrowthNotice) — 판의 오른쪽 위 나무 테에 걸쳐 뜬다. 누름을 막지 않는다 */
+.growth-notes {
+  position: fixed;
+  right: 5vw;
+  top: 13vh;
+  z-index: 97;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.35em;
+  font-size: calc(14px * var(--ui));
+  pointer-events: none;
+}
+.growth-note {
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  padding: 0.3em 0.9em;
+  border-radius: 99px;
+  white-space: nowrap;
+  color: #fff7e0;
+  background: rgba(43, 25, 13, 0.95);
+  border: calc(2px * var(--ui)) solid var(--pc);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  animation: growthNote 3.6s ease-out both;
+}
+.growth-note strong { max-width: 9em; overflow: hidden; text-overflow: ellipsis; }
+.growth-note span { display: inline-flex; align-items: center; gap: 0.25em; }
+.growth-note img { height: 1.6em; width: auto; }
+@keyframes growthNote {
+  0% { opacity: 0; transform: translateX(1.5em); }
+  7%, 88% { opacity: 1; transform: none; }
+  100% { opacity: 0; }
+}
+/* 폰 — 위에는 축제 알림이 있어, 판의 오른쪽 아래(체력 막대 위)에 */
+html:has(.m-layout) .growth-notes { top: auto; bottom: 58px; right: 13vw; font-size: 12px; }

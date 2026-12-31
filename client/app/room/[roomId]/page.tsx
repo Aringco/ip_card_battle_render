@@ -8,6 +8,7 @@ import { useWebSocket } from '@/hooks/useWebSocket';
 import { useAnimationQueue } from '@/hooks/useAnimationQueue';
 import { AcornLayer } from '@/components/game/acorn/AcornLayer';
 import { GrowthLayer } from '@/components/game/growth/GrowthLayer';
+import { GrowthNotice } from '@/components/game/growth/GrowthNotice';
 import { GameLayout } from '@/components/game/GameLayout';
 import { IndividualLayout } from '@/components/game/IndividualLayout';
 import { GameEndScreen } from '@/components/game/GameEndScreen';
@@ -433,6 +434,7 @@ export default function GamePage() {
           onToken={spendToken}
         />
       )}
+      {gameState.enhance && <GrowthNotice state={gameState} me={individual ? mySide : myTeam} />}
       <RotateHint />
     </>
   );
