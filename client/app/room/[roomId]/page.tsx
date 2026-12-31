@@ -7,6 +7,7 @@ import { ORDER_ROULETTE_MS, squadOf } from 'shared';
 import { useWebSocket } from '@/hooks/useWebSocket';
 import { useAnimationQueue } from '@/hooks/useAnimationQueue';
 import { AcornLayer } from '@/components/game/acorn/AcornLayer';
+import { GrowthLayer } from '@/components/game/growth/GrowthLayer';
 import { GameLayout } from '@/components/game/GameLayout';
 import { IndividualLayout } from '@/components/game/IndividualLayout';
 import { GameEndScreen } from '@/components/game/GameEndScreen';
@@ -31,7 +32,7 @@ const GAME_BGM_VOLUME = 0.5; // 게임 효과음이 함께 들려야 하므로 B
 export default function GamePage() {
   const router = useRouter();
   const {
-    gameState, turnDeadline, lastEvents, drawCard, chooseSkill, passSkill, pickAcorn, rerollAcorn, demoContinue, demoScene,
+    gameState, turnDeadline, lastEvents, drawCard, chooseSkill, passSkill, pickAcorn, rerollAcorn, pickGrowth, spendToken, demoContinue, demoScene,
     error, connected, playerId,
     pauseRequest, pauseWaitingUntil, resumeVoteUntil, pauseUntil, pauseNotice, clearPauseNotice,
     requestPause, respondPause, resumeGame, surrender, surrenderVote, respondSurrender, leaveGame,
@@ -420,6 +421,16 @@ export default function GamePage() {
           paused={gameState.paused}
           onPick={pickAcorn}
           onReroll={rerollAcorn}
+        />
+      )}
+      {/* 스킬 트리의 고르기 — 서버의 진짜 편 id로 본다(1:1도 이름을 바꾸지 않은 상태) */}
+      {gameState.enhance && (
+        <GrowthLayer
+          state={gameState}
+          me={individual ? (canActInGame ? mySide : null) : myTeam}
+          settling={animState.isSettling}
+          onPick={pickGrowth}
+          onToken={spendToken}
         />
       )}
       <RotateHint />
