@@ -14,7 +14,7 @@
 > ```bash
 > git fetch && git switch feat/skill-tree && git pull   # 스킬 트리는 이 브랜치에만 있다(main에는 아직 합치지 않았다)
 > npm install
-> cd server && npm test     # 29묶음 627개가 통과해야 한다
+> cd server && npm test     # 29묶음 628개가 통과해야 한다
 > ```
 > 화면을 고치기 **전에** 기준값을 저장해 둔다(기준값은 커밋하지 않는다 — PC마다 새로 잰다):
 > ```bash
@@ -32,7 +32,9 @@
 > - **스킬 트리 P3 화면을 이어서.** 순서와 남은 목록은 [`SKILL_TREE_CONCEPT.md`](SKILL_TREE_CONCEPT.md) §11, 만들며 정한 것은 §11-2(규칙) · §11-3(방 · 고르는 창).
 >   - 지금 상태: 사람과 봇이 끝까지 둘 수 있고, 내 행동 단계에 고르는 창이 저절로 열린다. 상대 차례에는 [성장] 단추로 고른다.
 >   - 고르는 창은 [`GrowthLayer.tsx`](../client/components/game/growth/GrowthLayer.tsx) 하나이고 PC와 폰이 함께 쓴다. 스타일은 `styles/26-growth.css`.
->   - **아직 안 한 확인**: 일반전 화면이 그대로인지 `measurePlay --diff`로 재지 않았다(기준값은 main에서 저장한다). 사람 둘이 직접 붙는 판도 화면으로 해 보지 않았다.
+>   - P3에서 더 된 것: 잠긴 카드의 뒷면과 열리는 순간 · 남이 고른 것 알리기([`GrowthNotice.tsx`](../client/components/game/growth/GrowthNotice.tsx)) · 봉인할 카드 고르기([`SealPicker.tsx`](../client/components/game/growth/SealPicker.tsx)).
+>   - 확인한 것: 일반전 · 팀전 · 시연 화면 18개는 이 브랜치 전(`5def97c`)과 한 곳도 다르지 않다(`measurePlay --diff`).
+>   - **아직 안 한 확인**: 사람 둘이 직접 붙는 판의 화면 · 두 장 고르기(천재 발명가) · 2:2에서 봉인 고르기. 후보가 넷일 때는 배치만 쟀다(넘침 없음).
 >   - 밸런스는 P4에서 잰다. 도토리 카드 수치가 아직 옛 규모다.
 > - `main`의 마지막 커밋(최대 4명 — `5def97c`)은 원격 main에 올리지 않았다. 이 브랜치에는 들어 있다.
 > - 팀전에서 남긴 것: 봇의 도토리 카드 고르기(지금 모든 카드가 무작위 — 설계서 §9). 갤러리 북 · 카드 팩의 팀전 전용 카드는 넣었다(§5-4).
