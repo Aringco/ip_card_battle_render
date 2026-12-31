@@ -180,6 +180,12 @@ npm run build
 
 ### 혼자 놀기 '카드 강화' — 혼자 놀기 위에 얹은 강화 규칙 (`ENHANCE_MODE.md`)
 
+⚠️ **스킬 트리(2026-12-31, 브랜치 `feat/skill-tree`)가 아래의 레벨 표를 갈았다** — 설계 [`SKILL_TREE_CONCEPT.md`](docs/SKILL_TREE_CONCEPT.md), 만들며 정한 것은 그 §11-2. 아래 절에서 "6차 표" · Lv.Max 별도 배수 · 효과 ÷N · 상표토끼의 자동 보호막 50% · 목표 점수 칸의 이야기는 옛것이다(P6에서 고쳐 쓴다). 지금 규칙:
+- 숫자는 `shared/skillTree.ts`(카드 56장 · `TREE`)에 있고, 기술 한 번의 계산은 `shared/skillPower.ts`의 계획 함수(`tigerPlan` · `rabbitPlan` · `mermaidPlan` · `sheepPlan` · `estimateAttack`)만 한다. 엔진 · 봇 · 화면 미리보기가 같은 함수를 부르므로 **어디서도 식을 따로 적지 말 것.**
+- 엔진은 동물마다 한 파일이다(`server/engine/enhance/*.ts`), 순서는 `applyEnhanceSkill`. 레벨업 · 후보 · 토큰은 `growth.ts`. 경험치를 올리는 진입점을 새로 만들면 끝에 `syncGrowth`를 부른다(빠뜨리면 레벨이 올라도 고를 것이 생기지 않는다).
+- 승격 레벨이 동물마다 다르다(`ENHANCE_PROMOTIONS` — 양 · 토끼 4 / 8 / 11, 인어 · 호랑이 3 / 5 / 7). `ENHANCE_MAX_LEVEL`은 없다 — `enhanceMaxLevel(animal)`.
+- `pendingMultiplier`는 이 판에서 증폭이다(1.4 = +40%). 화면에는 `ampText`로 쓴다.
+
 로비의 **[강화전]** 카드로 들어온다. 카드 숫자는 모두 1, 모든 카드가 Lv.1부터 열려 있고, 경험치는 쓰면 깎이는 자원이 아니라 **누적 강화**(레벨 = 1 + ⌊경험치/임계값⌋, 임계값은 일반 판과 같은 10·20, Lv.1~10 · Lv.Max(11))이며, 기술마다 쿨타임이 있고, **턴 제한이 없다**(목표 체력·상대 체력 0으로만 끝난다). 규칙 상수는 `shared/enhance.ts` 한 곳이다.
 
 - **감정표현**(2026-11-25): 카드 강화 판(혼자 놀기 강화 · 강화 1:1)은 팀전 화면(`GameLayout` · `MobileLayout`)에도 감정표현이 있다 — 버튼은 **왼쪽 아래**(`EmotePicker`의 `className="emote-fab"` · `opens="above"` — 버튼은 PC · 모바일 같은 그림 — `btn_circle_frame.svg` + 손 아이콘, `22-player-cards.css` · PC는 화면 구석으로 설정 톱니와 마주 보고, 모바일은 내 동물 열 아래 칸 `.m-corner`의 도토리 카드 버튼 오른쪽 — 개인전 3명+ 모바일도 같은 자리), 풍선은 그 편 팀 칸 옆에 꼬리 달린 풍선(`placement="left"`). 서버 `handleEmote`는 개인전과 `state.enhance` 판만 받는다(일반 팀전은 조용히 버린다). 한 편에 한 사람이라 풍선의 줄 번호는 0이다 — 강화 판에 팀 여러 명이 생기면 서버가 보낸 사람의 줄 번호도 실어야 한다.
