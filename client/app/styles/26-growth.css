@@ -165,3 +165,23 @@ html[data-finishing] :is(.growth-panel, .growth-fab) { visibility: hidden; }
 }
 /* 폰 — 위에는 축제 알림이 있어, 판의 오른쪽 아래(체력 막대 위)에 */
 html:has(.m-layout) .growth-notes { top: auto; bottom: 58px; right: 13vw; font-size: 12px; }
+
+/* 봉인할 카드 고르기(SealPicker) — 고르기 창과 같은 틀 · 같은 자리. 떠 있는 동안 [성장] 창은 비켜 준다 */
+.seal-row { display: flex; justify-content: center; gap: 0.7em; }
+.seal-pick {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.2em;
+  min-width: 6.6em;
+  padding: 0.6em 0.5em;
+  border-radius: 0.8em;
+  border: 2px solid #a8803f;
+  background: #3b2814;
+}
+.seal-pick img { height: 4.2em; width: auto; }
+.seal-pick span { font-size: 0.85em; color: #e6d5b0; white-space: nowrap; }
+.seal-pick:disabled { opacity: 0.4; }
+.seal-pick:focus-visible { outline: 3px solid #bef264; outline-offset: 2px; }
+@media (hover: hover) { .seal-pick:hover:not(:disabled) { border-color: #bef264; } }
+body:has(.seal-panel) :is(.growth-panel:not(.seal-panel), .growth-fab) { visibility: hidden; }

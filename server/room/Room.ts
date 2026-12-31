@@ -1217,10 +1217,10 @@ export class Room {
     this.broadcastResult(this.demo.chooseScene(this.state, key));
   }
 
-  handleChooseSkill(playerId: string, animal: Animal, target?: SideId, ally?: SideId): void {
+  handleChooseSkill(playerId: string, animal: Animal, target?: SideId, ally?: SideId, seal?: Animal): void {
     if (this.rejectIfSpectator(playerId)) return;
     if (this.rejectIfPaused(playerId)) return;
-    if (this.holdUntilSettled(playerId, () => this.handleChooseSkill(playerId, animal, target, ally))) return;
+    if (this.holdUntilSettled(playerId, () => this.handleChooseSkill(playerId, animal, target, ally, seal))) return;
     if (this.rejectIfAcorn(playerId)) return;
     if (!this.state || this.state.phase !== 'playing' || this.state.pendingChoice === null) {
       this.sendTo(playerId, { type: 'error', code: 'NO_PENDING_CHOICE', message: '지금은 스킬을 선택할 차례가 아닙니다.' });
@@ -1240,7 +1240,7 @@ export class Room {
       return;
     }
 
-    const { state, events } = processSkillChoice(this.state, animal, target, ally);
+    const { state, events } = processSkillChoice(this.state, animal, target, ally, Math.random, seal && ANIMALS.includes(seal) ? seal : undefined);
     // 개인전에서 받아들여지지 않은 요청(순위가 정해진 사람이나 자기 자신을 노린 특허랑이 등)은 이벤트가
     // 하나도 없다. 그대로 브로드캐스트하면 화면이 빈 갱신을 "재접속"으로 읽고, 타이머만 새로 걸려 시간을
     // 벌 수 있다 — 보낸 사람에게만 에러로 돌려준다. (팀전의 옛 동작은 건드리지 않는다.)

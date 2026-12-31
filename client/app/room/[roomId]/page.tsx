@@ -9,6 +9,7 @@ import { useAnimationQueue } from '@/hooks/useAnimationQueue';
 import { AcornLayer } from '@/components/game/acorn/AcornLayer';
 import { GrowthLayer } from '@/components/game/growth/GrowthLayer';
 import { GrowthNotice } from '@/components/game/growth/GrowthNotice';
+import { SealPicker, needsSeal } from '@/components/game/growth/SealPicker';
 import { GameLayout } from '@/components/game/GameLayout';
 import { IndividualLayout } from '@/components/game/IndividualLayout';
 import { GameEndScreen } from '@/components/game/GameEndScreen';
@@ -128,12 +129,21 @@ export default function GamePage() {
     [drawCard],
   );
 
+  // 디자인어의 봉인 — 상대의 어느 카드를 묶을지 고르는 중(보내기 직전). 내 행동 선택이 끝나면(시간초과 · 턴 마치기) 사라진다
+  const casterSide = gameState?.enhance ? mySideOf(gameState, playerId) : null;
+  const [sealing, setSealing] = useState<{ target: SideId; ally?: SideId } | null>(null);
+  if (sealing && (gameState?.phase !== 'playing' || gameState.pendingChoice !== casterSide)) setSealing(null);
   const handleChooseSkill = useCallback(
     // target은 개인전의 특허랑이가 노릴 상대(편 id) — 팀전·다른 기술은 비워 보낸다.
     (animal: Animal, target?: SideId, ally?: SideId) => {
+      if (gameState && needsSeal(gameState, casterSide, animal, target)) {
+        setSealing({ target: target!, ally });
+        return;
+      }
+      setSealing(null);
       chooseSkill(animal, target, ally);
     },
-    [chooseSkill],
+    [chooseSkill, gameState, casterSide],
   );
 
   // 개인전 1:1 — 팀전 화면은 특허랑이의 대상을 고르지 않는다(상대가 하나다). 서버(개인전)는 대상이 필요하므로 상대 편을 실어 보낸다
@@ -141,9 +151,9 @@ export default function GamePage() {
   const duelOpponent = duel?.right ?? null;
   const handleDuelChooseSkill = useCallback(
     (animal: Animal) => {
-      chooseSkill(animal, duelOpponent ?? undefined);
+      handleChooseSkill(animal, duelOpponent ?? undefined);
     },
-    [chooseSkill, duelOpponent],
+    [handleChooseSkill, duelOpponent],
   );
 
   const handlePassSkill = useCallback(() => {
@@ -432,6 +442,14 @@ export default function GamePage() {
           settling={animState.isSettling}
           onPick={pickGrowth}
           onToken={spendToken}
+        />
+      )}
+      {sealing && !gameState.paused && (
+        <SealPicker
+          state={gameState}
+          target={sealing.target}
+          onPick={seal => { setSealing(null); chooseSkill('mermaid', sealing.target, sealing.ally, seal); }}
+          onCancel={() => setSealing(null)}
         />
       )}
       {gameState.enhance && <GrowthNotice state={gameState} me={individual ? mySide : myTeam} />}

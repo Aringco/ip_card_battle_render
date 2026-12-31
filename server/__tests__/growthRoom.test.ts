@@ -180,3 +180,21 @@ describe('재접속 · 봇 · 시간 · 설정', () => {
     expect(last(ws).settings.targetScore).toBe(900);
   });
 });
+
+describe('봉인할 카드', () => {
+  /** 디자인어에 봉인을 달고 내 행동 선택까지 — 상대의 네 카드는 모두 열려 있고 특허랑이의 레벨이 가장 높다 */
+  const cast = (seal?: unknown) => {
+    const { room, s } = game(60);
+    mine(s, 'mermaid').picks.MR5 = 1;
+    s.teams.p2.exp = { sheep: 20, rabbit: 20, mermaid: 40, tiger: 80 };
+    syncGrowth(s, Math.random);
+    s.pendingChoice = 'p1';
+    room.handleChooseSkill('me', 'mermaid', 'p2', undefined, seal as Animal);
+    return stateOf(room).enhance!.cooldowns.p2;
+  };
+  it('고른 카드의 쿨타임이 는다 — 비우거나 엉뚱한 이름이면 엔진이 고른다', () => {
+    expect(cast('rabbit')).toMatchObject({ rabbit: 1, tiger: 0 });
+    expect(cast()).toMatchObject({ rabbit: 0, tiger: 1 });
+    expect(cast('constructor')).toMatchObject({ rabbit: 0, tiger: 1 });
+  });
+});

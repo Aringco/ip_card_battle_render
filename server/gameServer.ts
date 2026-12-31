@@ -227,7 +227,7 @@ export function createConnectionHandler(roomManager: RoomManager) {
 
         case 'chooseSkill': {
           if (!currentRoomId || !currentPlayerId) return;
-          roomManager.getRoom(currentRoomId)?.handleChooseSkill(currentPlayerId, msg.animal, msg.target, msg.ally);
+          roomManager.getRoom(currentRoomId)?.handleChooseSkill(currentPlayerId, msg.animal, msg.target, msg.ally, msg.seal);
           break;
         }
 

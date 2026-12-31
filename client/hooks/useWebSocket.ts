@@ -158,7 +158,7 @@ export interface UseWebSocketReturn {
   sendEmote: (emoteId: string) => void;
   drawCard: (place: Place) => void;
   /** target은 개인전 특허랑이의 대상(편 id) — 다른 기술·팀전에서는 서버가 무시한다 */
-  chooseSkill: (animal: Animal, target?: SideId, ally?: SideId) => void;
+  chooseSkill: (animal: Animal, target?: SideId, ally?: SideId, seal?: Animal) => void;
   passSkill: () => void;
   /** 이 화면이 그 번호(ClientGameState.settleSeq)의 연출을 다 보였다 — 같은 연결에 같은 번호는 한 번만 보낸다 */
   reportSettled: (seq: number) => void;
@@ -570,8 +570,8 @@ export function useWebSocket(): UseWebSocketReturn {
     send({ type: 'drawCard', place });
   }, [send]);
 
-  const chooseSkill = useCallback((animal: Animal, target?: SideId, ally?: SideId) => {
-    send({ type: 'chooseSkill', animal, target, ally });
+  const chooseSkill = useCallback((animal: Animal, target?: SideId, ally?: SideId, seal?: Animal) => {
+    send({ type: 'chooseSkill', animal, target, ally, seal });
   }, [send]);
 
   const passSkill = useCallback(() => send({ type: 'passSkill' }), [send]);

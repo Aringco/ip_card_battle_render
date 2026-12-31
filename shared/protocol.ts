@@ -51,7 +51,8 @@ export type ClientMessage =
   // 턴 종료 시 4가지 스킬 중 하나 선택. target은 개인전의 특허랑이가 노릴 상대(편 id) — 다른 기술이나
   // 팀전에서는 서버가 무시한다.
   // ally는 강화전 팀전에서 이로운 효과를 받을 아군(생략하면 나).
-  | { type: 'chooseSkill'; animal: Animal; target?: SideId; ally?: SideId }
+  // seal은 디자인어의 봉인 — 쿨타임을 늘릴 상대 카드(생략하면 엔진이 고른다)
+  | { type: 'chooseSkill'; animal: Animal; target?: SideId; ally?: SideId; seal?: Animal }
   // 개인전 대기실에서 자기 색을 고른다(12색, 중복 불가 — 남이 쓰는 색이면 COLOR_TAKEN).
   | { type: 'selectColor'; color: PlayerColorId }
   | { type: 'passSkill' } // 턴 종료 시 "아무것도 하지 않음" 선택
