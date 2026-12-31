@@ -71,7 +71,7 @@ export interface AcornStats {
   skill: number;
   /** 짝으로 얻는 경험치 % */
   exp: number;
-  /** 내게 걸린 효과 감소(÷N)를 이만큼(%) 무시 */
+  /** 내게 걸린 약화를 이만큼(%) 무시 */
   divIgnore: number;
   /** 공격할 때 상대 회복 효율 −%(1턴) */
   healCut: number;
@@ -144,13 +144,13 @@ export type AcornEffect =
   | { k: 'heal'; pct: number }
   /** 보호막 — 시작 체력의 pct% */
   | { k: 'shield'; pct: number }
-  /** 부정 효과(출혈 · 효과 감소 · 회복 효율 감소) n개 제거 */
+  /** 부정 효과(shared/enhance.ts의 BadStatus) n개 제거 */
   | { k: 'cleanse'; n: number }
   /** 부정 효과 하나의 남은 턴 −by(only: 출혈만) */
   | { k: 'cleanseTurns'; by: number; only?: 'bleed' }
   /** 모든 상대의 쌓아 둔 배율 제거(×1로) */
   | { k: 'purgeMult' }
-  /** 다음 기술(실용신양 · 상표토끼 · 특허랑이) 효과 +pct%, ignoreDiv면 효과 감소도 그 한 번 무시 */
+  /** 다음 기술(실용신양 · 상표토끼 · 특허랑이) 효과 +pct%, ignoreDiv면 약화도 그 한 번 무시 */
   | { k: 'boost'; pct: number; ignoreDiv?: boolean }
   /** 다음에 받는 특허랑이 공격 피해 −pct% */
   | { k: 'ward'; pct: number }
@@ -611,7 +611,7 @@ const STAT_TEXT: Record<AcornStatKey, (v: number) => string> = {
   bleedGuard: v => `받는 출혈 피해 −${v}%`,
   skill: v => `내 기술 효과 +${v}% (추가 카드 · 즉시 회복 · 공격)`,
   exp: v => `짝으로 얻는 경험치 +${v}%`,
-  divIgnore: v => `내게 걸린 효과 감소(÷N)를 ${v}% 무시`,
+  divIgnore: v => `내게 걸린 약화를 ${v}% 무시`,
   healCut: v => `공격하면 상대 회복 효율 −${v}% (1턴)`,
   healCutBleed: v => `출혈 중인 상대를 공격하면 회복 효율 −${v}% (1턴)`,
   pierce: v => `상대의 피해 감소를 ${v}% 무시`,
@@ -646,7 +646,7 @@ export function acornEffectText(e: AcornEffect): string {
     case 'cleanse': return `부정 효과 ${e.n}개 제거`;
     case 'cleanseTurns': return `${e.only === 'bleed' ? '출혈' : '부정 효과 하나'}의 남은 턴 −${e.by}`;
     case 'purgeMult': return '모든 상대의 쌓아 둔 배율 제거';
-    case 'boost': return `다음 기술 효과 +${e.pct}%${e.ignoreDiv ? ' · 효과 감소 무시' : ''} (1회)`;
+    case 'boost': return `다음 기술 효과 +${e.pct}%${e.ignoreDiv ? ' · 약화 무시' : ''} (1회)`;
     case 'ward': return `다음에 받는 특허랑이 공격 피해 −${e.pct}% (1회)`;
     case 'bleedBlock': return `출혈 피해 ${e.n}번 무효`;
     case 'survive': return `체력이 처음 0이 될 때 1로 버티고 시작 체력의 ${e.pct}% 회복 (판에 1회)`;

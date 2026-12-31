@@ -37,7 +37,7 @@ const STAT_NOTE: Record<AcornStatKey, string> = {
   bleedGuard: '내게 걸린 출혈이 들 때 줄어든다.' + cap(ACORN_CAPS.bleedGuard),
   skill: '실용신양의 추가 카드 · 상표토끼의 즉시 회복 · 특허랑이의 공격력에 더해진다(디자인어 배율 위에 얹는다).' + cap(ACORN_CAPS.skill),
   exp: '장소에서 짝을 맞춰 얻는 경험치가 늘어난다.' + cap(ACORN_CAPS.exp),
-  divIgnore: '상대 디자인어가 내게 건 효과 감소(÷N)를 그만큼 덜 받는다.',
+  divIgnore: '상대 디자인어가 내게 건 약화를 그만큼 덜 받는다.',
   healCut: '공격받은 상대는 다음 1턴 동안 회복(상표토끼 · 지속 회복)이 줄어든다.' + cap(ACORN_CAPS.healCut),
   healCutBleed: '대상에게 출혈이 걸려 있을 때만 더해진다.' + cap(ACORN_CAPS.healCut),
   pierce: '상대가 가진 피해 감소 효과를 그만큼 덜어 내고 공격한다.',
@@ -68,7 +68,7 @@ function detailOf(e: AcornEffect): Omit<AcornDetailLine, 'text'> {
     case 'cd': return { timing: '즉시', note: '고르는 순간 든다. 쿨타임 중인 카드가 없으면 아무 일도 없다.' };
     case 'heal': return { timing: '즉시', note: '시작 체력(화면 목표 점수의 절반) 기준이다. 섬멸전에서는 목표 체력까지만 오른다.' };
     case 'shield': return { timing: '즉시', note: '시작 체력(화면 목표 점수의 절반) 기준이다. 보호막은 특허랑이 공격을 먼저 받아 낸다(출혈은 못 막는다).' };
-    case 'cleanse': return { timing: '즉시', note: '부정 효과 = 출혈 · 효과 감소(÷N) · 회복 효율 감소. 걸린 것이 없으면 아무 일도 없다.' };
+    case 'cleanse': return { timing: '즉시', note: '부정 효과 = 출혈 · 약화 · 빈틈 · 약점 확대 · 효과 반감 · 회복 효율 감소 · 보호막 감소. 걸린 것이 없으면 아무 일도 없다.' };
     case 'cleanseTurns': return { timing: '즉시', note: '고르는 순간 든다. 걸린 것이 없으면 아무 일도 없다.' };
     case 'purgeMult': return { timing: '즉시', note: '상대들이 디자인어로 쌓아 둔 배율이 ×1로 돌아간다.' };
     case 'boost': return { timing: '다음 한 번', note: '다음에 쓰는 실용신양 · 상표토끼 · 특허랑이 한 번에만 든다.' };
