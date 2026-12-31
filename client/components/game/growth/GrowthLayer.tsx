@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { Animal, ClientGameState, SideId, TreeCardId, TreePending } from 'shared';
-import { ANIMALS, TREE_BASE, TREE_BASIC, TREE_SHEEP_EXP, TREE_TOKEN_BASE, canRerollTree, enhanceCardTier, enhanceMaxLevel, treeCard, treeStepPct, treeStrength } from 'shared';
+import { ANIMALS, ENHANCE_COOLDOWNS, TREE_BASE, TREE_BASIC, TREE_SHEEP_EXP, TREE_TOKEN_BASE, canRerollTree, enhanceCardTier, enhanceMaxLevel, treeCard, treeStepPct, treeStrength } from 'shared';
 import { SKILL_TITLE, treePicksText } from '@/lib/skillInfo';
 import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 import { useLevelOf } from './useLevelOf';
@@ -23,16 +23,25 @@ function pendingTitle(animal: Animal, p: TreePending): string {
 const skinOf = (animal: Animal, p: TreePending) => (p.kind === 'level' ? 'leaf' : p.kind === 'legend' ? 'rainbow' : enhanceCardTier(animal, p.level));
 const HOLO: Record<string, string> = { silver: 'enh-silver', gold: 'enh-gold', rainbow: 'enh-rainbow' };
 
-/** 이 카드의 힘(증폭 · 도토리가 들기 전) — base는 기본 능력 증가 · 작은 강화로 쌓은 % */
-function powerText(animal: Animal, level: number, base: number): string {
-  const k = treeStrength(animal, enhanceCardTier(animal, level), base);
-  const v = Math.round(TREE_BASE[animal] * k);
+/** 이 카드의 힘(증폭 · 도토리가 들기 전) — k는 처음 값에 견준 배수. to가 있으면 "피해 60 → 120"처럼 앞뒤를 함께 쓴다 */
+function powerText(animal: Animal, k: number, to?: number): string {
+  const v = (base: number, unit = '') => (to === undefined ? '' : `${Math.round(base * k)} → `) + `${Math.round(base * (to ?? k))}${unit}`;
   switch (animal) {
-    case 'tiger': return `피해 ${v}`;
-    case 'rabbit': return `회복 ${v}`;
-    case 'mermaid': return `증폭 ${v}%`;
-    case 'sheep': return `뽑기 ${v}장 · 경험치 ${Math.round(TREE_SHEEP_EXP * k)}`;
+    case 'tiger': return `피해 ${v(TREE_BASE.tiger)}`;
+    case 'rabbit': return `회복 ${v(TREE_BASE.rabbit)}`;
+    case 'mermaid': return `증폭 ${v(TREE_BASE.mermaid, '%')}`;
+    case 'sheep': return `뽑기 ${v(TREE_BASE.sheep, '장')} · 경험치 ${v(TREE_SHEEP_EXP)}`;
   }
+}
+const strengthAt = (animal: Animal, level: number, base: number) => treeStrength(animal, enhanceCardTier(animal, level), base);
+
+/** 승격으로 크게 뛴 것 — "피해 60 → 120 · 쿨타임 1 → 2". 늘어난 쿨타임도 같은 자리에서 함께 알린다 */
+function promoText(state: ClientGameState, animal: Animal, level: number, base: number): string {
+  // 섬멸전의 특허랑이는 승격해도 쿨타임이 늘지 않는다(enhanceCooldownOf와 같은 규칙)
+  const fixed = animal === 'tiger' && state.settings.winMode === 'annihilate';
+  const cd = (l: number) => ENHANCE_COOLDOWNS[animal][fixed ? 'bronze' : enhanceCardTier(animal, l)];
+  const [a, b] = [cd(level - 1), cd(level)];
+  return `${powerText(animal, strengthAt(animal, level - 1, base), strengthAt(animal, level, base))} · 쿨타임 ${a === b ? a : `${a} → ${b}`}`;
 }
 
 interface Props {
@@ -135,7 +144,7 @@ export function GrowthLayer({ state, me, settling, onPick, onToken }: Props) {
         ))}
         <p className="growth-title">
           <strong>{SKILL_TITLE[tab]}</strong> {pending ? pendingTitle(tab, pending) : `Lv.${level}`}
-          <span>{powerText(tab, level, card.base)}{offer && offer.left > 1 ? ` · ${offer.left}장 고르기` : ''}</span>
+          <span>{pending && pending.kind !== 'level' ? promoText(state, tab, pending.level, card.base) : powerText(tab, strengthAt(tab, level, card.base))}{offer && offer.left > 1 ? ` · ${offer.left}장 고르기` : ''}</span>
         </p>
         <button type="button" className="growth-close" onClick={() => setOpen(false)}>접기</button>
       </header>
@@ -152,7 +161,7 @@ export function GrowthLayer({ state, me, settling, onPick, onToken }: Props) {
                   {HOLO[skin] && <span className={`${HOLO[skin]} acorn-card-holo`} aria-hidden />}
                   <span className="acorn-card-body">
                     <span className="growth-card-name">{def.name}</span>
-                    <span className="growth-card-text">{basic ? `${powerText(tab, level, card.base)} → ${powerText(tab, level, card.base + treeStepPct(tab, pending.level))}` : def.text}</span>
+                    <span className="growth-card-text">{basic ? powerText(tab, strengthAt(tab, level, card.base), strengthAt(tab, level, card.base + treeStepPct(tab, pending.level))) : def.text}</span>
                     {def.cost && <span className="growth-card-cost">{def.cost}</span>}
                     {def.grants && !card.picks[def.grants] && <span className="growth-card-gift">「{treeCard(def.grants).name}」도 함께</span>}
                     {def.max > 1 && def.max !== Infinity && <span className="growth-card-rank" aria-label={`${def.max}단계 중 ${rank}단계`}>{'●'.repeat(rank)}{'○'.repeat(def.max - rank)}</span>}

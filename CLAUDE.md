@@ -70,6 +70,7 @@ npm run build
 - **기다리는 화면** = 연결된 사람 중 관전석이 아닌 사람(순위가 정해져 지켜보는 사람 포함) · 그중 `settled`를 한 번이라도 보낸 연결만(옛 화면 · `aiLoadTest` · 시험의 가짜 ws는 예전처럼 짐작만). 재접속 · 끊김이면 다시 보낼 때까지 빼고, 숨긴 탭은 곧바로 보낸다(`useDocumentHidden`).
 - **상한** = 짐작 + `SETTLE_WAIT_EXTRA_MS`(6초). 일시정지 동안은 그 시계도 멈추고(`freeze` · `thaw`), 봇의 대기는 단계째 보관한다(`ComputerPlayer.suspend` · `resume` — 예전 `remaining` · `start`는 생각할 시간을 건너뛴다). 붙든 사람의 조작은 멈추면 버린다.
 - 짐작보다 늦게 열리면 지금 결정하는 사람의 제한시간을 처음부터 다시 주고 `pauseState`로 알린다(규칙 3 — 그사이 터진 시간초과도 걷는다). 시연은 기다리지 않는다. 도토리 카드 고르기 · 리롤은 붙들지 않는다(모두 함께 고른다).
+- ⚠️ **스킬 트리의 고르기 · 토큰은 `actionResult`가 아니라 `growthUpdate`다**(`Room.sendGrowth`, 2026-12-31) — 상대 차례 · 연출 도중에도 오므로 번호(`settleSeq`) · 시계 · 봇의 다음 수를 건드리지 않고, 화면도 `lastEvents`에 넣지 않는다(넣으면 돌던 연출이 잘린다). `holdUntilSettled`도 쓰지 않는다(붙들어 둔 기술 선택을 지운다).
 - ⚠️ `actionResult`는 **반드시 `Room.sendActionResult`로** 보낸다 — `broadcast`로 직접 보내면 번호가 안 올라 화면이 지난 번호로 알리고 서버는 상한까지 기다린다. 시험은 `server/__tests__/settleGate.test.ts`.
 
 ### 게임 엔진 3계층 (server/engine/, UI와 완전 분리 — 순수 함수 + 단위 테스트 대상)
@@ -185,6 +186,8 @@ npm run build
 - 엔진은 동물마다 한 파일이다(`server/engine/enhance/*.ts`), 순서는 `applyEnhanceSkill`. 레벨업 · 후보 · 토큰은 `growth.ts`. 경험치를 올리는 진입점을 새로 만들면 끝에 `syncGrowth`를 부른다(빠뜨리면 레벨이 올라도 고를 것이 생기지 않는다).
 - 승격 레벨이 동물마다 다르다(`ENHANCE_PROMOTIONS` — 양 · 토끼 4 / 8 / 11, 인어 · 호랑이 3 / 5 / 7). `ENHANCE_MAX_LEVEL`은 없다 — `enhanceMaxLevel(animal)`.
 - `pendingMultiplier`는 이 판에서 증폭이다(1.4 = +40%). 화면에는 `ampText`로 쓴다.
+- 고르는 창은 `components/game/growth/GrowthLayer.tsx`(PC · 폰 공용, 방 화면에 한 번). 연출 도중 오른 레벨은 `useLevelOf`가 가렸다가 연출 뒤에 드러낸다. 저절로 여는 시간은 레벨업 · 승격 연출 길이와 짝이다. 봇은 `ComputerPlayer.act`가 두기 직전에 모두 고른다(엔진을 직접 부르는 시뮬레이션은 스스로 불러야 한다).
+- 체력은 방에서 고르지 않는다 — `clampEnhanceSettings`가 언제나 덮어쓴다.
 
 로비의 **[강화전]** 카드로 들어온다. 카드 숫자는 모두 1, 모든 카드가 Lv.1부터 열려 있고, 경험치는 쓰면 깎이는 자원이 아니라 **누적 강화**(레벨 = 1 + ⌊경험치/임계값⌋, 임계값은 일반 판과 같은 10·20, Lv.1~10 · Lv.Max(11))이며, 기술마다 쿨타임이 있고, **턴 제한이 없다**(목표 체력·상대 체력 0으로만 끝난다). 규칙 상수는 `shared/enhance.ts` 한 곳이다.
 
