@@ -14,7 +14,7 @@ export function needsSeal(state: ClientGameState, me: SideId | null, animal: Ani
 
 /**
  * 봉인 — 상대의 어느 카드를 묶을지 고른다(디자인어를 쓰기로 한 뒤, 보내기 직전). 고르는 동안에도 시간은 흐르고,
- * 시간이 다 되면 서버가 대신 고른다. 판을 막지 않는다 — 취소하거나 다른 기술을 누르면 봉인 고르기는 사라진다.
+ * 시간이 다 되면 창이 닫히며 디자인어를 쓰지 않은 채 차례가 끝난다(개인전 규칙 — processTimeout). 판을 막지 않는다 — 취소하거나 다른 기술을 누르면 봉인 고르기는 사라진다.
  */
 export function SealPicker({ state, target, onPick, onCancel }: { state: ClientGameState; target: SideId; onPick: (seal: Animal) => void; onCancel: () => void }) {
   return (
