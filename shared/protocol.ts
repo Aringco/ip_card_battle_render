@@ -39,9 +39,6 @@ export type ClientMessage =
   | { type: 'setTeamName'; team: Team; name: string }
   | { type: 'updateSettings'; settings: Partial<GameSettings> }
   | { type: 'setRoomMode'; mode: GameMode } // 개인전 ↔ 팀전(방 코드는 그대로). 일반전 팀전은 사람만이라 봇이 빠진다
-  // 강화전 팀전의 팀 더하기(최대 SQUAD_MAX) · 빈 팀 지우기
-  | { type: 'addSquad' }
-  | { type: 'removeSquad'; squad: SquadId }
   | { type: 'setNickname'; nickname: string } // 대기실에서 자기 이름 바꾸기(누구나)
   | { type: 'startGame' } // 방장이 직접 시작(모두 준비 완료 + 양 팀에 한 명 이상일 때만)
   | { type: 'chat'; text: string } // 대기실 채팅 — 게임이 시작된 뒤에는 서버가 무시한다

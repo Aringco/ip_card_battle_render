@@ -27,13 +27,12 @@ import {
   SPECTATOR,
   PLAYER_SEAT,
   PLAYER_COLORS,
-  INDIVIDUAL_MAX_PLAYERS,
+  MAX_PLAYERS,
   INDIVIDUAL_MIN_PLAYERS,
   isPlayingSeat,
   isTeamSeat,
   clampSettings,
   clampEnhanceSettings,
-  SQUAD_MIN,
   SQUAD_SIZE_MAX,
   squadOf,
 } from 'shared';
@@ -319,16 +318,14 @@ export class Room {
     let seat: Seat = team;
     let seatFull = false;
     if (this.mode === 'individual') {
-      if (seat !== SPECTATOR) {
-        seat = PLAYER_SEAT;
-        if (this.teamPlayerIds[PLAYER_SEAT].length >= INDIVIDUAL_MAX_PLAYERS) {
-          seat = SPECTATOR;
-          seatFull = true;
-        }
-      }
+      if (seat !== SPECTATOR) seat = PLAYER_SEAT;
     } else if (seat === PLAYER_SEAT) {
       // 자리를 고르지 않고 들어왔다 — 사람이 적은 팀으로(2026-12-04, 모두 팀 1에 몰려 시작할 수 없었다)
       seat = this.teamPlayerIds.B.length < this.teamPlayerIds.A.length ? 'B' : 'A';
+    }
+    if (isPlayingSeat(seat) && !this.openSeat()) {
+      seat = SPECTATOR;
+      seatFull = true;
     }
 
     // 방장은 따로 "준비"를 누르지 않는다 — 준비 버튼 대신 "게임 시작" 버튼을 쥔다.
@@ -344,7 +341,7 @@ export class Room {
     this.sendChatHistory(playerId);
     this.pushSystem(
       seatFull
-        ? `플레이어석이 가득 차서(최대 ${INDIVIDUAL_MAX_PLAYERS}명) ${nickname} 님이 관전자로 들어왔어요`
+        ? `플레이어석이 가득 차서(최대 ${MAX_PLAYERS}명) ${nickname} 님이 관전자로 들어왔어요`
         : isPlayingSeat(seat) ? `${nickname} 님이 들어왔어요` : `${nickname} 님이 관전자로 들어왔어요`,
     );
     this.teamPlayerIds[seat].push(playerId);
@@ -370,7 +367,7 @@ export class Room {
     return 'ok';
   }
 
-  /** 개인전 — 아직 아무도 쓰지 않는 첫 색(PLAYER_COLORS 순서, 봇 포함). 12색 > 8명이라 항상 하나는 남는다. */
+  /** 개인전 — 아직 아무도 쓰지 않는 첫 색(PLAYER_COLORS 순서, 봇 포함). 12색 > MAX_PLAYERS라 항상 하나는 남는다. */
   private firstFreeColor(): PlayerColorId {
     const used = new Set<PlayerColorId | undefined>([...this.players.values()].map(p => p.color));
     for (const b of this.bots.values()) used.add(b.color);
@@ -412,6 +409,28 @@ export class Room {
     return false;
   }
 
+  /** 플레이어석(개인전 · 팀 1 · 팀 2, 봇 포함)이 가득 찼는가 — 관전석은 세지 않는다 */
+  private seatsFull(): boolean {
+    return this.teamPlayerIds[PLAYER_SEAT].length + this.teamPlayerIds.A.length + this.teamPlayerIds.B.length >= MAX_PLAYERS;
+  }
+
+  /**
+   * 사람이 앉을 플레이어석을 하나 마련한다 — 가득 찼으면 봇 하나가 자리를 비운다(2026-12-31 요청: 방마다 봇이 하나 들어 있어, 친구 넷이 모이면
+   * 넷째가 관전석으로 밀렸다). 팀전이면 가려는 팀(없으면 사람이 많은 팀)의 봇부터, 그중 나중에 넣은 봇부터. 비울 봇도 없으면 false.
+   */
+  private openSeat(squad?: SquadId): boolean {
+    if (!this.seatsFull()) return true;
+    const weight = (b: BotMember) => {
+      const of = this.squads?.squadOf(b.botId);
+      return of === undefined ? 0 : of === squad ? Infinity : this.squads!.size(of);
+    };
+    const bot = [...this.bots.values()].reverse().reduce<BotMember | null>((best, b) => (best && weight(best) >= weight(b) ? best : b), null);
+    if (!bot) return false;
+    this.dropBot(bot);
+    this.pushSystem(`사람이 들어와 ${bot.nickname} 자리를 비웠어요`);
+    return true;
+  }
+
   private createBot(level: BotLevel, squad?: SquadId): BotMember {
     const bot = this.bots.create(level, this.nextMemberId(), this.firstFreeColor(), [...this.players.values()].map(p => p.nickname));
     this.teamPlayerIds[PLAYER_SEAT].push(bot.botId);
@@ -422,8 +441,8 @@ export class Room {
   /** 봇 넣기 — 개인전 대기실의 방장만, 플레이어석이 남아 있을 때만(팀전 봇은 아직 없다) */
   addBot(playerId: string, level?: BotLevel, squad?: SquadId): void {
     if (this.mode !== 'individual' || !this.requireHost(playerId)) return;
-    if (this.teamPlayerIds[PLAYER_SEAT].length >= INDIVIDUAL_MAX_PLAYERS) {
-      this.sendTo(playerId, { type: 'error', code: 'ROOM_FULL', message: `플레이어석이 가득 찼어요(최대 ${INDIVIDUAL_MAX_PLAYERS}명).` });
+    if (this.seatsFull()) {
+      this.sendTo(playerId, { type: 'error', code: 'ROOM_FULL', message: `플레이어석이 가득 찼어요(최대 ${MAX_PLAYERS}명).` });
       return;
     }
     if (this.squads && squad !== undefined && (!this.squads.open.includes(squad) || this.squads.size(squad) >= SQUAD_SIZE_MAX)) {
@@ -465,11 +484,9 @@ export class Room {
     this.mode = mode;
     for (const p of seated) p.color = undefined;
     seated.forEach((p, i) => {
-      let seat: Seat = mode === 'team' ? (i % 2 === 0 ? 'A' : 'B') : PLAYER_SEAT;
-      if (seat === PLAYER_SEAT && this.teamPlayerIds[PLAYER_SEAT].length >= INDIVIDUAL_MAX_PLAYERS) seat = SPECTATOR;
+      const seat: Seat = mode === 'team' ? (i % 2 === 0 ? 'A' : 'B') : PLAYER_SEAT;
       p.team = seat;
       if (seat === PLAYER_SEAT) p.color = this.firstFreeColor();
-      if (seat === SPECTATOR) p.ready = true;
       this.teamPlayerIds[seat].push(p.playerId);
     });
     if (mode === 'team') {
@@ -492,18 +509,6 @@ export class Room {
     for (const id of this.teamPlayerIds[PLAYER_SEAT]) this.squads?.sit(id);
     this.pushSystem(on ? '팀전 방으로 바꿨어요' : '개인전 방으로 바꿨어요');
     this.broadcastLobbyState();
-  }
-
-  /** 강화전 팀전 — 팀 더하기(방장) */
-  addSquad(playerId: string): void {
-    if (!this.squads || !this.requireHost(playerId)) return;
-    if (this.squads.add()) this.broadcastLobbyState();
-  }
-
-  /** 강화전 팀전 — 빈 팀 지우기(방장) */
-  removeSquad(playerId: string, squad: SquadId): void {
-    if (!this.squads || !this.requireHost(playerId)) return;
-    if (this.squads.remove(squad)) this.broadcastLobbyState();
   }
 
   /** 대기실에서 자기 이름 바꾸기 — 방이 먼저 만들어지고 이름을 그 안에서 정한다(2026-12-04). 비우면 무작위 */
@@ -545,13 +550,18 @@ export class Room {
 
   /** 봇 빼기 — kickPlayer가 봇의 memberId를 받으면 여기로 온다 */
   private removeBot(bot: BotMember): void {
+    this.dropBot(bot);
+    this.pushSystem(`${bot.nickname}을 뺐어요`);
+    this.broadcastLobbyState();
+  }
+
+  /** 봇을 명단 · 자리 · 팀에서 지운다(알림은 부르는 쪽) */
+  private dropBot(bot: BotMember): void {
     this.bots.delete(bot.botId);
     const seat = this.teamPlayerIds[PLAYER_SEAT];
     const idx = seat.indexOf(bot.botId);
     if (idx !== -1) seat.splice(idx, 1);
     this.squads?.leave(bot.botId);
-    this.pushSystem(`${bot.nickname}을 뺐어요`);
-    this.broadcastLobbyState();
   }
 
   /** 그 편을 봇이 두는가 — 옛 혼자 놀기(팀전 컴퓨터)는 B, 개인전은 그 편의 자리 주인이 봇인지 */
@@ -695,12 +705,8 @@ export class Room {
       return;
     }
     if (target.team === team) return;
-    if (
-      this.mode === 'individual' &&
-      team === PLAYER_SEAT &&
-      this.teamPlayerIds[PLAYER_SEAT].length >= INDIVIDUAL_MAX_PLAYERS
-    ) {
-      this.sendTo(playerId, { type: 'error', code: 'ROOM_FULL', message: `플레이어석이 가득 찼어요(최대 ${INDIVIDUAL_MAX_PLAYERS}명).` });
+    if (isPlayingSeat(team) && !isPlayingSeat(target.team) && !this.openSeat(squad)) {
+      this.sendTo(playerId, { type: 'error', code: 'ROOM_FULL', message: `플레이어석이 가득 찼어요(최대 ${MAX_PLAYERS}명).` });
       return;
     }
 
@@ -711,7 +717,7 @@ export class Room {
     target.team = team;
     this.teamPlayerIds[team].push(target.playerId);
     if (team !== PLAYER_SEAT) this.squads?.leave(target.playerId);
-    else if (this.squads && !this.squads.sit(target.playerId, squad)) this.squads.sit(target.playerId); // 그 팀이 찼으면 가장 적은 팀
+    else if (this.squads && !this.squads.sit(target.playerId, squad)) this.squads.sit(target.playerId); // 없는 팀이면 가장 적은 팀
     // 개인전 — 플레이어석에 앉으면 비어 있는 첫 색을 받고, 관전석으로 가면 색을 돌려놓는다.
     if (team === PLAYER_SEAT) target.color = target.color ?? this.firstFreeColor();
     else target.color = undefined;
@@ -741,9 +747,7 @@ export class Room {
     if (id === undefined) return false;
     if (id !== playerId && !this.isHost(playerId)) {
       this.sendTo(playerId, { type: 'error', code: 'NOT_HOST', message: '다른 참가자의 자리는 방장만 바꿀 수 있습니다.' });
-    } else if (!this.squads!.sit(id, squad)) {
-      this.sendTo(playerId, { type: 'error', code: 'ROOM_FULL', message: `한 팀은 최대 ${SQUAD_SIZE_MAX}명까지예요.` });
-    } else {
+    } else if (this.squads!.sit(id, squad)) {
       this.broadcastLobbyState();
     }
     return true;
@@ -837,7 +841,6 @@ export class Room {
       if (count < INDIVIDUAL_MIN_PLAYERS) {
         return `개인전은 플레이어가 ${INDIVIDUAL_MIN_PLAYERS}명 이상 있어야 합니다(관전자는 인원에 들어가지 않아요).`;
       }
-      if (count > INDIVIDUAL_MAX_PLAYERS) return `개인전은 플레이어가 최대 ${INDIVIDUAL_MAX_PLAYERS}명까지예요.`;
       const squadBlock = this.squadBlockReason();
       if (squadBlock) return squadBlock;
       if (!all.every(p => p.ready)) return '아직 준비하지 않은 참가자가 있습니다.';
@@ -861,8 +864,7 @@ export class Room {
   private squadBlockReason(): string | null {
     if (!this.squads) return null;
     const sizes = this.squads.open.map(id => this.squads!.size(id));
-    if (sizes.filter(n => n > 0).length < SQUAD_MIN) return '두 팀 이상이 있어야 시작할 수 있어요.';
-    if (sizes.includes(0)) return '빈 팀을 지우거나 채워 주세요.';
+    if (sizes.includes(0)) return '두 팀에 각각 한 명 이상 있어야 해요.';
     if (new Set(sizes).size > 1) return '팀 인원을 같게 맞춰 주세요.';
     return null;
   }
@@ -959,7 +961,7 @@ export class Room {
         return b ? { playerId: b.botId, nickname: b.nickname, color: b.color } : this.players.get(id);
       })
       .filter((p): p is Seated => p !== undefined);
-    if (seated.length < INDIVIDUAL_MIN_PLAYERS || seated.length > INDIVIDUAL_MAX_PLAYERS) return;
+    if (seated.length < INDIVIDUAL_MIN_PLAYERS || seated.length > MAX_PLAYERS) return;
 
     const sides = seated.map((p, i) => ({
       side: `p${i + 1}`,

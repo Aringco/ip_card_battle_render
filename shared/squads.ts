@@ -1,3 +1,4 @@
+import { MAX_PLAYERS } from './constants';
 import type { GameSettings, SquadId } from './types';
 
 /** 강화전 팀전의 팀 — 이름 · 색은 고정이다(색은 PLAYER_COLORS의 같은 이름) */
@@ -7,9 +8,10 @@ export const SQUADS: ReadonlyArray<{ id: SquadId; name: string; color: 'red' | '
   { id: 's3', name: '초록 팀', color: 'green' },
   { id: 's4', name: '노랑 팀', color: 'yellow' },
 ];
-export const SQUAD_MIN = 2;
-export const SQUAD_MAX = SQUADS.length;
-export const SQUAD_SIZE_MAX = 4;
+/** 방의 팀 수 — 언제나 앞의 두 팀(1:1 · 2:2, 2026-12-31). 엔진은 네 팀까지 돌지만 방에서는 열지 않는다 */
+export const SQUAD_COUNT = 2;
+/** 시작할 때 한 팀의 최대 인원 — 두 팀의 인원이 같아야 하므로 MAX_PLAYERS(4)의 절반이다 */
+export const SQUAD_SIZE_MAX = MAX_PLAYERS / SQUAD_COUNT;
 
 /**
  * 팀 게이지의 칸 수와 시작값 — 기본은 한 사람 1칸(최소 2칸)의 절반에서, 섬멸전은 한 사람 1칸의 가득에서(줄기만), 번영전은 0에서(차기만).

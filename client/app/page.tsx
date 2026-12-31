@@ -291,8 +291,6 @@ export default function LobbyPage() {
                     mode={ws.lobbyMode}
                     enhance={ws.lobbyEnhance}
                     squads={ws.lobbySquads}
-                    onAddSquad={ws.addSquad}
-                    onRemoveSquad={ws.removeSquad}
                     onAddBot={ws.addBot}
                     onSetBotLevel={ws.setBotLevel}
                     onSetMode={ws.setRoomMode}

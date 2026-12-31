@@ -69,25 +69,53 @@ describe('대기실의 팀', () => {
     expect(row(ws.me, 'c').squad).toBe('s2');
   });
 
-  it('한 팀은 네 명까지 — 봇도 팀을 정해 넣고, 방장이 옮긴다', () => {
+  it('봇은 한 팀 두 명까지 — 팀을 정해 넣고, 방장이 옮긴다', () => {
     const { room, ws } = makeRoom(['me']);
-    for (let i = 0; i < 4; i++) room.addBot('me', 'easy', 's1');
-    expect(lobby(ws.me).players.filter(p => p.squad === 's1')).toHaveLength(4);
+    for (let i = 0; i < 2; i++) room.addBot('me', 'easy', 's1');
+    expect(lobby(ws.me).players.filter(p => p.squad === 's1')).toHaveLength(2);
     expect(lastOf(ws.me, 'error')?.code).toBe('ROOM_FULL');
     room.movePlayer('me', row(ws.me, '봇 1').memberId, 'player', 's2');
     expect(row(ws.me, '봇 1').squad).toBe('s2');
   });
 
-  it('팀은 네 개까지 더하고, 빈 팀만 · 두 개까지만 지운다', () => {
-    const { room, ws } = makeRoom(['me', 'b']);
-    room.addSquad('me'); room.addSquad('me'); room.addSquad('me');
-    expect(lobby(ws.me).squads).toEqual(['s1', 's2', 's3', 's4']);
-    room.removeSquad('me', 's1'); // 내가 앉아 있다
-    room.removeSquad('me', 's3'); room.removeSquad('me', 's4');
-    expect(lobby(ws.me).squads).toEqual(['s1', 's2']);
-    room.movePlayer('me', row(ws.me, 'b').memberId, 'player', 's1');
-    room.removeSquad('me', 's2');
-    expect(lobby(ws.me).squads).toEqual(['s1', 's2']);
+  it('모두 합쳐 네 명까지 — 다섯째는 관전석으로', () => {
+    const { room, ws } = makeRoom(['me', 'b', 'c', 'd']);
+    room.addPlayer(fakeSocket() as never, 'late', 'late', 'player');
+    expect(row(ws.me, 'late').team).toBe('spectator');
+    expect(row(ws.me, 'late').squad).toBeUndefined();
+    room.movePlayer('me', row(ws.me, 'late').memberId, 'player', 's1');
+    expect(row(ws.me, 'late').team).toBe('spectator');
+    expect(lastOf(ws.me, 'error')?.code).toBe('ROOM_FULL');
+  });
+
+  it('2:2로 찬 방에서도 서로 팀을 바꿀 수 있다 — 3:1인 동안에는 시작만 막힌다', () => {
+    const { room, ws } = makeRoom(['me', 'b', 'c', 'd']); // me · c = s1, b · d = s2
+    room.movePlayer('c', row(ws.me, 'c').memberId, 'player', 's2');
+    expect(row(ws.me, 'c').squad).toBe('s2');
+    start(room, ['me', 'b', 'c', 'd']);
+    expect(lastOf(ws.me, 'error')?.message).toContain('인원을 같게');
+    room.movePlayer('b', row(ws.me, 'b').memberId, 'player', 's1');
+    room.startGame('me');
+    expect(lastOf(ws.me, 'gameStart')).toBeDefined();
+  });
+
+  it('찬 방에 사람이 들어오면 봇이 비켜 주고, 그 팀 자리에 앉아 2:2가 유지된다', () => {
+    const { room, ws } = makeRoom(['me', 'b', 'c']); // me · c = s1, b = s2
+    room.addBot('me');
+    expect(row(ws.me, '봇 1').squad).toBe('s2');
+    room.addPlayer(fakeSocket() as never, 'late', 'late', 'player');
+    expect(lobby(ws.me).players.some(p => p.bot)).toBe(false);
+    expect(row(ws.me, 'late')).toMatchObject({ team: 'player', squad: 's2' });
+  });
+
+  it('관전자가 팀을 고르면 그 팀의 봇이 비켜 준다', () => {
+    const { room, ws } = makeRoom(['me']);
+    room.addPlayer(fakeSocket() as never, 'late', 'late', 'spectator');
+    room.addBot('me', 'easy', 's1'); // 봇 1 = s1
+    room.addBot('me', 'easy', 's2'); room.addBot('me', 'easy', 's2'); // 봇 2 · 3 = s2
+    room.movePlayer('late', row(ws.me, 'late').memberId, 'player', 's1');
+    expect(row(ws.me, 'late').squad).toBe('s1');
+    expect(lobby(ws.me).players.filter(p => p.bot).map(p => p.squad)).toEqual(['s2', 's2']);
   });
 
   it('관전석에 갔다 오면 팀에서 빠졌다가 고른 팀에 앉는다', () => {
@@ -105,10 +133,9 @@ describe('시작', () => {
     const { room, ws } = makeRoom(['me', 'b', 'c']);
     start(room, ['me', 'b', 'c']);
     expect(lastOf(ws.me, 'error')?.message).toContain('인원을 같게');
-    room.addBot('me');
-    room.addSquad('me');
+    for (const id of ['b', 'c']) room.movePlayer('me', row(ws.me, id).memberId, 'player', 's1');
     room.startGame('me');
-    expect(lastOf(ws.me, 'error')?.message).toContain('빈 팀');
+    expect(lastOf(ws.me, 'error')?.message).toContain('두 팀에 각각');
     expect(lastOf(ws.me, 'gameStart')).toBeUndefined();
   });
 

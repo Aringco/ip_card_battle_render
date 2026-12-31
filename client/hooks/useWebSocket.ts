@@ -146,9 +146,6 @@ export interface UseWebSocketReturn {
   setNickname: (nickname: string) => void;
   /** 개인전 대기실(방장) — 봇 넣기(빼기는 kickPlayer) · 난이도 바꾸기 */
   addBot: (level?: BotLevel, squad?: SquadId) => void;
-  /** 강화전 팀전(방장) — 팀 더하기 · 빈 팀 지우기 */
-  addSquad: () => void;
-  removeSquad: (squad: SquadId) => void;
   setBotLevel: (targetMemberId: string, level: BotLevel) => void;
   transferHost: (targetMemberId: string) => void;
   setTeamName: (team: Team, name: string) => void;
@@ -523,8 +520,6 @@ export function useWebSocket(): UseWebSocketReturn {
   const setRoomMode = useCallback((mode: GameMode) => { setError(null); send({ type: 'setRoomMode', mode }); }, [send]);
   const setNickname = useCallback((nickname: string) => { setError(null); send({ type: 'setNickname', nickname }); }, [send]);
   const addBot = useCallback((level?: BotLevel, squad?: SquadId) => send({ type: 'addBot', level, squad }), [send]);
-  const addSquad = useCallback(() => send({ type: 'addSquad' }), [send]);
-  const removeSquad = useCallback((squad: SquadId) => send({ type: 'removeSquad', squad }), [send]);
   const setBotLevel = useCallback((targetMemberId: string, level: BotLevel) => {
     send({ type: 'setBotLevel', targetMemberId, level });
   }, [send]);
@@ -623,7 +618,7 @@ export function useWebSocket(): UseWebSocketReturn {
     gameState, turnDeadline, lastEvents, error,
     pauseRequest, pauseWaitingUntil, resumeVoteUntil, pauseUntil, pauseNotice, clearPauseNotice, surrenderVote,
     createRoom, joinRoom, sendReady, leaveRoom,
-    movePlayer, kickPlayer, setRoomMode, setNickname, addBot, addSquad, removeSquad, setBotLevel, transferHost, setTeamName, selectColor, updateSettings, startGame, sendChat, sendEmote,
+    movePlayer, kickPlayer, setRoomMode, setNickname, addBot, setBotLevel, transferHost, setTeamName, selectColor, updateSettings, startGame, sendChat, sendEmote,
     drawCard, chooseSkill, passSkill, reportSettled, pickAcorn, rerollAcorn, demoContinue, demoScene,
     requestPause, respondPause, resumeGame, surrender, respondSurrender, leaveGame,
   };

@@ -60,6 +60,25 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
+describe('일반전 팀전의 인원 — 두 팀을 합쳐 네 명까지', () => {
+  it('다섯째는 관전석으로 가고, 찬 방에서도 팀끼리는 옮길 수 있다', () => {
+    const { room, host } = setupRoom(); // 관전 방장 + A · B 한 명씩
+    const row = (name: string) => lastOf(host, 'lobbyState')!.players.find(p => p.nickname === name)!;
+    for (const [name, team] of [['셋째', 'A'], ['넷째', 'B'], ['다섯째', 'A']] as const) {
+      room.addPlayer(fakeSocket() as never, `p-${name}`, name, team);
+    }
+    expect(row('넷째').team).toBe('B');
+    expect(row('다섯째')).toMatchObject({ team: SPECTATOR, ready: true });
+
+    room.movePlayer('p-host', row('다섯째').memberId, 'B');
+    expect(row('다섯째').team).toBe(SPECTATOR);
+    expect(lastOf(host, 'error')?.code).toBe('ROOM_FULL');
+
+    room.movePlayer('p-host', row('넷째').memberId, 'A');
+    expect(row('넷째').team).toBe('A');
+  });
+});
+
 describe('관전자 자리', () => {
   it('관전석으로 방을 만들어도 양 팀 이름이 모두 정해진다', () => {
     const { host } = setupRoom();

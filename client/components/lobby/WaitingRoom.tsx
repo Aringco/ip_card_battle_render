@@ -7,17 +7,14 @@ import {
   BOT_LEVELS,
   BOT_LEVEL_LABEL,
   ENHANCE_SETTINGS_LIMITS,
-  INDIVIDUAL_MAX_PLAYERS,
+  MAX_PLAYERS,
   INDIVIDUAL_MIN_PLAYERS,
   INDIVIDUAL_SEATS,
-  INDIVIDUAL_TWO_SKILLS_FROM,
   NICKNAME_MAX_LEN,
   PLAYER_SEAT,
   SEATS,
   SPECTATOR,
   SQUADS,
-  SQUAD_MAX,
-  SQUAD_MIN,
   SQUAD_SIZE_MAX,
   TEAM_NAME_MAX_LEN,
   isPlayingSeat,
@@ -75,10 +72,8 @@ export interface WaitingRoomProps {
   mode: GameMode;
   /** 개인전 '강화' 방 — 규칙 요약에 알리고, 방장의 규칙 입력은 강화 범위(목표 상한 2500)를 쓴다 */
   enhance?: boolean;
-  /** 강화전 팀전이면 열려 있는 팀 — 이때도 mode는 'individual'이다 */
+  /** 강화전 팀전이면 두 팀 — 이때도 mode는 'individual'이다 */
   squads: SquadId[] | null;
-  onAddSquad: () => void;
-  onRemoveSquad: (squad: SquadId) => void;
   onAddBot: (level?: BotLevel, squad?: SquadId) => void;
   onSetBotLevel: (targetMemberId: string, level: BotLevel) => void;
   /** 개인전 ↔ 팀전(방장) */
@@ -115,7 +110,7 @@ const PLANK_MAX = 'calc(420px * var(--ui))';
  * (서버도 시작할 때 사람이 하나뿐이면 혼자 놀기 규칙을 쓴다 — 일시정지 무제한).
  */
 export function WaitingRoom({
-  roomId, mode, enhance = false, squads, onAddSquad, onRemoveSquad, onAddBot, onSetBotLevel, onSetMode, onRename, players, teamNames, settings,
+  roomId, mode, enhance = false, squads, onAddBot, onSetBotLevel, onSetMode, onRename, players, teamNames, settings,
   myMemberId, hostMemberId, isHost, chatLog, connected, onSendChat,
   onReady, onStart, onMove, onKick, onTransferHost, onRenameTeam, onSelectColor, onUpdateSettings,
 }: WaitingRoomProps) {
@@ -135,13 +130,11 @@ export function WaitingRoom({
   const squadSizes = squads?.map(id => seated.filter(p => p.squad === id).length) ?? [];
   const squadBlock = !squads
     ? null
-    : squadSizes.filter(n => n > 0).length < SQUAD_MIN
-      ? '두 팀 이상이 있어야 시작할 수 있어요.'
-      : squadSizes.includes(0)
-        ? '빈 팀을 지우거나 채워 주세요.'
-        : new Set(squadSizes).size > 1
-          ? '팀 균형이 맞지 않아요 — 팀 인원을 같게 맞춰 주세요.'
-          : null;
+    : squadSizes.includes(0)
+      ? '두 팀에 각각 한 명 이상 있어야 해요.'
+      : new Set(squadSizes).size > 1
+        ? '팀 균형이 맞지 않아요 — 팀 인원을 같게 맞춰 주세요.'
+        : null;
   const blockReason = squadBlock !== null
     ? squadBlock
     : individual
@@ -205,8 +198,6 @@ export function WaitingRoom({
           onRename={onRename}
           onAddBot={onAddBot}
           onSetBotLevel={onSetBotLevel}
-          onAddSquad={onAddSquad}
-          onRemoveSquad={onRemoveSquad}
         />
       ) : individual ? (
         // 개인전 — 플레이어 전원을 **한 블록** 안에 둔다. 색 고르기도 이 안에 있다.
@@ -537,10 +528,10 @@ function IndividualRoster({
     <div className={`board-panel p-4 min-h-[calc(140px*var(--ui))] border ${SEAT_META[PLAYER_SEAT].border}`}>
       <div className="flex items-baseline justify-center gap-2 flex-wrap text-center">
         <p className="font-semibold text-board-ink text-lg">
-          {SEAT_META[PLAYER_SEAT].badge} 플레이어 ({players.length}/{INDIVIDUAL_MAX_PLAYERS}명)
+          {SEAT_META[PLAYER_SEAT].badge} 플레이어 ({players.length}/{MAX_PLAYERS}명)
         </p>
         <p className="text-base text-board-muted">
-          각자 겨뤄 1위부터 순위를 매겨요 · {INDIVIDUAL_TWO_SKILLS_FROM}명 이상이면 한 차례에 기술 2장
+          각자 겨뤄 1위부터 순위를 매겨요
         </p>
       </div>
 
@@ -568,7 +559,7 @@ function IndividualRoster({
 
       {/* 봇 넣기(방장 — 기본 보통, 넣은 뒤 줄의 드롭다운으로 난이도를 바꾼다) */}
       {isHost && (
-        players.length < INDIVIDUAL_MAX_PLAYERS ? (
+        players.length < MAX_PLAYERS ? (
           <button
             type="button"
             onClick={() => onAddBot()}
@@ -577,7 +568,7 @@ function IndividualRoster({
             🤖 + 봇 추가
           </button>
         ) : (
-          <p className="text-base text-board-muted mt-2 text-center">자리가 가득 찼어요(최대 {INDIVIDUAL_MAX_PLAYERS}명).</p>
+          <p className="text-base text-board-muted mt-2 text-center">자리가 가득 찼어요(최대 {MAX_PLAYERS}명).</p>
         )
       )}
 
@@ -594,33 +585,31 @@ function IndividualRoster({
 }
 
 /**
- * 강화전 팀전 — 팀마다 상자 하나(팀 색 띠 · 고정 이름 · 자리 4칸). 나는 상자의 [이 팀으로]로, 방장은 줄 끝의 팀 색 버튼으로 누구든(봇도) 옮긴다.
+ * 강화전 팀전 — 팀마다 상자 하나(팀 색 띠 · 고정 이름 · 자리 2칸). 나는 상자의 [이 팀으로]로, 방장은 줄 끝의 팀 색 버튼으로 누구든(봇도) 옮긴다.
  */
 function SquadRoster({
   squads, players, me, hostMemberId, isHost, alone,
-  onMove, onKick, onTransferHost, onSelectColor, onRename, onAddBot, onSetBotLevel, onAddSquad, onRemoveSquad,
-}: Pick<WaitingRoomProps, 'players' | 'hostMemberId' | 'isHost' | 'onMove' | 'onKick' | 'onTransferHost' | 'onSelectColor' | 'onRename' | 'onAddBot' | 'onSetBotLevel' | 'onAddSquad' | 'onRemoveSquad'> & {
+  onMove, onKick, onTransferHost, onSelectColor, onRename, onAddBot, onSetBotLevel,
+}: Pick<WaitingRoomProps, 'players' | 'hostMemberId' | 'isHost' | 'onMove' | 'onKick' | 'onTransferHost' | 'onSelectColor' | 'onRename' | 'onAddBot' | 'onSetBotLevel'> & {
   squads: SquadId[];
   me: LobbyPlayer | null;
   alone: boolean;
 }) {
   const open = SQUADS.filter(s => squads.includes(s.id));
-  const roomFull = players.length >= INDIVIDUAL_MAX_PLAYERS;
+  const roomFull = players.length >= MAX_PLAYERS;
   return (
     <div className="flex flex-col gap-3">
       <div className="squad-boxes">
         {open.map(s => {
           const members = players.filter(p => p.squad === s.id);
           const full = members.length >= SQUAD_SIZE_MAX;
-          const iCanJoin = me !== null && me.squad !== s.id && !full && (me.team === PLAYER_SEAT || !roomFull);
+          // 가득 찼어도 봇이 있으면 앉을 수 있다 — 서버가 봇 하나를 비운다
+          const iCanJoin = me !== null && me.squad !== s.id && (me.team === PLAYER_SEAT || !roomFull || players.some(p => p.bot !== undefined));
           return (
             <section key={s.id} className="squad-box board-panel" aria-label={s.name} style={{ '--squad': playerColorHex(s.color) } as CSSProperties}>
               <div className="squad-box-head">
                 <span className="squad-box-name">{s.name}</span>
                 <span>{members.length}/{SQUAD_SIZE_MAX}</span>
-                {isHost && members.length === 0 && squads.length > SQUAD_MIN && (
-                  <button type="button" onClick={() => onRemoveSquad(s.id)} title="빈 팀 지우기" aria-label={s.name + ' 지우기'} className="wood-button wood-button-sm text-sm px-2 py-1 !text-red-700">✕</button>
-                )}
               </div>
               <div className="squad-box-rows">
                 {members.map(p => (
@@ -652,9 +641,6 @@ function SquadRoster({
           );
         })}
       </div>
-      {isHost && squads.length < SQUAD_MAX && (
-        <button type="button" onClick={onAddSquad} className="wood-button text-base px-4 py-2 mx-auto">＋ 팀 추가</button>
-      )}
       {me?.team === PLAYER_SEAT && (
         <ColorPicker players={players} myMemberId={me.memberId} myColor={me.color} onSelect={onSelectColor} />
       )}

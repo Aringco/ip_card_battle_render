@@ -14,7 +14,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 
 const browser = await puppeteer.launch({ executablePath: CHROME, headless: 'new' });
 let bad = 0;
-for (const [W, H] of SIZES) {
+/** 화면 크기 하나 — 셋씩 함께 잰다 */
+async function measure([W, H]) {
   const mobile = W < 1000 || H < 500;
   const ctx = await browser.createBrowserContext();
   const page = await ctx.newPage();
@@ -65,11 +66,9 @@ for (const [W, H] of SIZES) {
     await page.evaluate(() => [...document.querySelectorAll('.mode-toggle-button')].find(b => b.textContent === '팀전')?.click());
     await report(`${kind}+팀전`, before, `.flow-strip .title-slot-${kind}`);
     if (kind === 'enhance') {
-      // 팀 넷을 봇으로 채운다 — 가장 긴 팀 상자
-      await page.evaluate(() => { for (let i = 0; i < 2; i++) [...document.querySelectorAll('.waiting-board button')].find(b => b.textContent.includes('팀 추가'))?.click(); });
-      await sleep(300);
+      // 두 팀에 봇을 하나씩 더해 2:2로 채운다 — 가장 긴 팀 상자
       await page.evaluate(() => document.querySelectorAll('.squad-box-foot button').forEach(b => b.textContent.includes('봇') && b.click()));
-      await report('enhance+팀 넷', before, '.flow-strip .title-slot-enhance');
+      await report('enhance+2:2', before, '.flow-strip .title-slot-enhance');
     }
     await click('.lobby-back');
   }
@@ -80,6 +79,8 @@ for (const [W, H] of SIZES) {
   await report('join', before, '.flow-strip .title-slot-join');
   await ctx.close();
 }
+const queue = [...SIZES];
+await Promise.all([1, 2, 3].map(async () => { while (queue.length) await measure(queue.shift()); }));
 await browser.close();
 console.log(bad ? `문제 ${bad}곳` : '모두 정상');
 process.exit(bad ? 1 : 0);

@@ -161,18 +161,6 @@ export function createConnectionHandler(roomManager: RoomManager) {
           break;
         }
 
-        case 'addSquad': {
-          if (!currentRoomId || !currentPlayerId) return;
-          roomManager.getRoom(currentRoomId)?.addSquad(currentPlayerId);
-          break;
-        }
-
-        case 'removeSquad': {
-          if (!currentRoomId || !currentPlayerId) return;
-          roomManager.getRoom(currentRoomId)?.removeSquad(currentPlayerId, msg.squad);
-          break;
-        }
-
         case 'setBotLevel': {
           if (!currentRoomId || !currentPlayerId) return;
           roomManager.getRoom(currentRoomId)?.setBotLevel(currentPlayerId, msg.targetMemberId, msg.level);

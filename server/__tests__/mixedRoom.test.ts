@@ -54,6 +54,21 @@ describe('사람과 봇이 섞인 개인전', () => {
     expect(lobby(ws).map(p => p.bot ?? '사람')).toEqual(['사람', 'normal', '사람']);
   });
 
+  it('찬 방에 사람이 들어오면 나중에 넣은 봇부터 비켜 주고, 봇이 없으면 관전석에 앉는다', () => {
+    const { ws, room } = makeRoom();
+    room.addBot('me'); room.addBot('me'); // 나 + 봇 셋 = 네 명
+    const bots = () => lobby(ws).filter(p => p.bot).map(p => p.nickname);
+    expect(bots()).toEqual(['🤖 봇 1', '🤖 봇 2', '🤖 봇 3']);
+    join(room, 'f1', '친구1');
+    expect(bots()).toEqual(['🤖 봇 1', '🤖 봇 2']);
+    join(room, 'f2', '친구2');
+    join(room, 'f3', '친구3');
+    expect(bots()).toEqual([]);
+    expect(lobby(ws).map(p => p.team)).toEqual(['player', 'player', 'player', 'player']);
+    join(room, 'f4', '친구4');
+    expect(lobby(ws).find(p => p.nickname === '친구4')!.team).toBe('spectator');
+  });
+
   it('방장이 아니면 봇을 넣을 수 없다', () => {
     const { ws, room } = makeRoom();
     join(room, 'friend', '친구');

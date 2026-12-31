@@ -1,5 +1,5 @@
 import type { ClientGameState, LobbyPlayer, ServerMessage } from 'shared';
-import { ENHANCE_SETTINGS, INDIVIDUAL_MAX_PLAYERS } from 'shared';
+import { ENHANCE_SETTINGS, MAX_PLAYERS } from 'shared';
 import { Room, SOLO_ABANDON_MS } from '../room';
 
 /**
@@ -50,7 +50,7 @@ describe('혼자 놀기 대기실', () => {
     expect(ls.players[1].color).not.toBe(ls.players[0].color);
   });
 
-  it('봇 넣기 · 난이도 바꾸기 · 빼기(내보내기 버튼) — 8자리까지', () => {
+  it('봇 넣기 · 난이도 바꾸기 · 빼기(내보내기 버튼) — 네 자리까지', () => {
     const { ws, room } = soloLobby();
     room.addBot('me', 'hard');
     expect(lobby(ws).filter(p => p.bot)).toHaveLength(2);
@@ -60,11 +60,11 @@ describe('혼자 놀기 대기실', () => {
     room.kickPlayer('me', hard.memberId);
     expect(lobby(ws).some(p => p.memberId === hard.memberId)).toBe(false);
     for (let i = 0; i < 10; i++) room.addBot('me');
-    expect(lobby(ws)).toHaveLength(INDIVIDUAL_MAX_PLAYERS);
+    expect(lobby(ws)).toHaveLength(MAX_PLAYERS);
     expect(lastOf(ws, 'error')!.code).toBe('ROOM_FULL');
     // 이름 · 색이 겹치지 않는다
-    expect(new Set(lobby(ws).map(p => p.nickname)).size).toBe(INDIVIDUAL_MAX_PLAYERS);
-    expect(new Set(lobby(ws).map(p => p.color)).size).toBe(INDIVIDUAL_MAX_PLAYERS);
+    expect(new Set(lobby(ws).map(p => p.nickname)).size).toBe(MAX_PLAYERS);
+    expect(new Set(lobby(ws).map(p => p.color)).size).toBe(MAX_PLAYERS);
   });
 
   it('다른 사람은 들어올 수 없다', () => {

@@ -270,9 +270,11 @@ export const SHEEP_TIMER_EXTRA_DRAW_CAP = 6;
 
 // ─── 개인전(순위전) ───────────────────────────────────────────────────────────
 // 설계 전문은 저장소 루트의 INDIVIDUAL_MODE_ROADMAP.md.
-export const INDIVIDUAL_MAX_PLAYERS = 8;
+// 한 판의 플레이어(봇 포함, 관전자 제외) — 개인전 · 팀전 · 일반전 · 강화전 모두 같다. 8명이던 것을 줄였다(2026-12-31 — 한 바퀴가 너무 길었다).
+export const MAX_PLAYERS = 4;
 export const INDIVIDUAL_MIN_PLAYERS = 2;
 // 시작 인원이 이 수 이상이면 한 차례에 기술을 2장 쓴다(미만이면 1장). 시작할 때 한 번 정한다.
+// ⚠️ MAX_PLAYERS가 4라 지금은 방에서 이 길로 가지 않는다 — 엔진 시험 · 시뮬레이션만 지난다.
 export const INDIVIDUAL_TWO_SKILLS_FROM = 5;
 
 // 플레이어 색 12가지 — 대기실에서 사람마다 하나씩 고르고(중복 불가), 게임 화면에서는 그 사람의

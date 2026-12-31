@@ -1,5 +1,5 @@
 import type { ClientGameState, ServerMessage } from 'shared';
-import { EMOTE_MIN_INTERVAL_MS, INDIVIDUAL_MAX_PLAYERS, INDIVIDUAL_PAUSE_VOTE_SEC, PLAYER_COLORS, SPECTATOR } from 'shared';
+import { EMOTE_MIN_INTERVAL_MS, MAX_PLAYERS, INDIVIDUAL_PAUSE_VOTE_SEC, PLAYER_COLORS, SPECTATOR } from 'shared';
 import { Room } from '../room';
 
 /**
@@ -87,14 +87,13 @@ describe('개인전 대기실 (R1~R5)', () => {
     expect(lastOf(host.ws, 'lobbyState')!.mode).toBe('individual');
   });
 
-  it('R1 8명이 차면 9번째는(team A로 보내도) 관전석으로 들어가고 안내줄이 남는다', () => {
-    const { room, host } = setupRoom(INDIVIDUAL_MAX_PLAYERS);
-    const ninth = fakeSocket();
-    expect(room.addPlayer(ninth as never, 'p-9', '아홉째', 'A')).toBe('ok');
+  it('R1 플레이어석이 차면 다음 사람은(team A로 보내도) 관전석으로 들어가고 안내줄이 남는다', () => {
+    const { room, host } = setupRoom(MAX_PLAYERS);
+    expect(room.addPlayer(fakeSocket() as never, 'p-late', '늦은이', 'A')).toBe('ok');
 
     const players = lastOf(host.ws, 'lobbyState')!.players;
-    expect(players.find(p => p.nickname === '아홉째')).toMatchObject({ team: SPECTATOR, ready: true });
-    expect(players.filter(p => p.team === 'player')).toHaveLength(INDIVIDUAL_MAX_PLAYERS);
+    expect(players.find(p => p.nickname === '늦은이')).toMatchObject({ team: SPECTATOR, ready: true });
+    expect(players.filter(p => p.team === 'player')).toHaveLength(MAX_PLAYERS);
     const notices = allOf(host.ws, 'chatMessage').filter(m => m.message.kind === 'system');
     expect(notices.some(m => m.message.text.includes('가득'))).toBe(true);
   });
@@ -107,11 +106,11 @@ describe('개인전 대기실 (R1~R5)', () => {
   });
 
   it('R2 입장하면 서로 다른 색이 자동으로 배정된다', () => {
-    const { host } = setupRoom(8);
+    const { host } = setupRoom(MAX_PLAYERS);
     const players = lastOf(host.ws, 'lobbyState')!.players;
     const colors = players.map(p => p.color);
     expect(colors.every(c => c !== undefined)).toBe(true);
-    expect(new Set(colors).size).toBe(8);
+    expect(new Set(colors).size).toBe(MAX_PLAYERS);
   });
 
   it('관전자에게는 색이 없다', () => {
@@ -160,7 +159,7 @@ describe('개인전 대기실 (R1~R5)', () => {
   });
 
   it('플레이어석이 가득 차면 관전자를 플레이어석으로 옮길 수 없다', () => {
-    const { room, host } = setupRoom(INDIVIDUAL_MAX_PLAYERS);
+    const { room, host } = setupRoom(MAX_PLAYERS);
     room.addPlayer(fakeSocket() as never, 'p-w', '구경꾼', SPECTATOR);
     const w = lastOf(host.ws, 'lobbyState')!.players.find(p => p.nickname === '구경꾼')!;
     room.movePlayer('p-1', w.memberId, 'player');
