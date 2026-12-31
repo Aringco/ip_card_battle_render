@@ -562,16 +562,6 @@ export function acornSkillFactor(state: WithAcorn, side: SideId): number {
   if (!a) return 1;
   return 1 + Math.min(ACORN_CAPS.skill, acornStatsOf(a).skill + a.boost) / 100;
 }
-/** 내게 걸린 효과 감소 ÷N을 도토리가 덜어 낸 값(÷1 아래로는 안 내려간다) */
-export function acornDivisor(state: WithAcorn, side: SideId, divisor: number): number {
-  if (divisor <= 1) return divisor;
-  const a = acornSideOf(state, side);
-  if (!a) return divisor;
-  if (a.boostIgnoreDiv) return 1;
-  const ignore = Math.min(100, acornStatsOf(a).divIgnore) / 100;
-  return 1 + (divisor - 1) * (1 - ignore);
-}
-
 /** 공격하는 쪽의 피해 증가 %(조건부 포함, 상한 100) — 대상의 체력 · 출혈 상태로 조건을 본다 */
 export function acornAttackPct(state: WithAcorn & { teams: Record<SideId, { hp: number }>; enhance?: { bleed?: Record<SideId, { turns: number }>; acorn?: AcornState | null } | null }, attacker: SideId, target: SideId | undefined): number {
   const s = acornStats(state, attacker);
@@ -747,10 +737,10 @@ export function acornSkinOf(id: string, tier: AcornTier): 'bronze' | 'silver' | 
   return acornCard(id)?.family === 'diamond' ? 'diamond' : ACORN_TIER_SKIN[tier];
 }
 
-/** 경험치 이월 계산 — 짝 경험치 gain에 % 보너스를 얹고 소수점은 다음으로 넘긴다(엔진만 쓴다) */
-export function acornExpBonus(side: AcornSide | undefined, gain: number): number {
+/** 경험치 이월 계산 — 짝 경험치 gain에 % 보너스(도토리 + treePct 스킬 트리의 경험치 배율)를 얹고 소수점은 다음으로 넘긴다(엔진만 쓴다) */
+export function acornExpBonus(side: AcornSide | undefined, gain: number, treePct = 0): number {
   if (!side || gain <= 0) return 0;
-  const pct = Math.min(ACORN_CAPS.exp, acornStatsOf(side).exp);
+  const pct = Math.min(ACORN_CAPS.exp, acornStatsOf(side).exp) + treePct;
   if (pct <= 0) return 0;
   const raw = (gain * pct) / 100 + side.expCarry;
   const whole = Math.floor(raw);

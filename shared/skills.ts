@@ -10,11 +10,16 @@ export function levelOf(state: Pick<GameState, 'teams' | 'enhance'>, side: SideI
   return skillLevelFor(!!state.enhance, animal, state.teams[side].exp[animal]);
 }
 
-/** 지금 이 카드를 쓸 수 있는가 — 레벨 · 카드 강화 쿨타임. 서버의 고를 수 있는 기술 · 화면의 기술 카드 · "고를 게 없으면 자동 패스"가 모두 이것이다. */
+/** 이 카드가 열렸는가 — 강화 판은 첫 경험치 한 칸을 채워야 열리고(방 설정 cardUnlock) 다시 잠기지 않는다. 일반 판은 언제나 참 */
+export function cardOpen(state: Pick<GameState, 'teams' | 'enhance'>, side: SideId, animal: Animal): boolean {
+  return !state.enhance || state.enhance.tree[side].cards[animal].opened || levelOf(state, side, animal) >= 2;
+}
+
+/** 지금 이 카드를 쓸 수 있는가 — 레벨 · 카드 잠금 · 카드 강화 쿨타임. 서버의 고를 수 있는 기술 · 화면의 기술 카드 · "고를 게 없으면 자동 패스"가 모두 이것이다. */
 export function canUseSkill(state: GameState, side: SideId, animal: Animal): boolean {
   // 강화전 팀전 — 적이 모두 쉬고 있으면 특허랑이를 쓸 곳이 없다
   if (state.squads && animal === 'tiger' && opponentsOf(state, side).length === 0) return false;
-  return levelOf(state, side, animal) > 0 && enhanceCooldownLeft(state, side, animal) === 0;
+  return levelOf(state, side, animal) > 0 && cardOpen(state, side, animal) && enhanceCooldownLeft(state, side, animal) === 0;
 }
 
 /** 이번 차례 끝에 드는 지속 효과인가 — 이번 차례에 스스로 건 몫(fresh)은 빼고 센다 */

@@ -10,8 +10,6 @@ import {
   cloneEnhanceStatus,
   drawAcornOptions,
   emptyAcornSide,
-  enhanceHealAfterCut,
-  enhanceHealCutOf,
   enhanceShieldAfterCut,
   enhanceShieldCutOf,
   isAcornFestivalTurn,
@@ -21,8 +19,9 @@ import {
   capHeal,
   hpCapOf,
 } from 'shared';
-import type { AcornGains, AcornRescue, Animal, GameEvent, GameState, SideId } from 'shared';
+import type { AcornGains, AcornRescue, Animal, BadStatus, GameEvent, GameState, SideId } from 'shared';
 import type { RNG } from './places';
+import { cleanseOne as cleanseStatus, healSide, hpSnapshot } from './enhance/status';
 import { applySquadEffect, squadOffer, squadReroll } from './squadCards';
 import type { SquadChoice } from './squadCards';
 
@@ -132,6 +131,15 @@ export function dropFromAcornOffer(state: GameState, side: SideId): void {
   if (Object.values(offer.picked).every(p => p !== null)) acorn.offer = null;
 }
 
+const BAD_NAME: Record<BadStatus, string> = {
+  bleed: '출혈', weak: '약화', vuln: '빈틈', worsen: '약점 확대', halved: '효과 반감', healCut: '회복 효율 감소', shieldCut: '보호막 획득 감소',
+};
+/** 나쁜 효과 하나를 by턴 줄이고 그 이름을 돌려준다(걸린 것이 없으면 null) */
+function cleanseOne(state: GameState, side: SideId, by: number, rng: RNG, only?: 'bleed'): string | null {
+  const done = cleanseStatus(state, side, by, rng, only);
+  return done && BAD_NAME[done.kind];
+}
+
 /** 고른 순간 드는 것(경험치 · 쿨타임 · 회복 · 보호막 · 정화 · 충전 · 조건 발동 등록) */
 function applyAcornNow(state: GameState, side: SideId, id: string, tier: 1 | 2 | 3 | 4, rng: RNG, choice: SquadChoice): AcornGains {
   const enh = state.enhance!;
@@ -185,9 +193,7 @@ function applyAcornNow(state: GameState, side: SideId, id: string, tier: 1 | 2 |
       }
       case 'heal': {
         // 섬멸전은 목표 체력까지만(capHeal)
-        const heal = capHeal(state, me.hp, enhanceHealAfterCut(acornHpPct(state, e.pct), enhanceHealCutOf(state, side)));
-        me.hp += heal;
-        gains.heal = (gains.heal ?? 0) + heal;
+        gains.heal = (gains.heal ?? 0) + healSide(state, side, acornHpPct(state, e.pct));
         break;
       }
       case 'shield':
@@ -244,43 +250,6 @@ function applyAcornNow(state: GameState, side: SideId, id: string, tier: 1 | 2 |
     }
   }
   return gains;
-}
-
-/**
- * 부정 효과 하나 — 출혈 · 효과 감소(÷N) · 회복 효율 감소 중 걸린 것에서 무작위. by턴 줄인다(Infinity = 제거).
- * 무엇을 줄였는지 이름을 돌려준다(없으면 null).
- */
-function cleanseOne(state: GameState, side: SideId, by: number, rng: RNG, only?: 'bleed'): string | null {
-  const enh = state.enhance!;
-  const bad: Array<'bleed' | 'divisor' | 'healCut' | 'shieldCut'> = [];
-  if ((enh.bleed[side]?.turns ?? 0) > 0) bad.push('bleed');
-  if (!only && (enh.divisors[side] ?? 1) > 1) bad.push('divisor');
-  if (!only && (enh.healCut[side]?.turns ?? 0) > 0) bad.push('healCut');
-  if (!only && (enh.shieldCut?.[side]?.turns ?? 0) > 0) bad.push('shieldCut');
-  if (bad.length === 0) return null;
-  const kind = bad[Math.floor(rng() * bad.length)];
-  if (kind === 'bleed') {
-    const b = enh.bleed[side];
-    b.turns = Math.max(0, b.turns - by);
-    b.fresh = Math.min(b.fresh ?? 0, b.turns);
-    if (b.turns === 0) Object.assign(b, { amount: 0, bonusPct: 0, flat: 0 });
-    return '출혈';
-  }
-  if (kind === 'divisor') {
-    enh.divisorTurns[side] = Math.max(0, (enh.divisorTurns[side] ?? 0) - by);
-    if (enh.divisorTurns[side] === 0) enh.divisors[side] = 1;
-    return '효과 감소';
-  }
-  if (kind === 'shieldCut') {
-    const sc = enh.shieldCut![side];
-    sc.turns = Math.max(0, sc.turns - by);
-    if (sc.turns === 0) sc.pct = 0;
-    return '보호막 획득 감소';
-  }
-  const c = enh.healCut[side];
-  c.turns = Math.max(0, c.turns - by);
-  if (c.turns === 0) c.pct = 0;
-  return '회복 효율 감소';
 }
 
 /** 보호막 더하기 — 기본 · 번영전은 상한 없음(2026-11-17 요청 — 그 전 시작 체력의 20%), 섬멸전은 체력과 같은 상한(hpCapOf — 2026-11-28 요청). 실제로 더한 양 */
@@ -442,9 +411,4 @@ export function acornRoundStart(state: GameState, rng: RNG): GameEvent[] {
     a.periodic = a.periodic.filter(p => p.left > 0);
   }
   return events;
-}
-
-/** 같은 계산을 세 번 쓰지 않으려고 — 모든 편의 지금 체력 */
-function hpSnapshot(state: GameState): Record<SideId, number> {
-  return Object.fromEntries(Object.keys(state.teams).map(s => [s, state.teams[s].hp]));
 }

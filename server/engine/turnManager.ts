@@ -11,6 +11,7 @@ import {
   maxTurnOf,
   nextActiveSide,
   dotDue,
+  emptyTreeSide,
   regenHeal,
   startHpOf,
   squadOf,
@@ -19,6 +20,7 @@ import {
 import type { GameEvent, GameSettings, GameState, PlayerColorId, SettingsLimits, SideId, SquadId, Team, TeamState } from 'shared';
 import { dealOpeningSharedCards, initStacks } from './places';
 import type { RNG } from './places';
+import { endTurnStatus, resetStatus } from './enhance/status';
 import { rankByHpAndEnd, resolveRanks } from './ranking';
 import { attachSquads, passSquadTurn } from './squads';
 import { acornBleed, acornRoundStart, addShield, attachAcorn, openAcornFestivalIfDue } from './acorn';
@@ -145,24 +147,8 @@ export function advanceTurn(state: GameState, rng: RNG = Math.random): GameEvent
   // 차례가 끝나는 길(기술·패스·시간초과·항복)이 모두 여기를 지나므로 이 한 곳이면 된다.
   const cds = state.enhance?.cooldowns[currentTeam];
   if (cds) for (const a of Object.keys(cds) as Array<keyof typeof cds>) cds[a] = Math.max(0, cds[a] - 1);
-  // 같은 자리에서 그 편에 걸린 효과 감소(상대 디자인어 Lv.9+ ÷N)의 남은 턴도 하나 준다 — 0이 되면 기술을 안 골랐어도 사라진다.
-  const enh = state.enhance;
-  if (enh && (enh.divisorTurns[currentTeam] ?? 0) > 0) {
-    enh.divisorTurns[currentTeam] -= 1;
-    if (enh.divisorTurns[currentTeam] === 0) enh.divisors[currentTeam] = 1;
-  }
-  // 회복 효율 감소(상대 특허랑이 Lv.6+ — "다음 1턴")도 그 편의 차례가 끝나며 준다. 위의 지속 회복에는 이미 걸린 뒤다.
-  const healCut = enh?.healCut?.[currentTeam];
-  if (healCut && healCut.turns > 0) {
-    healCut.turns -= 1;
-    if (healCut.turns === 0) healCut.pct = 0;
-  }
-  // 보호막 획득 감소(상대 특허랑이의 도토리 카드 — "다음 1턴")도 같은 자리에서 준다. 위의 지속 회복에서 생긴 보호막에는 이미 걸린 뒤다.
-  const shieldCut = enh?.shieldCut?.[currentTeam];
-  if (shieldCut && shieldCut.turns > 0) {
-    shieldCut.turns -= 1;
-    if (shieldCut.turns === 0) shieldCut.pct = 0;
-  }
+  // 같은 자리에서 그 편에 걸린 비율 효과(약화 · 회복 효율 감소 …)의 남은 턴도 하나 준다 — 위의 지속 회복에는 이미 걸린 뒤다.
+  if (state.enhance) endTurnStatus(state, currentTeam);
 
   // 한 라운드가 다 돈 시점 — turnOrder에서 다음 편의 위치가 지금 편의 위치보다 앞이면
   // 끝까지 돌아 처음으로 되돌아온 것이다. 팀전([선, 후])에서는 후공 팀이 마친 순간과 정확히 같고
@@ -458,7 +444,7 @@ export function initEnhanceGame(
 
 /**
  * 강화 규칙을 이미 만든 판에 얹는다 — 혼자 놀기(팀전 1:1)와 개인전 강화 방이 함께 쓴다.
- * 시작 공유 카드를 숫자 1로 바꾸고(이 판의 카드는 모두 1), 편마다 쿨타임 0 · 나눗셈 1 · 지속 효과 없음으로 시작한다.
+ * 시작 공유 카드를 숫자 1로 바꾸고(이 판의 카드는 모두 1), 편마다 쿨타임 0 · 지속 효과 없음 · 빈 스킬 트리로 시작한다.
  */
 function attachEnhance(state: GameState): void {
   for (const animal of Object.keys(state.stacks) as Array<keyof GameState['stacks']>) {
@@ -468,15 +454,11 @@ function attachEnhance(state: GameState): void {
   const each = <T>(make: () => T): Record<SideId, T> => Object.fromEntries(sides.map(s => [s, make()]));
   state.enhance = {
     cooldowns: each(() => ({ sheep: 0, rabbit: 0, mermaid: 0, tiger: 0 })),
-    divisors: each(() => 1),
-    divisorTurns: each(() => 0),
-    bleed: each(() => ({ turns: 0, amount: 0 })),
-    regen: each(() => ({ turns: 0, amount: 0 })),
-    healCut: each(() => ({ turns: 0, pct: 0 })),
-    shieldCut: each(() => ({ turns: 0, pct: 0 })),
-    evade: each(() => 0),
+    bleed: {}, regen: {}, weak: {}, vuln: {}, worsen: {}, healCut: {}, halved: {}, shelter: {},
+    tree: each(() => emptyTreeSide(state.settings.cardUnlock === 'start')),
     usedThisTurn: [],
   };
+  for (const side of sides) resetStatus(state, side);
   // 후공 보상 — 차례 순서대로 늦은 자리가 시작 경험치를 더 받는다(선은 0)
   // 강화전 팀전의 '팀 순서'는 같은 팀이 연달아 두므로 **팀의 자리**로 세고, 앞 팀이 유리한 만큼 더 준다
   const squadSeats = state.squads && state.settings.squadOrder === 'team' ? [...new Set(state.turnOrder.map(s => squadOf(state, s)))] : null;

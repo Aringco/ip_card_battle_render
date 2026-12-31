@@ -1,4 +1,4 @@
-import { ANIMALS, ENHANCE_RESERVED_DRAW_CAP, enhanceExpGain, SHEEP_SAFETY_CAP, SWEEP_BONUS_EXP, SWEEP_REFILL_COUNT, acornExpBonus, acornSideOf, enhancePlaceDrawCount, enhanceTurnDrawBonus, splitEnhanceCount } from 'shared';
+import { ANIMALS, ENHANCE_RESERVED_DRAW_CAP, enhanceExpGain, SHEEP_SAFETY_CAP, SWEEP_BONUS_EXP, SWEEP_REFILL_COUNT, acornExpBonus, acornSideOf, enhancePlaceDrawCount, enhanceTurnDrawBonus, splitEnhanceCount, treeExpPct } from 'shared';
 import { consumeAcornDrawCharges } from './acorn';
 import type { Animal, CardNum, GameEvent, GameState, Place } from 'shared';
 import { PLACE_ANIMALS } from 'shared';
@@ -193,7 +193,7 @@ export function settleStacks(state: GameState, rng: RNG = Math.random): GameEven
     // 도토리 카드의 "짝 경험치 +%" — 소수점은 이월한다(shared acornExpBonus)
     const sum = uncollected.reduce((n, c) => n + c.num, 0);
     const base = state.enhance ? enhanceExpGain(animal, state.teams[team].exp[animal], sum, state.settings.expGainMult) : sum;
-    const exp = base + (state.enhance ? acornExpBonus(acornSideOf(state, team), base) : 0);
+    const exp = base + (state.enhance ? acornExpBonus(acornSideOf(state, team), base, treeExpPct(state, team)) : 0);
 
     uncollected.forEach(c => { c.collectedBy = team; });
     state.teams[team].exp[animal] += exp;

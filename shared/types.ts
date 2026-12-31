@@ -1,5 +1,6 @@
 import type { PlayerColorId } from './constants';
-import type { EnhanceState, EnhanceStatus } from './enhance';
+import type { BadStatus, EnhanceState, EnhanceStatus } from './enhance';
+import type { TreeCardId, TreeKind } from './skillTree';
 import type { AcornTier } from './acorn';
 
 export type Animal = 'sheep' | 'rabbit' | 'mermaid' | 'tiger';
@@ -138,6 +139,8 @@ export interface GameSettings {
   winMode: WinMode;
   /** 강화전 팀전의 차례 순서 — 'team' 같은 팀이 연달아 · 'individual' 모두 섞는다. 어느 쪽이든 시작할 때 무작위다 */
   squadOrder: 'team' | 'individual';
+  /** 카드 강화 판 — 기술 카드가 열리는 때: 'exp' 첫 경험치 한 칸을 채우면(Lv.2) · 'start' 처음부터. 한 번 열린 카드는 다시 잠기지 않는다 */
+  cardUnlock: 'exp' | 'start';
 }
 
 /** 후공 보상 세기 — 끔 · 약 · 강 */
@@ -209,6 +212,28 @@ export interface AcornGains {
 }
 
 // 게임 이벤트 (클라이언트 연출 및 시뮬레이션 로그용)
+/** 특허랑이의 할퀴기 한 타 */
+export interface SkillHit {
+  /** 체력에 든 피해(가진 만큼만) · 보호막이 막은 피해 */
+  damage: number;
+  absorbed: number;
+  crit?: true;
+  evaded?: true;
+  /** 이 타 뒤 맞은 사람의 체력 */
+  hpAfter: number;
+}
+/**
+ * 기술에 덧붙은 효과 하나 — side는 그 효과를 **받은** 사람이다.
+ * bash 방패 치기로 더한 피해 · burst 터진 출혈 · thorns 가시로 돌아온 피해 · steal 훔친 증폭(%p) · cut 깎은 증폭(%p) · weak 약화(%) · vuln 빈틈(%) ·
+ * worsen 약점 확대(%) · halve 효과 반감 · seal 봉인(animal) · linger 남은 증폭(%p) · hone 기술 강화(animal, 다음 효과 +%)
+ */
+export interface SkillProc {
+  kind: 'bash' | 'burst' | 'thorns' | 'steal' | 'cut' | 'weak' | 'vuln' | 'worsen' | 'halve' | 'seal' | 'linger' | 'hone';
+  side: SideId;
+  amount?: number;
+  animal?: Animal;
+}
+
 export type GameEvent =
   | { type: 'draw'; place: Place; card: StackedCard }
   | {
@@ -229,7 +254,7 @@ export type GameEvent =
       expSpent: number;         // level × threshold — 소모된 경험치(카드 강화는 Lv.Max 별도 배수를 ×1로 되돌리며 깎은 몫, 없으면 0)
       multiplierUsed: number;   // 이번 발동에 실제로 곱해진 배율(=총 발동 횟수, 인어일 때는 항상 1)
       multiplierAfter: number;  // 발동 후 그 팀의 pendingMultiplier(인어면 레벨만큼 늘어난 값, 나머지는 1)
-      myHpDelta: number;        // 내 체력 증감 — 항상 0 이상
+      myHpDelta: number;        // 내 체력 증감 — 항상 0 이상(가시로 잃은 체력은 procs의 thorns · 도토리 반사는 reflected)
       oppHpDelta: number;       // 상대 체력 증감 — 항상 0 이하(음수 그대로, 양수로 뒤집지 않는다)
       extraDrawsQueued: number; // 양을 골랐을 때, 다음 내 턴에 예약된 추가 뽑기 수(배율 반영 후 최종값)
       hpAfter: Record<SideId, number>; // 적용 직후 모든 편의 체력
@@ -239,37 +264,35 @@ export type GameEvent =
       ally?: SideId;
       // 카드 강화 — 고른 기술이 아니라 **짝이 맞아 저절로 발동한** 효과다(정산 직후, collect 바로 뒤에 실린다).
       pair?: true;
-      // 카드 강화 — 실용신양: 무작위로 고른 내 카드에 더해진 경험치(배율 무관 — Lv.6+의 경험치 중첩 배수는 곱한 뒤). stack은 그 배수(×2 이상일 때만)
-      randomExp?: { animal: Animal; amount: number; stack?: number };
-      // 카드 강화 — 디자인어 Lv.6+: 상대 배율이 실제로 깎인 양(before − after). 표는 ÷N(Max는 ×1로)이다
+      // ── 카드 강화 ──
+      /** 특허랑이 — 타마다의 결과(순서대로). hpAfter는 그 타 뒤 맞은 사람의 체력 */
+      hits?: SkillHit[];
+      /** 부가 효과 — 일어난 순서대로. 여기 있는 체력 변화는 hpAfter에 이미 들어 있다 */
+      procs?: SkillProc[];
+      /** 이 이벤트는 디자인어의 복제로 나온 기술이다(효과 %) — 바로 앞 디자인어 이벤트 뒤에 따로 실린다. 쿨타임 · 사용 경험치 · 증폭은 쓰지 않는다 */
+      copy?: number;
+      /** 실용신양 — 카드마다 더한 경험치 */
+      expGains?: Array<{ animal: Animal; amount: number }>;
+      /** 디자인어 — 대상이 쌓아 둔 증폭(%p)이 깎인 양 */
       oppMultiplierCut?: number;
-      // 카드 강화 — 디자인어 Lv.Max: 상대 기술 효과에 건 나눗셈(÷10)
-      oppDivisor?: number;
-      // 카드 강화 — 이번 기술의 효과가 상대 디자인어 때문에 이 수로 나뉘었다(반올림)
-      divisorUsed?: number;
-      // 카드 강화 — 디자인어 Lv.Max: 위 나눗셈이 이어지는 상대 차례 수(쌓이면 최대 5)
-      oppDivisorTurns?: number;
-      // 카드 강화 — Lv.Max의 별도 배수(×2 이상일 때만). 효과량에는 이미 곱해져 있다
-      overMultiplier?: number;
-      // 카드 강화 — 실용신양 Lv.6+: 쿨타임을 줄인 내 카드들(before → after, after 0이면 다시 쓸 수 있다). Max는 두 장
+      /** 이 기술의 효과가 약화로 줄었다(%) · 효과 반감에 걸려 절반이 됐다 */
+      weakUsed?: number;
+      halvedUsed?: true;
+      /** 쿨타임을 줄인 내 카드들(before → after, after 0이면 다시 쓸 수 있다) */
       cooldownCuts?: Array<{ animal: Animal; before: number; after: number }>;
-      // 카드 강화 — 상표토끼 Lv.6+: 남은 턴을 줄인 내 부정한 효과(after 0이면 사라졌다)
-      cleanse?: { kind: 'bleed' | 'divisor'; before: number; after: number };
-      // 카드 강화 — 상표토끼 지속 회복 · 특허랑이 출혈(상대에게): 더한 턴 수와 한 턴의 양(카드 수치의 50%)
+      /** 상표토끼 — 남은 턴을 줄이거나 없앤 내 나쁜 효과(after 0이면 사라졌다) */
+      cleanse?: Array<{ kind: BadStatus; before: number; after: number }>;
+      // 카드 강화 — 상표토끼 지속 회복 · 특허랑이 출혈(상대에게): 더한 턴 수와 한 턴의 양
       regenAdded?: { turns: number; amount: number };
       bleedAdded?: { turns: number; amount: number };
       // 카드 강화 — 이번 효과의 회복이 상대 특허랑이의 "회복 효율 −N%"로 줄었다(N)
       healCutUsed?: number;
-      // 카드 강화 — 특허랑이 Lv.6+: 상대에게 건 회복 효율 감소(N%, 상대의 다음 1턴)
+      // 카드 강화 — 특허랑이: 상대에게 건 회복 효율 감소(N%, 상대의 다음 1턴)
       healCutAdded?: { pct: number; turns: number };
       // 도토리 카드 — 특허랑이가 상대에게 건 보호막 획득 감소(N%, 상대의 다음 1턴) · 이번 효과의 보호막이 그것으로 줄었다(N)
       shieldCutAdded?: { pct: number; turns: number };
       shieldCutUsed?: number;
-      // 카드 강화 — 특허랑이 Lv.Max: 상대의 이로운 효과를 걷어냈다(걷기 전 값 — 지속 회복 턴 · 배율 · 다음 턴 추가 뽑기)
-      purged?: { regenTurns: number; multiplier: number; extraDraws: number };
-      // 카드 강화 — 디자인어 Lv.Max: 나에게 건 기술 회피(N%, 내 다음 차례까지)
-      evadeAdded?: number;
-      // 카드 강화 — 대상(상대)이 디자인어 Lv.Max의 회피로 이 기술을 피했다 — 상대에게 거는 것은 하나도 들지 않았다
+      // 카드 강화 — 대상이 이 기술을 피했다(상대에게 거는 것은 하나도 들지 않았다). 특허랑이는 **모든 타**를 피했을 때
       evaded?: true;
       // 카드 강화 — 이 효과를 적용한 직후의 지속 효과 묶음(화면이 연출 순간에 이 값으로 체력창 아이콘을 바꾼다)
       status?: EnhanceStatus;
@@ -290,7 +313,10 @@ export type GameEvent =
   | {
       type: 'enhanceTick';
       team: SideId;
-      kind: 'bleed' | 'regen';
+      /** 'spring' 생명의 샘 · 'absorb' 피해 흡수 — 차례가 **시작될 때** 드는 회복 */
+      kind: 'bleed' | 'regen' | 'spring' | 'absorb';
+      /** 흡혈 — 이 출혈을 건 사람이 회복한 양(hpAfter에 이미 들어 있다) */
+      drain?: { side: SideId; amount: number };
       amount: number;
       turnsLeft: number;
       // 지속 회복이 상대 특허랑이의 "회복 효율 −N%"로 줄었다(N)
@@ -303,6 +329,12 @@ export type GameEvent =
       shieldAdded?: number;
       rescue?: AcornRescue[];
     }
+  // 스킬 트리(server/engine/growth.ts) — 카드의 레벨이 올라 고를 것이 생겼다(kind) · Max 뒤로 토큰만 받았다('token'). opened는 이때 카드가 열렸다
+  | { type: 'growth'; team: SideId; animal: Animal; level: number; kind: TreeKind | 'token'; opened?: true }
+  // 하나를 골랐다 — rank는 고른 뒤의 단계, granted는 함께 받은 효과(없으면 쓸모없는 희귀), auto는 서버가 대신 골랐다
+  | { type: 'growthPicked'; team: SideId; animal: Animal; id: TreeCardId; rank: number; granted?: TreeCardId; auto?: true }
+  // 토큰을 썼다 — 후보를 모두 새로 뽑았다 · 기본 능력을 조금 올렸다
+  | { type: 'growthToken'; team: SideId; animal: Animal; use: 'reroll' | 'boost' }
   // 도토리 축제 — 도토리 카드 고르기가 열렸다(모든 사람이 같은 단계 · 사람마다 후보 셋 — state.enhance.acorn.offer)
   | { type: 'acornOffer'; no: number; tier: AcornTier }
   // 도토리 카드 하나를 골랐다(auto = 시간초과로 대신 골랐다 · closed = 이 고르기로 모두 끝나 판이 다시 흐른다)

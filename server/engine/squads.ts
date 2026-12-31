@@ -1,4 +1,5 @@
 import { LOSE_HP, activeSides, cloneEnhanceStatus, losesAtZero, squadGaugeOf, squadOf, startHpOf, winsByReach } from 'shared';
+import { resetStatus } from './enhance/status';
 import type { FinishReason, GameEvent, GameState, SideId, SquadId, SquadState } from 'shared';
 import type { RNG } from './places';
 import { avenge, newOrderForRound, restLengthOf, takeGaugeCharge, wakeUp } from './squadCards';
@@ -41,16 +42,7 @@ export function attachSquads(state: GameState, members: ReadonlyArray<{ side: Si
 /** 쓰러지거나 채운 사람 — 체력은 시작값으로, 걸려 있던 지속 효과는 모두 지운다. 경험치 · 레벨 · 쿨타임 · 대기 배율은 그대로다. */
 function revive(state: GameState, side: SideId): void {
   state.teams[side].hp = startHpOf(state.settings);
-  const enh = state.enhance;
-  if (!enh) return;
-  enh.bleed[side] = { turns: 0, amount: 0 };
-  enh.regen[side] = { turns: 0, amount: 0 };
-  enh.healCut[side] = { turns: 0, pct: 0 };
-  enh.divisors[side] = 1;
-  enh.divisorTurns[side] = 0;
-  if (enh.shieldCut) enh.shieldCut[side] = { turns: 0, pct: 0 };
-  if (enh.evade) enh.evade[side] = 0;
-  if (enh.shield) enh.shield[side] = 0;
+  if (state.enhance) resetStatus(state, side);
 }
 
 const MEMBER_REASON: Record<NonNullable<SquadState['finish']>['reason'], FinishReason> = { full: 'win', wiped: 'out', forfeit: 'forfeit', last: 'last' };

@@ -6,6 +6,8 @@ export * from './sides';
 export * from './emotes';
 export * from './enhance';
 export * from './acorn';
+export * from './skillTree';
+export * from './skillPower';
 export * from './finisher';
 export * from './drawPlan';
 export * from './timeline';

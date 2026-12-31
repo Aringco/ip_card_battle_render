@@ -1,6 +1,6 @@
 import type { Animal, GameState, SideId, SquadId } from './types';
 import { MAX_TURN } from './constants';
-import { enhanceMermaidOppDivide } from './enhance';
+import { mermaidPlan } from './skillPower';
 
 /**
  * 이 판의 턴 상한 — 평소에는 MAX_TURN(20)이다.
@@ -65,19 +65,19 @@ export function nextActiveSide(state: GameState, from: SideId): SideId | null {
 }
 
 /**
- * 개인전에서 이 기술을 쓰려면 상대를 골라야 하는가 — 특허랑이는 언제나, 디자인어는 **강화 방에서 Lv.6부터**(상대 배율 −N ·
- * Lv.9부터 상대 효과 ÷N이 붙는다 — 2026-10-30, 개인전 강화). 팀전은 상대가 하나뿐이라 언제나 false다.
+ * 개인전에서 이 기술을 쓰려면 상대를 골라야 하는가 — 특허랑이는 언제나, 강화 판의 디자인어는 **상대에게 드는 효과를 고른 뒤부터**(약화 · 빈틈 ·
+ * 봉인 …, 직전에 쓴 특허랑이를 복제할 때도 — mermaidPlan의 hostile). 팀전은 상대가 하나뿐이라 언제나 false다.
  * 서버(gameEngine.processIndividualSkill — 대상 없으면 무시)와 화면(상대 고르기 창)이 같은 판정을 써야 한다.
  */
-export function needsTarget(state: Pick<GameState, 'mode' | 'enhance'>, animal: Animal, level: number): boolean {
+export function needsTarget(state: GameState, animal: Animal, side: SideId): boolean {
   if (state.mode !== 'individual') return false;
   if (animal === 'tiger') return true;
-  return animal === 'mermaid' && !!state.enhance && enhanceMermaidOppDivide(level) > 1;
+  return animal === 'mermaid' && !!state.enhance && mermaidPlan(state, side).hostile;
 }
 
-/** 이 기술이 고르게 하는 것 — 강화전 팀전: 실용신양 · 상표토끼 · 디자인어는 아군, 특허랑이 · Lv.6+ 디자인어는 상대. 그 밖의 판은 needsTarget 그대로 */
-export function targetSpec(state: Pick<GameState, 'mode' | 'enhance' | 'squads'>, animal: Animal, level: number): { ally: boolean; enemy: boolean } {
-  return { ally: !!state.squads && animal !== 'tiger', enemy: needsTarget(state, animal, level) };
+/** 이 기술이 고르게 하는 것 — 강화전 팀전: 실용신양 · 상표토끼 · 디자인어는 아군, 상대에게 드는 기술은 상대. 그 밖의 판은 needsTarget 그대로 */
+export function targetSpec(state: GameState, animal: Animal, side: SideId): { ally: boolean; enemy: boolean } {
+  return { ally: !!state.squads && animal !== 'tiger', enemy: needsTarget(state, animal, side) };
 }
 
 /**

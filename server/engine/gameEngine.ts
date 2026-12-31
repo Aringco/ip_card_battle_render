@@ -3,7 +3,7 @@ import type { Animal, GameEvent, GameState, Place, SideId } from 'shared';
 import { drawCard } from './drawCard';
 import { advanceTurn, checkKnockout, finishTurn, initGame, judgeHp } from './turnManager';
 import { forfeitRank, resolveRanks } from './ranking';
-import { applySkillChoice, applyPass, eligibleAnimals, levelOf, randomEligibleSkill } from './skills';
+import { applyEnhanceSkill, applySkillChoice, applyPass, eligibleAnimals, levelOf, randomEligibleSkill } from './skills';
 import { randomPlace } from './places';
 import { acornOfferOpen, autoPickAcorns, dropFromAcornOffer, pickAcorn, rerollAcorn } from './acorn';
 import type { RNG } from './places';
@@ -58,14 +58,17 @@ export function processSkillChoice(
   target?: SideId,
   // 강화전 팀전 — 이로운 효과를 받을 아군(생략하면 나 자신)
   ally?: SideId,
+  rng: RNG = Math.random,
+  // 디자인어의 봉인 — 쿨타임을 늘릴 상대 카드(생략하면 엔진이 고른다)
+  seal?: Animal,
 ): { state: GameState; events: GameEvent[] } {
   if (state.phase !== 'playing' || state.pendingChoice === null) return { state, events: [] };
   if (acornOfferOpen(state)) return { state, events: [] };
   // 레벨이 0이거나 쿨타임 중인 카드면 무시한다 — 둘 다 eligibleAnimals 한 곳이 판정한다.
   if (!eligibleAnimals(state, state.pendingChoice).includes(animal)) return { state, events: [] };
-  if (state.mode === 'individual') return processIndividualSkill(state, animal, target, ally);
+  if (state.mode === 'individual') return processIndividualSkill(state, animal, target, ally, rng, seal);
 
-  if (state.enhance) return processEnhanceSkill(state, animal);
+  if (state.enhance) return processEnhanceSkill(state, animal, rng);
 
   const team = state.pendingChoice;
   const events: GameEvent[] = [];
@@ -81,9 +84,9 @@ export function processSkillChoice(
  * 개인전(processIndividualSkill)과 같은 모양이다: 기술마다 승패를 보고, 남은 장수가 있고 쓸 카드가 남았으면
  * **pendingChoice를 세워 둔 채** 기다린다. 쓴 카드는 쿨타임이 서므로 같은 카드를 한 차례에 두 번 쓸 수 없다.
  */
-function processEnhanceSkill(state: GameState, animal: Animal): { state: GameState; events: GameEvent[] } {
+function processEnhanceSkill(state: GameState, animal: Animal, rng: RNG): { state: GameState; events: GameEvent[] } {
   const team = state.pendingChoice!;
-  const events: GameEvent[] = [applySkillChoice(state, team, animal)];
+  const events: GameEvent[] = applyEnhanceSkill(state, team, animal, undefined, rng);
   events.push(...checkKnockout(state));
   if (state.phase !== 'playing') return { state, events };
 
@@ -107,13 +110,15 @@ function processEnhanceSkill(state: GameState, animal: Animal): { state: GameSta
 function processIndividualSkill(
   state: GameState,
   animal: Animal,
-  target?: SideId,
-  ally?: SideId,
+  target: SideId | undefined,
+  ally: SideId | undefined,
+  rng: RNG,
+  seal?: Animal,
 ): { state: GameState; events: GameEvent[] } {
   const team = state.pendingChoice!;
-  const spec = targetSpec(state, animal, levelOf(state, team, animal));
+  const spec = targetSpec(state, animal, team);
 
-  // 특허랑이(강화 방은 Lv.6+ 디자인어도 — needsTarget)는 대상이 필요하다 — 순위가 정해지지 않은 다른 사람이어야 한다. 아니면 무시(이벤트 없음).
+  // 특허랑이(강화 방은 상대에게 드는 효과를 고른 디자인어도 — needsTarget)는 대상이 필요하다 — 순위가 정해지지 않은 다른 사람이어야 한다. 아니면 무시(이벤트 없음).
   let victim: SideId | undefined;
   // 강화전 팀전에서 적이 모두 쉬고 있으면 디자인어는 상대 없이 아군 몫만 든다(특허랑이는 canUseSkill이 막는다).
   const foes = opponentsOf(state, team);
@@ -124,7 +129,9 @@ function processIndividualSkill(
   const friend = spec.ally ? (ally ?? team) : team;
   if (friend !== team && !alliesOf(state, team).includes(friend)) return { state, events: [] };
 
-  const events: GameEvent[] = [applySkillChoice(state, team, animal, victim, undefined, friend)];
+  const events: GameEvent[] = state.enhance
+    ? applyEnhanceSkill(state, team, animal, victim, rng, { ally: friend, seal })
+    : [applySkillChoice(state, team, animal, victim)];
   events.push(...resolveRanks(state, down => (down === team ? victim : team)));
   if (state.phase !== 'playing') return { state, events };
 

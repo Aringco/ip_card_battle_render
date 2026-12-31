@@ -24,7 +24,7 @@ export function squadGaugeOf(settings: Pick<GameSettings, 'winMode'>, size: numb
   return { gauge: Math.ceil(max / 2), gaugeMax: max };
 }
 
-/** 강화전 팀전의 기본 목표 점수(= 시작 체력 600 · 화면의 "체력" 1200) — 방을 팀전으로 바꿀 때 강화 기본값(1600)이면 이 값으로 바꾼다(2026-12-08) */
+/** 강화전 팀전의 시작 체력(화면의 "체력" 1200) — 스킬 트리의 피해에 맞춘 값은 아직 정하지 않았다(SKILL_TREE_CONCEPT.md §12-9) */
 export const SQUAD_TARGET_SCORE = 600;
 
 /** 팀 순서(같은 팀이 연달아)의 후공 보상 배율 — 시뮬레이션으로 맞춘다(설계서 §6 · §12). 1.5이면 뒤 팀이 56%(체력 1200이면 60%)로 유리했다 — 0.5에서 4:4 · 2:2 · 2:2:2:2 모두 50% 안팎 */
