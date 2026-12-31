@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Animal, ClientGameState, EnhanceCardTier, SideId } from 'shared';
-import { ENHANCE_PROMOTIONS, cardOpen, enhanceCardTier, enhanceLevelLabel, enhanceMaxLevel } from 'shared';
+import { ENHANCE_PROMOTIONS, cardOpen, enhanceCardTier, enhanceLevelLabel, enhanceMaxLevel, expProgressFor } from 'shared';
 import { cooldownOf, cooldownShownOf, enhanceEffectParts, finishingMove, previewSkill } from '@/lib/skills';
 import { SKILL_TITLE, SKILL_COLOR, describeEnhanceSkill, describeEnhanceSkillShort, describeSkill, describeSkillShort } from '@/lib/skillInfo';
 import { skillDetailLines } from '@/lib/skillDetail';
@@ -545,8 +545,8 @@ export function SkillChoiceBar({
   // 보는 사람이 바뀌면(상대 정보 카드 미리보기 · 관전 교대) 바뀐 그 상태로 곧바로 그린다 — 예전에는 바뀔 때마다 쿨타임 카드가 모두
   // 다시 뒤집혔다(2026-11-29 요청). 렌더 중에 고치는 ref지만 같은 입력에는 같은 결과라(멱등) 다시 그려도 어긋나지 않는다.
   // 뒤집기 클래스는 FLIP_MS 동안만 단다(뒷면으로: 0.62초 지연 + 0.7초) — 지난 뒤에는 클래스 없이 같은 모양(뒷면은 .skill-cool-back[data-static]).
-  const flips = useRef<{ team: SideId; cooling: Partial<Record<Animal, boolean>>; at: Partial<Record<Animal, { kind: 'back' | 'front'; t: number }>> }>({ team, cooling: {}, at: {} });
-  if (flips.current.team !== team) flips.current = { team, cooling: {}, at: {} };
+  const flips = useRef<{ team: SideId; cooling: Partial<Record<Animal, boolean>>; locked: Partial<Record<Animal, boolean>>; at: Partial<Record<Animal, { kind: 'back' | 'front'; t: number; unlock?: boolean }>> }>({ team, cooling: {}, locked: {}, at: {} });
+  if (flips.current.team !== team) flips.current = { team, cooling: {}, locked: {}, at: {} };
 
   // 예전엔 이 팀의 첫 행동이 해금된 그 순간에만(평생 1회) 손가락 가이드를 보여줬는데,
   // 그 순간을 놓치면 다시 볼 방법이 없었다. 이제는 행동을 고를 수 있는 턴마다 매번
@@ -597,15 +597,21 @@ export function SkillChoiceBar({
       {ANIMAL_ORDER.map((animal, i) => {
         const preview = previews[i];
         const cooling = cooldownOf(gameState, team, animal);
+        // 잠긴 카드(스킬 트리 — 첫 레벨업에 열린다)도 뒷면이다. 화면에 보이는 레벨로 가른다 — 서버의 opened는 짝이 날아오기 전에 먼저 켜진다.
+        // ⚠️ 경험치를 빼앗는 카드(전리품)를 넣으면 레벨이 다시 1이 될 수 있다 — 그때는 "열린 적이 있다"를 따로 가려야 한다
+        const locked = !cardOpen(gameState, team, animal) || (enhance && gameState.settings.cardUnlock === 'exp' && preview.level < 2);
+        const covered = cooling > 0 || locked;
         const f = flips.current;
         const was = f.cooling[animal];
-        if (was !== undefined && was !== cooling > 0) f.at[animal] = { kind: cooling > 0 ? 'back' : 'front', t: performance.now() };
-        f.cooling[animal] = cooling > 0;
+        if (was !== undefined && was !== covered) f.at[animal] = { kind: covered ? 'back' : 'front', t: performance.now(), unlock: !covered && f.locked[animal] };
+        f.cooling[animal] = covered;
+        f.locked[animal] = locked;
         const tr = f.at[animal];
         const flip = tr && performance.now() - tr.t < FLIP_MS ? tr.kind : null;
-        // 쿨타임이 끝난 카드 — 앞면으로 되뒤집기(뒷면은 그 절반 동안만 보인다)
-        const uncooled = cooling === 0 && flip === 'front';
-        const locked = !cardOpen(gameState, team, animal);
+        // 쿨타임이 끝났거나 막 열린 카드 — 앞면으로 되뒤집기(뒷면은 그 절반 동안만 보인다)
+        const uncooled = !covered && flip === 'front';
+        const progress = expProgressFor(enhance, animal, gameState.teams[team].exp[animal]);
+        const lockBack = locked || (uncooled && !!tr?.unlock);
         const eligible = preview.level > 0 && cooling === 0 && !locked;
         const clickable = interactive && eligible && open(animal);
         const desc = enhance ? describeEnhanceSkill(gameState, team, animal) : describeSkill(animal, preview.level);
@@ -621,7 +627,7 @@ export function SkillChoiceBar({
         if (!enhance && animal === 'mermaid') effectParts.push(`다음 행동 ×${preview.multiplierAfter}`);
         const effectLabel = cooling > 0
             ? coolingLabel(cooldownShownOf(gameState, team, animal))
-            : eligible ? effectParts.join('\n') : locked ? '🔒 잠김\nLv.2부터' : '레벨 부족';
+            : eligible ? effectParts.join('\n') : '레벨 부족';
         // 강화 단계 0~1 — 카드의 밝은 그라데이션과 무지개 홀로가 이 값을 따라 짙어진다(globals.css의 .enh-*)
         const enhStep = enhance ? (preview.level - 1) / (enhanceMaxLevel(animal) - 1) : 0;
         // 등급 — 테두리 색과 홀로 겹이 이것으로 갈린다(강화 판이 아니면 null)
@@ -644,7 +650,7 @@ export function SkillChoiceBar({
             tapFocus={tapFocus}
             focused={focus === animal}
             onHover={tipFor(animal)}
-            className={`relative h-full ${flip === 'back' && cooling > 0 ? 'holo-flip-back' : uncooled ? 'holo-flip-front' : ''} ${demoAllowed === null && finishingMove(gameState, team, animal).finishes ? `skill-card-lethal${gameState.squads && animal === 'rabbit' ? ' skill-card-reach' : ''}` : ''}`}
+            className={`relative h-full ${flip === 'back' && covered ? 'holo-flip-back' : uncooled ? 'holo-flip-front' : ''} ${demoAllowed === null && finishingMove(gameState, team, animal).finishes ? `skill-card-lethal${gameState.squads && animal === 'rabbit' ? ' skill-card-reach' : ''}` : ''}`}
           >
             <button
               onFocus={!tapFocus ? e => { if (e.currentTarget.matches(':focus-visible')) setTip({ animal, el: e.currentTarget.closest('.holo-cell') as HTMLElement }); } : undefined}
@@ -703,7 +709,14 @@ export function SkillChoiceBar({
               <div className={`${TIER_HOLO[tier]} play-frame-inset absolute ${cooling > 0 || !eligible || !open(animal) ? 'enh-cooling' : ''}`} aria-hidden />
               <div className="skill-choice-dim play-frame-inset absolute" />
               {/* 쿨타임 — 카드 전체(.holo-cell)가 뒷면으로 뒤집히고 남은 턴은 뒷면에 쓴다. 끝나면 다시 앞면으로(2026-11-08 요청) */}
-              {(cooling > 0 || uncooled) && (() => {
+              {lockBack ? (
+                <div className="skill-cool-back" data-lock data-leaving={uncooled || undefined} data-static={!uncooled || undefined} aria-label={`${SKILL_TITLE[animal]} 잠김`}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={`/howto/face_${animal}.webp`} alt="" className="skill-cool-icon" />
+                  <b className="skill-cool-turns tabular-nums">{uncooled ? '열림!' : `🔒 ${progress.inLevel}/${progress.need}`}</b>
+                  <span className="skill-cool-sub">{SKILL_TITLE[animal]}{uncooled ? '' : ' · 경험치를 채우면 열려요'}</span>
+                </div>
+              ) : (cooling > 0 || uncooled) && (() => {
                 const shown = cooling > 0 ? cooldownShownOf(gameState, team, animal) : 0;
                 return (
                   <div className="skill-cool-back" data-leaving={uncooled || undefined} data-static={(cooling > 0 && flip !== 'back') || undefined} aria-hidden>

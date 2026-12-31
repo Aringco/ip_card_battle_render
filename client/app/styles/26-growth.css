@@ -124,3 +124,7 @@ html[data-finishing] :is(.growth-panel, .growth-fab) { visibility: hidden; }
   .growth-tab { flex: none; width: 32px; height: 32px; }
   .growth-title span { font-size: 11.5px; }
 }
+/* 잠긴 기술 카드의 뒷면(SkillChoiceBar — 쿨타임 뒷면과 같은 틀) — 얼굴 · 채운 경험치 · 이름 */
+.skill-cool-back[data-lock] .skill-cool-icon { opacity: 0.85; }
+.skill-cool-back[data-lock] .skill-cool-turns { font-size: calc(var(--deco, 40px) * 0.75); white-space: nowrap; }
+.skill-cool-back[data-lock] .skill-cool-sub { max-width: 90%; text-align: center; word-break: keep-all; line-height: 1.35; }
