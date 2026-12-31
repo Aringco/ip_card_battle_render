@@ -36,7 +36,7 @@ import {
   SQUAD_SIZE_MAX,
   squadOf,
 } from 'shared';
-import { BOT_LEVEL_LABEL, DEFAULT_BOT_LEVEL, ENHANCE_SETTINGS, ORDER_ROULETTE_MS, SQUAD_TARGET_SCORE, isBotLevel } from 'shared';
+import { BOT_LEVEL_LABEL, DEFAULT_BOT_LEVEL, ORDER_ROULETTE_MS, isBotLevel } from 'shared';
 import type { BotLevel } from 'shared';
 import { serializeEvents, serializeState } from '../serializer';
 import { isDemoRequest } from '../demo/trigger';
@@ -306,7 +306,7 @@ export class Room {
     const isRoomCreator = this.players.size === 0;
     if (isRoomCreator) {
       this.mode = mode === 'individual' ? 'individual' : 'team';
-      // 개인전 '강화' 방 — 규칙은 혼자 놀기 카드 강화의 것(기본값 ENHANCE_SETTINGS · 목표 점수 상한 2500)이다
+      // 개인전 '강화' 방 — 규칙은 혼자 놀기 카드 강화의 것(기본값 ENHANCE_SETTINGS · 체력은 정해진 값)이다
       this.enhance = this.mode === 'individual' && enhance;
       if (this.enhance) this.settings = clampEnhanceSettings(settings);
       else if (settings) this.settings = clampSettings(settings);
@@ -503,9 +503,7 @@ export class Room {
   private setSquadPlay(on: boolean): void {
     if (on === (this.squads !== null)) return;
     this.squads = on ? new SquadSeats() : null;
-    // 기본 체력이 팀전과 개인전이 다르다(SQUAD_TARGET_SCORE) — 방장이 기본값 그대로 두었을 때만 갈아 끼운다
-    const [from, to] = on ? [ENHANCE_SETTINGS.targetScore, SQUAD_TARGET_SCORE] : [SQUAD_TARGET_SCORE, ENHANCE_SETTINGS.targetScore];
-    if (this.settings.targetScore === from) this.settings = clampEnhanceSettings({ ...this.settings, targetScore: to });
+    this.settings = clampEnhanceSettings(this.settings, on); // 체력이 팀전과 개인전이 다르다(SQUAD_TARGET_SCORE)
     for (const id of this.teamPlayerIds[PLAYER_SEAT]) this.squads?.sit(id);
     this.pushSystem(on ? '팀전 방으로 바꿨어요' : '개인전 방으로 바꿨어요');
     this.broadcastLobbyState();
@@ -640,7 +638,7 @@ export class Room {
     // 카드 강화 판은 시연 이름 짝이 들어와도 시연이 아니다(시연 대본은 일반 규칙 위에 짜여 있다) — 그래서 먼저 가른다.
     if (enhance) {
       this.enhance = true;
-      this.settings = clampEnhanceSettings(settings); // 목표 점수 상한 2500(shared/enhance.ts)
+      this.settings = clampEnhanceSettings(settings);
     } else if (isDemoRequest(nickname, teamName)) {
       this.demo = new DemoDirector();
       // 시연 규칙은 진행자가 로비에 무엇을 넣었든 프리셋으로 덮어쓴다 — 이유 셋(선공·
@@ -815,8 +813,8 @@ export class Room {
   updateSettings(playerId: string, settings: Partial<GameSettings>): void {
     if (!this.requireHost(playerId)) return;
     const next = { ...this.settings, ...settings };
-    // 강화 방은 그 판의 범위로 자른다 — 일반 범위로 자르면 목표 점수가 500에서 잘린다
-    this.settings = this.enhance ? clampEnhanceSettings(next) : clampSettings(next);
+    // 강화 방의 체력은 고르지 않는다 — 무엇을 보내도 정해진 값으로 덮어쓴다
+    this.settings = this.enhance ? clampEnhanceSettings(next, this.squads !== null) : clampSettings(next);
     this.pushSystem('방장이 게임 규칙을 바꿨어요');
     this.broadcastLobbyState();
   }

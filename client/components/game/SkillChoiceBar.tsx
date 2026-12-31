@@ -3,8 +3,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Animal, ClientGameState, EnhanceCardTier, SideId } from 'shared';
-import { ENHANCE_GOLD_FROM, ENHANCE_MAX_LEVEL, ENHANCE_SILVER_FROM, enhanceCardTier, enhanceLevelLabel } from 'shared';
-import { cooldownOf, cooldownShownOf, finishingMove, previewSkill } from '@/lib/skills';
+import { ENHANCE_PROMOTIONS, cardOpen, enhanceCardTier, enhanceLevelLabel, enhanceMaxLevel } from 'shared';
+import { cooldownOf, cooldownShownOf, enhanceEffectParts, finishingMove, previewSkill } from '@/lib/skills';
 import { SKILL_TITLE, SKILL_COLOR, describeEnhanceSkill, describeEnhanceSkillShort, describeSkill, describeSkillShort } from '@/lib/skillInfo';
 import { skillDetailLines } from '@/lib/skillDetail';
 import { useGuideEnabled } from '@/lib/guideSettings';
@@ -199,7 +199,7 @@ function coolingLabel(shown: number): string {
 }
 
 /** 레벨이 오른 순간 한 번 — key가 바뀔 때마다 처음부터 다시 터진다. 클릭은 가로채지 않는다. */
-function LevelUpBurst({ level }: { level: number }) {
+function LevelUpBurst({ label }: { label: string }) {
   return (
     <span className="enh-burst" aria-hidden>
       <span className="enh-burst-ring" />
@@ -216,7 +216,7 @@ function LevelUpBurst({ level }: { level: number }) {
           }}
         />
       ))}
-      <span className="enh-burst-text skill-outline-text">{level >= ENHANCE_MAX_LEVEL ? 'Lv.Max!' : `Lv.${level}!`}</span>
+      <span className="enh-burst-text skill-outline-text">Lv.{label}!</span>
     </span>
   );
 }
@@ -295,7 +295,7 @@ function promoPieceColor(tier: EnhanceCardTier, k: number): string {
  * 그 빛이 **아래부터 걷히며** 새 등급의 카드가 드러난다(globals.css의 .enh-promo — 빛나는 경계선이 걷히는 자리를 따라 올라간다).
  * 아래 카드는 이미 새 등급으로 그려져 있다(레벨이 오른 그 렌더에 등급도 바뀐다) — 이 층은 그것을 덮었다 걷을 뿐이다.
  */
-function PromotionBurst({ tier, level }: { tier: EnhanceCardTier; level: number }) {
+function PromotionBurst({ tier, label }: { tier: EnhanceCardTier; label: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   // ① 카드(칸) 자체가 승격하는 동안 1.1배로 커졌다 돌아온다(강조) ② 카드 둘레로 새 등급 색의 빛이 번지며 색이 바뀐다.
   // ⚠️ 칸의 transform · filter는 hover(globals.css .holo-cell)가, translate · rotate는 내려찍기(SkillQuake)가 쓴다 — 그래서 확대는
@@ -400,7 +400,7 @@ function PromotionBurst({ tier, level }: { tier: EnhanceCardTier; level: number 
       ))}
       <span className="enh-promo-text skill-outline-text">
         <span className="enh-promo-title">승격!</span>
-        <span className="enh-promo-lv">{level >= ENHANCE_MAX_LEVEL ? 'Lv.Max' : `Lv.${level}`}</span>
+        <span className="enh-promo-lv">Lv.{label}</span>
       </span>
     </span>
   );
@@ -440,8 +440,8 @@ function useLevelUpBursts(enabled: boolean, team: SideId, levels: number[]): Car
     setBursts(b =>
       b.map((x, i) => {
         if (levels[i] <= before.levels[i]) return x;
-        const from = enhanceCardTier(before.levels[i]);
-        const to = enhanceCardTier(levels[i]);
+        const from = enhanceCardTier(ANIMAL_ORDER[i], before.levels[i]);
+        const to = enhanceCardTier(ANIMAL_ORDER[i], levels[i]);
         if (to === from) return { n: x.n + 1, promo: null, hold: null };
         const n = x.n + 1;
         // 빛이 다 덮은 뒤 새 등급으로 — 그사이 또 오르면(n이 바뀜) 그쪽이 다시 정한다
@@ -453,7 +453,7 @@ function useLevelUpBursts(enabled: boolean, team: SideId, levels: number[]): Car
     );
     // 효과음은 한 번에 하나 — 여러 장이 함께 올라도 겹쳐 울리지 않게, 그중 하나라도 승격이면 승격 소리(promotion.mp3), 아니면 레벨업(level_up.mp3)
     // 레벨업은 받은 소리의 앞 1초만 쓴다(2026-10-31 — scripts/trimSound.mjs로 자른 파일, 원본은 assets-src/sounds). 잘린 끝은 0.15초 동안 줄인다.
-    const promoted = levels.some((l, i) => l > before.levels[i] && enhanceCardTier(l) !== enhanceCardTier(before.levels[i]));
+    const promoted = levels.some((l, i) => l > before.levels[i] && enhanceCardTier(ANIMAL_ORDER[i], l) !== enhanceCardTier(ANIMAL_ORDER[i], before.levels[i]));
     if (promoted) playRandomSound('promotion');
     else playRandomSound('level_up', 1, 1, undefined, 150);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -462,15 +462,15 @@ function useLevelUpBursts(enabled: boolean, team: SideId, levels: number[]): Car
 }
 
 /**
- * 강화 판 제목("[실용신양] Lv.Max ×3")의 폭(em) — 레벨 · 배수 글자는 제목보다 작게(.enh-title-lv · .enh-title-over 0.82em) 그리므로 그만큼 줄여 더한다.
+ * 강화 판 제목("[실용신양] Lv.Max")의 폭(em) — 레벨 글자는 제목보다 작게(.enh-title-lv 0.82em) 그리므로 그만큼 줄여 더한다.
  * CSS가 `가용폭 ÷ 이 값`으로 제목 크기의 상한을 정해, 한 줄이 카드 폭을 넘지 않는다.
  */
-function titleEmVar(title: string, level: number, over: number): React.CSSProperties {
-  const tail = ` Lv.${enhanceLevelLabel(level)}${over > 1 ? ` ×${over}` : ''}`;
+function titleEmVar(title: string, label: string): React.CSSProperties {
+  const tail = ` Lv.${label}`;
   return { ['--title-em' as string]: (maxLineEm(`[${title}]`) + maxLineEm(tail) * 0.82).toFixed(2) };
 }
 
-/** 등급 안에서의 세기 — 0 = 그 등급의 첫 레벨 … 1 = 마지막 레벨. 금빛(--gold, Lv.8~10) · 은빛(--silver, Lv.4~7) 홀로의 짙기 · 속도가 이 값을 따른다. */
+/** 등급 안에서의 세기 — 0 = 그 등급의 첫 레벨 … 1 = 마지막 레벨. 금빛(--gold) · 은빛(--silver) 홀로의 짙기 · 속도가 이 값을 따른다. */
 function tierStep(level: number, from: number, to: number): number {
   return Math.min(1, Math.max(0, (level - from) / (to - from)));
 }
@@ -605,49 +605,29 @@ export function SkillChoiceBar({
         const flip = tr && performance.now() - tr.t < FLIP_MS ? tr.kind : null;
         // 쿨타임이 끝난 카드 — 앞면으로 되뒤집기(뒷면은 그 절반 동안만 보인다)
         const uncooled = cooling === 0 && flip === 'front';
-        const eligible = preview.level > 0 && cooling === 0;
+        const locked = !cardOpen(gameState, team, animal);
+        const eligible = preview.level > 0 && cooling === 0 && !locked;
         const clickable = interactive && eligible && open(animal);
-        const desc = enhance ? describeEnhanceSkill(animal, preview.level) : describeSkill(animal, preview.level);
+        const desc = enhance ? describeEnhanceSkill(gameState, team, animal) : describeSkill(animal, preview.level);
         // 특허랑이처럼 효과가 둘 이상인 행동은 문구가 그냥 이어 붙어 "체력 +4상대 체력 -4"처럼
         // 읽히므로, 각 효과를 조각으로 모아 **줄을 바꿔** 한 줄에 하나씩 둔다(요청 — 줄 끝의 쉼표는
         // 2026-10-30 요청으로 뺐다). 한 줄로 이으면 "내 체력 +1, 상대 체력 -1"이 카드 폭을 넘겨 제멋대로
         // 접혔다 — 어디서 접힐지는 글자 수에 달려 있어 그때그때 달랐다.
         const effectParts: string[] = [];
-        if (preview.extraDraws > 0) effectParts.push(`다음 턴 카드 +${preview.extraDraws}회`);
-        if (preview.myHpDelta > 0) effectParts.push(`내 체력 ${preview.oppHpIsMax ? '최대 ' : ''}+${preview.myHpDelta}`);
-        // 상표토끼의 보호막(회복량의 50% — 체력이 가득 차 회복이 0이어도 생긴다). 따로 드는 효과라 제 줄에 쓴다(2026-12-04 요청)
-        if (preview.shieldAdd) effectParts.push(`보호막 +${preview.shieldAdd}`);
-        if (preview.oppHpDelta < 0) effectParts.push(`상대 체력 ${preview.oppHpIsMax ? '최대 ' : ''}${preview.oppHpDelta}`);
-        if (animal === 'mermaid') effectParts.push(`다음 행동 ×${preview.multiplierAfter}`);
-        // 카드 강화의 덧붙는 효과 — 연출 캡션(useAnimationQueue Pass 1.6)과 같은 문구
-        if (preview.oppMultiplierDivide && preview.oppMultiplierDivide > 1) {
-          effectParts.push(Number.isFinite(preview.oppMultiplierDivide) ? `상대 배율 ÷${preview.oppMultiplierDivide}` : '상대 배율 제거');
-        }
-        if (preview.randomExp) effectParts.push(`무작위 경험치 +${preview.randomExp}`);
-        if (preview.oppDivisor && preview.oppDivisor > 1) effectParts.push(`상대 효과 ÷${preview.oppDivisor}(${preview.oppDivisorTurns}턴)`);
-        // 배율 무관 — 연출 캡션과 같은 문구
-        if (preview.cooldownCut) {
-          const cards = (preview.cooldownCards ?? 1) > 1 ? ` ${preview.cooldownCards}장` : '';
-          effectParts.push(Number.isFinite(preview.cooldownCut) ? `쿨타임 -${preview.cooldownCut}턴${cards}` : `쿨타임 초기화${cards}`);
-        }
-        if (preview.cleanse) effectParts.push(Number.isFinite(preview.cleanse) ? `부정 효과 -${preview.cleanse}턴` : '부정 효과 정화');
-        if (preview.regenTurns) effectParts.push(`지속 회복 +${preview.regenTurns}턴`);
-        if (preview.bleedTurns) effectParts.push(`출혈 +${preview.bleedTurns}턴`);
-        if (preview.evadePct) effectParts.push(`회피 ${preview.evadePct}%`);
-        if (preview.oppHealCut) effectParts.push(preview.oppHealCut >= 100 ? '상대 회복 금지' : `상대 회복 -${preview.oppHealCut}%`);
-        if (preview.purge) effectParts.push('이로운 효과 제거');
-        // 상대 디자인어(Lv.Max)에 걸려 이 카드의 효과가 나뉘어 있다 · 상대 특허랑이에 걸려 회복이 줄어 있다 — 위 숫자는 이미 반영한 값이다
-        if (preview.divisor && preview.divisor > 1) effectParts.push(`(÷${preview.divisor} 적용)`);
-        if (preview.healCut) effectParts.push(`(회복 -${preview.healCut}% 적용)`);
+        if (enhance) effectParts.push(...enhanceEffectParts(preview));
+        else if (preview.extraDraws > 0) effectParts.push(`다음 턴 카드 +${preview.extraDraws}회`);
+        if (!enhance && preview.myHpDelta > 0) effectParts.push(`내 체력 ${preview.oppHpIsMax ? '최대 ' : ''}+${preview.myHpDelta}`);
+        if (!enhance && preview.oppHpDelta < 0) effectParts.push(`상대 체력 ${preview.oppHpIsMax ? '최대 ' : ''}${preview.oppHpDelta}`);
+        if (!enhance && animal === 'mermaid') effectParts.push(`다음 행동 ×${preview.multiplierAfter}`);
         const effectLabel = cooling > 0
             ? coolingLabel(cooldownShownOf(gameState, team, animal))
-            : eligible ? effectParts.join('\n') : '레벨 부족';
+            : eligible ? effectParts.join('\n') : locked ? '🔒 잠김\nLv.2부터' : '레벨 부족';
         // 강화 단계 0~1 — 카드의 밝은 그라데이션과 무지개 홀로가 이 값을 따라 짙어진다(globals.css의 .enh-*)
-        const enhStep = enhance ? (preview.level - 1) / (ENHANCE_MAX_LEVEL - 1) : 0;
+        const enhStep = enhance ? (preview.level - 1) / (enhanceMaxLevel(animal) - 1) : 0;
         // 등급 — 테두리 색과 홀로 겹이 이것으로 갈린다(강화 판이 아니면 null)
         // 승격 직후 잠깐은 옛 등급으로 그린다(빛이 카드를 다 덮을 때까지 — CardBurst.hold)
         // 일반전은 카드 등급이 없으므로 모두 금빛이다(2026-12-04 요청)
-        const tier = enhance ? (bursts[i].hold ?? enhanceCardTier(preview.level)) : 'gold';
+        const tier = enhance ? (bursts[i].hold ?? enhanceCardTier(animal, preview.level)) : 'gold';
 
         // 가이드 손가락이 버튼 위쪽 경계 밖으로 튀어나가는데, 버튼 자체는(모서리를 둥글게
         // 다듬으려고, 특히 맨 왼쪽 sheep은) overflow-hidden이라 그 안에 두면 잘려 보인다
@@ -678,8 +658,8 @@ export function SkillChoiceBar({
                 }
                 setFocus(null);
                 const cell = e.currentTarget.closest('.holo-cell');
-                // 그 카드가 실제로 받는 배율 — 디자인어 배율 × Lv.Max 별도 배수(누른 순간의 값으로 무게를 정해 둔다)
-                const mult = gameState.teams[team].pendingMultiplier * (preview.over ?? 1);
+                // 그 카드가 실제로 내는 힘 — 카드의 힘 × 증폭 × …(누른 순간의 값으로 무게를 정해 둔다)
+                const mult = preview.factors?.total ?? 1;
                 const slam = () => {
                   if (enhance && cell instanceof HTMLElement && cell.isConnected) quake.trigger(cell, quakeStageOf(mult));
                 };
@@ -699,8 +679,8 @@ export function SkillChoiceBar({
                 enhance
                   ? ({
                       ['--enh' as string]: enhStep.toFixed(3),
-                      ['--gold' as string]: tierStep(preview.level, ENHANCE_GOLD_FROM, ENHANCE_MAX_LEVEL - 1).toFixed(3),
-                      ['--silver' as string]: tierStep(preview.level, ENHANCE_SILVER_FROM, ENHANCE_GOLD_FROM - 1).toFixed(3),
+                      ['--gold' as string]: tierStep(preview.level, ENHANCE_PROMOTIONS[animal].gold, enhanceMaxLevel(animal) - 1).toFixed(3),
+                      ['--silver' as string]: tierStep(preview.level, ENHANCE_PROMOTIONS[animal].silver, ENHANCE_PROMOTIONS[animal].gold - 1).toFixed(3),
                     } as React.CSSProperties)
                   : ({ ['--gold' as string]: '0.5' } as React.CSSProperties)
               }
@@ -719,7 +699,7 @@ export function SkillChoiceBar({
                 style={{ backgroundImage: `url(${skillArtSrc(animal, tier)})` }}
               />
               {/* 카드 강화 — 홀로(빛 효과)는 등급마다 **한 겹뿐이다**(쿨타임 중엔 옅게, globals.css의 .enh-*):
-                  브론즈(Lv.1~3) 빛 반사 · 실버(Lv.4~7) 은빛 · 골드(Lv.8~10) 금빛 · 무지개(Max) 무지개빛 */}
+                  브론즈 빛 반사 · 실버 은빛 · 골드 금빛 · 무지개(Max) 무지개빛 — 오르는 레벨은 동물마다 다르다(ENHANCE_PROMOTIONS) */}
               <div className={`${TIER_HOLO[tier]} play-frame-inset absolute ${cooling > 0 || !eligible || !open(animal) ? 'enh-cooling' : ''}`} aria-hidden />
               <div className="skill-choice-dim play-frame-inset absolute" />
               {/* 쿨타임 — 카드 전체(.holo-cell)가 뒷면으로 뒤집히고 남은 턴은 뒷면에 쓴다. 끝나면 다시 앞면으로(2026-11-08 요청) */}
@@ -754,16 +734,13 @@ export function SkillChoiceBar({
               {/* 아래 안여백은 **아래쪽 모서리 장식**만큼이다(.skill-text-block) —
                   p-3으로만 두면 대사 마지막 줄이 잎 뒤로 숨는다(실제로 숨었다). */}
               <div className="skill-text-block relative z-10 flex flex-col gap-1.5 p-3 min-h-0">
-                {/* Lv.Max의 별도 배수(경험치를 더 채울수록 ×2 · ×3 …) — 위 효과 숫자에는 이미 곱해져 있다.
-                    "Lv.Max ×3"을 **한 줄**에 이어 쓴다(2026-10-31 요청 — 하루 전에는 접히지 않게 "Lv.Max" 아래에 겹쳐 썼다).
-                    대신 제목이 카드 폭을 넘으면 제목 전체가 작아진다(--title-em — 설명 줄과 같은 폭 맞춤, globals.css .skill-text-title). */}
+                {/* 제목은 **한 줄**이다 — 카드 폭을 넘으면 제목 전체가 작아진다(--title-em) */}
                 <h3
                   className="skill-text-title skill-outline-text font-extrabold"
-                  style={{ color: SKILL_COLOR[animal], ...(enhance ? titleEmVar(SKILL_TITLE[animal], preview.level, preview.over ?? 1) : {}) }}
+                  style={{ color: SKILL_COLOR[animal], ...(enhance ? titleEmVar(SKILL_TITLE[animal], enhanceLevelLabel(animal, preview.level)) : {}) }}
                 >
                   [{SKILL_TITLE[animal]}]
-                  {enhance && <span className="enh-title-lv"> Lv.{enhanceLevelLabel(preview.level)}</span>}
-                  {enhance && (preview.over ?? 1) > 1 && <span className="enh-title-over"> ×{preview.over}</span>}
+                  {enhance && <span className="enh-title-lv"> Lv.{enhanceLevelLabel(animal, preview.level)}</span>}
                 </h3>
                 {/* ⚠️ `whitespace-pre-line`이 아니라 `pre`다(CSS의 .skill-text-desc) —
                     줄바꿈은 살리되 **그 밖의 줄바꿈은 일어나지 않아야** 한다. 대신 줄이
@@ -787,9 +764,9 @@ export function SkillChoiceBar({
             )}
             {enhance && bursts[i].n > 0 &&
               (bursts[i].promo ? (
-                <PromotionBurst key={bursts[i].n} tier={bursts[i].promo} level={preview.level} />
+                <PromotionBurst key={bursts[i].n} tier={bursts[i].promo} label={enhanceLevelLabel(animal, preview.level)} />
               ) : (
-                <LevelUpBurst key={bursts[i].n} level={preview.level} />
+                <LevelUpBurst key={bursts[i].n} label={enhanceLevelLabel(animal, preview.level)} />
               ))}
           </HoloCell>
         );
@@ -859,13 +836,12 @@ export function SkillDetailBody({ gameState, team, animal }: { gameState: Client
   const level = preview.level;
   const enhance = !!gameState.enhance;
   const lines = skillDetailLines(gameState, team, animal);
-  const desc = level <= 0 ? '아직 레벨이 없어 쓸 수 없어요.' : enhance ? describeEnhanceSkillShort(animal, level) : describeSkillShort(animal, level);
+  const desc = level <= 0 ? '아직 레벨이 없어 쓸 수 없어요.' : enhance ? describeEnhanceSkillShort(gameState, team, animal) : describeSkillShort(animal, level);
   return (
     <>
       <p className="skill-tooltip-head">
         <b style={{ color: SKILL_COLOR[animal] }}>{SKILL_TITLE[animal]}</b>
-        {level > 0 && <span className="skill-tooltip-lv">Lv.{enhance ? enhanceLevelLabel(level) : level}</span>}
-        {(preview.over ?? 1) > 1 && <span className="skill-tooltip-lv">Max 배수 ×{preview.over}</span>}
+        {level > 0 && <span className="skill-tooltip-lv">Lv.{enhance ? enhanceLevelLabel(animal, level) : level}</span>}
       </p>
       <p className="skill-tooltip-desc">{desc}</p>
       {lines.length > 0 && (

@@ -129,7 +129,7 @@ export function IndividualLayout({
 
   // 상대 선택 — 1:1 판(시작 인원 2명)은 상대가 하나뿐이라 창을 띄우지 않는다
   const { picking, pickCell, pickKind, shown, targets, handleChoose, handlePick, cancelPick } = useTargetPicking({
-    gameState, preview: skillPreviewGameState, mySide, isMyChoiceTurn,
+    gameState, mySide, isMyChoiceTurn,
     skipSingle: gameState.turnOrder.length === 2, showAttacked: rightCard.showAttacked, showHelped: leftCard.showAttacked, onChooseSkill,
   });
   // 단축키 — 대상 고르기 중에는 받지 않는다(그 화면은 숫자 키를 따로 쓴다)

@@ -12,7 +12,7 @@ function game(sizes: number[], settings: Partial<GameSettings> = {}): GameState 
   const players = sizes.flatMap((size, t) => Array.from({ length: size }, () => ({
     side: `p${++n}`, nickname: `사람${n}`, color: PLAYER_COLORS[n - 1].id, squad: `s${t + 1}` as SquadId,
   })));
-  const state = initIndividualGame(players, () => 0.999, { ...ENHANCE_SETTINGS, targetScore: HP, festivalTurn: 999, secondComp: 'off', ...settings }, true);
+  const state = initIndividualGame(players, () => 0.999, { ...ENHANCE_SETTINGS, targetScore: HP, festivalTurn: 999, secondComp: 'off', cardUnlock: 'start', ...settings }, true);
   // 게이지 규칙을 보는 시험은 넉넉한 게이지(한 사람 2칸의 절반)로 — 기본값(한 사람 1칸)이면 두 명 팀은 한 번 쓰러져도 끝난다
   if (!settings.winMode) for (const sq of Object.values(state.squads!)) Object.assign(sq!, { gauge: sq!.sides.length, gaugeMax: sq!.sides.length * 2 });
   return state;
@@ -50,25 +50,31 @@ describe('아군 · 적', () => {
     s.teams.p2.rest = 1; s.teams.p3.rest = 1;
     expect([alliesOf(s, 'p1'), opponentsOf(s, 'p1'), enemiesOf(s, 'p1')]).toEqual([['p1'], ['p4'], ['p3', 'p4']]);
   });
-  it('실용신양 · 상표토끼 · 디자인어는 아군, 특허랑이 · Lv.6+ 디자인어는 상대를 고른다', () => {
+  it('실용신양 · 상표토끼 · 디자인어는 아군, 특허랑이 · 상대에게 거는 디자인어(약화 …)는 상대를 고른다', () => {
     const s = game([2, 2]);
-    expect([targetSpec(s, 'sheep', 1), targetSpec(s, 'rabbit', 1), targetSpec(s, 'mermaid', 5), targetSpec(s, 'mermaid', 6), targetSpec(s, 'tiger', 1)]
-      .map(t => `${t.ally ? '아군' : ''}${t.enemy ? '상대' : ''}`)).toEqual(['아군', '아군', '아군', '아군상대', '상대']);
+    const spec = (animal: 'sheep' | 'rabbit' | 'mermaid' | 'tiger') => {
+      const t = targetSpec(s, animal, 'p1');
+      return `${t.ally ? '아군' : ''}${t.enemy ? '상대' : ''}`;
+    };
+    expect([spec('sheep'), spec('rabbit'), spec('mermaid'), spec('tiger')]).toEqual(['아군', '아군', '아군', '상대']);
+    s.enhance!.tree.p1.cards.mermaid.picks.M1 = 1;
+    expect(spec('mermaid')).toBe('아군상대');
   });
-  it('아군에게 건 효과는 그 사람에게 들고, 배율은 쓴 사람의 것을 쓴다', () => {
+  it('아군에게 건 효과는 그 사람에게 들고, 증폭 · 능력은 쓴 사람의 것을 쓴다', () => {
     const s = game([2, 2]);
     s.teams.p1.pendingMultiplier = 2;
+    Object.assign(s.enhance!.tree.p1.cards.rabbit.picks, { R1: 1, R3: 1 });
     turnOf(s, 'p1');
     const [e] = of(processSkillChoice(s, 'rabbit', undefined, 'p2').events, 'skillApplied');
-    expect(e).toMatchObject({ team: 'p1', ally: 'p2', multiplierUsed: 2, myHpDelta: 50 });
-    expect([s.teams.p1.hp, s.teams.p2.hp, s.teams.p1.pendingMultiplier]).toEqual([HP, HP + 50, 1]);
-    expect([s.enhance!.shield?.p2, s.enhance!.regen.p2.turns, s.enhance!.regen.p1.turns]).toEqual([25, 1, 0]);
+    expect(e).toMatchObject({ team: 'p1', ally: 'p2', multiplierUsed: 2, myHpDelta: 100 });
+    expect([s.teams.p1.hp, s.teams.p2.hp, s.teams.p1.pendingMultiplier]).toEqual([HP, HP + 100, 1]);
+    expect([s.enhance!.shield?.p2, s.enhance!.regen.p2.turns, s.enhance!.regen.p1.turns]).toEqual([30, 2, 0]);
 
     turnOf(s, 'p1');
     processSkillChoice(s, 'sheep', undefined, 'p2');
     turnOf(s, 'p1');
-    expect(of(processSkillChoice(s, 'mermaid', undefined, 'p2').events, 'skillApplied')[0].multiplierAfter).toBe(2);
-    expect([s.teams.p2.pendingExtraDraws, s.teams.p1.pendingExtraDraws, s.teams.p2.pendingMultiplier, s.teams.p1.pendingMultiplier]).toEqual([4, 0, 2, 1]);
+    expect(of(processSkillChoice(s, 'mermaid', undefined, 'p2').events, 'skillApplied')[0].multiplierAfter).toBe(1.4);
+    expect([s.teams.p2.pendingExtraDraws, s.teams.p1.pendingExtraDraws, s.teams.p2.pendingMultiplier, s.teams.p1.pendingMultiplier]).toEqual([3, 0, 1.4, 1]);
   });
   it.each([['아군을 노린 특허랑이', 'tiger', 'p2', undefined], ['적에게 건 회복', 'rabbit', undefined, 'p3'], ['쉬는 적', 'tiger', 'p4', undefined], ['대상 없는 특허랑이', 'tiger', undefined, undefined]] as const)(
     '%s은 받지 않는다', (_n, animal, target, ally) => {
@@ -77,9 +83,9 @@ describe('아군 · 적', () => {
       turnOf(s, 'p1');
       expect(processSkillChoice(s, animal, target, ally).events).toEqual([]);
     });
-  it('적이 모두 쉬면 특허랑이는 못 쓰고, Lv.6+ 디자인어는 아군 몫만 든다', () => {
+  it('적이 모두 쉬면 특허랑이는 못 쓰고, 약화를 고른 디자인어는 아군 몫만 든다', () => {
     const s = game([2, 2]);
-    s.teams.p3.rest = 1; s.teams.p4.rest = 1; s.teams.p1.exp.mermaid = 20 * 5;
+    s.teams.p3.rest = 1; s.teams.p4.rest = 1; s.enhance!.tree.p1.cards.mermaid.picks.M1 = 1;
     turnOf(s, 'p1');
     expect(processSkillChoice(s, 'tiger', 'p3').events).toEqual([]);
     expect(processSkillChoice(s, 'mermaid', undefined, 'p2').events[0]).toMatchObject({ type: 'skillApplied', ally: 'p2' });
@@ -134,6 +140,7 @@ describe('게이지 · 휴식', () => {
   });
   it('출혈로 쓰러지면 건 사람이 쓰러뜨린 것이다', () => {
     const s = game([2, 2]);
+    s.enhance!.tree.p1.cards.tiger.picks.T2 = 1;
     turnOf(s, 'p1');
     processSkillChoice(s, 'tiger', 'p3');
     s.teams.p3.hp = 1; s.activeTeam = 'p3'; s.pendingChoice = 'p3';

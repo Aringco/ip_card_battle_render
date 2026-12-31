@@ -1,7 +1,9 @@
 import { openAcornShelf } from './acorn/AcornLayer';
 import type { ClientGameState, SideId } from 'shared';
-import { ANIMALS, ENHANCE_MAX_LEVEL, expProgressFor } from 'shared';
+import { ANIMALS, enhanceMaxLevel, expProgressFor } from 'shared';
 import type { Animal } from 'shared';
+import { ampText } from '@/lib/skills';
+import { statusMarksOf } from '@/lib/statusMarks';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
 import { finishLabel, sideColor, sideName } from '@/lib/individual';
 
@@ -113,7 +115,7 @@ function OpponentCard({
 }
 
 /**
- * 개인전 강화 방 — 그 사람에게 걸린 지속 효과(출혈 · 지속 회복 · 효과 감소 ÷N · 회복 효율 감소 · 기술 회피)의 남은 턴. 내 체력 구슬(TeamTotalPanel)의 아이콘과 같은 뜻을
+ * 개인전 강화 방 — 그 사람에게 걸린 지속 효과(출혈 · 지속 회복 · 약화 · 빈틈 · 회복 효율 감소 …). 내 체력 구슬(TeamTotalPanel)의 아이콘과 같은 뜻을
  * 칸이 좁아 글자 배지로 줄였다. 연출 전 값(withDisplayedTeams의 displayedStatus)을 받아 효과보다 먼저 뜨지 않는다.
  */
 function StatusMarks({ gameState, side }: { gameState: ClientGameState; side: SideId }) {
@@ -121,24 +123,10 @@ function StatusMarks({ gameState, side }: { gameState: ClientGameState; side: Si
   if (!enh) return null;
   const bleed = enh.bleed?.[side];
   const regen = enh.regen?.[side];
-  const divisor = enh.divisors?.[side] ?? 1;
   const marks: Array<{ key: string; text: string; title: string }> = [];
   if (bleed && bleed.turns > 0) marks.push({ key: 'bleed', text: `🩸${bleed.turns}`, title: `출혈 — 차례를 마칠 때마다 체력 −${bleed.amount} (${bleed.turns}턴 남음)` });
   if (regen && regen.turns > 0) marks.push({ key: 'regen', text: `✚${regen.turns}`, title: `지속 회복 — 차례를 마칠 때마다 체력 +${regen.amount} (${regen.turns}턴 남음)` });
-  if (divisor > 1) {
-    const turns = enh.divisorTurns?.[side] ?? 0;
-    marks.push({ key: 'divide', text: `÷${divisor}`, title: `효과 감소 — 고르는 기술 ÷${divisor}${turns > 0 ? ` (${turns}턴 남음)` : ''}` });
-  }
-  const healCut = enh.healCut?.[side];
-  if (healCut && healCut.turns > 0) {
-    marks.push({ key: 'healcut', text: healCut.pct >= 100 ? '✚✕' : `✚-${healCut.pct}%`, title: healCut.pct >= 100 ? '회복 금지 — 다음 차례에 체력이 오르지 않는다' : `회복 효율 감소 — 다음 차례의 회복 −${healCut.pct}%` });
-  }
-  const shieldCut = enh.shieldCut?.[side];
-  if (shieldCut && shieldCut.turns > 0) {
-    marks.push({ key: 'shieldcut', text: `🛡-${shieldCut.pct}%`, title: `보호막 획득 감소 — 다음 차례에 얻는 보호막 −${shieldCut.pct}%` });
-  }
-  const evade = enh.evade?.[side] ?? 0;
-  if (evade > 0) marks.push({ key: 'evade', text: `💨${evade}%`, title: `기술 회피 — 그 사람의 다음 차례까지 노리는 기술을 ${evade}% 확률로 피한다` });
+  for (const m of statusMarksOf(gameState, side)) marks.push({ key: 'divide', text: `${m.icon}${m.value}`, title: m.title });
   const shield = enh.shield?.[side] ?? 0;
   if (shield > 0) marks.push({ key: 'shield', text: `🛡${shield}`, title: `보호막 ${shield} — 공격 · 출혈 피해를 먼저 막는다` });
   const acorns = enh.acorn?.sides[side]?.owned.length ?? 0;
@@ -146,7 +134,7 @@ function StatusMarks({ gameState, side }: { gameState: ClientGameState; side: Si
   return (
     <span className="ind-opp-status">
       {marks.map(m => (
-        <span key={m.key} className={`ind-opp-status-mark is-${m.key}`} title={m.title}>{m.text}</span>
+        <span key={m.title} className={`ind-opp-status-mark is-${m.key}`} title={m.title}>{m.text}</span>
       ))}
       {acorns > 0 && (
         <button type="button" className="ind-opp-status-mark is-acorn" title="도토리 카드 보기" onClick={() => openAcornShelf(side)}>
@@ -167,18 +155,18 @@ function AnimalMini({
 }: {
   side: SideId;
   animal: Animal;
-  /** 카드 강화 판 — 레벨이 1부터 Lv.Max(11)까지이고 Max에서도 막대가 다음 별도 배수까지 찬다(expProgressFor) */
+  /** 카드 강화 판 — Max에서도 막대가 다음 토큰까지 찬다(expProgressFor) */
   enhance: boolean;
   exp: number;
   multiplier: number;
   extraDraws: number;
 }) {
-  const { level, inLevel, need, over } = expProgressFor(enhance, animal, exp);
-  const threshold = need ?? 1;
-  const isMax = enhance && level >= ENHANCE_MAX_LEVEL;
+  const { level, inLevel, need } = expProgressFor(enhance, animal, exp);
+  const threshold = need;
+  const isMax = enhance && level >= enhanceMaxLevel(animal);
   return (
     <div data-team-score-row={`${side}:${animal}`} className="ind-animal">
-      {animal === 'mermaid' && multiplier > 1 && <span className="ind-animal-badge">×{multiplier}</span>}
+      {animal === 'mermaid' && multiplier > 1 && <span className="ind-animal-badge">{ampText(enhance, multiplier)}</span>}
       {animal === 'sheep' && extraDraws > 0 && <span className="ind-animal-badge">+{extraDraws}</span>}
       <img
         src={`/emoticon/default/${animal}_${level > 0 ? 'happy' : 'focus'}.png`}
@@ -186,7 +174,7 @@ function AnimalMini({
         className="ind-animal-face"
         draggable={false}
       />
-      <span className="ind-animal-lv tabular-nums">{isMax ? `Max${over > 1 ? ` ×${over}` : ''}` : `Lv.${level}`}</span>
+      <span className="ind-animal-lv tabular-nums">{isMax ? 'Max' : `Lv.${level}`}</span>
       <span className="ind-animal-exp tabular-nums">{inLevel}/{threshold}</span>
       <div className="ind-animal-bar">
         <div style={{ width: `${(inLevel / threshold) * 100}%` }} />

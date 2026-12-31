@@ -62,7 +62,7 @@ type Panel = 'cards' | 'mine' | 'oppList' | 'oppDetail';
  *   내가 오른쪽에 없는 상대를 노리면 그 상대를 잠깐(useTopCard의 ATTACK_SHOW_MS) 오른쪽에 세워 깎이는 체력 · 붙는 상태를 보여 준다.
  * - 손짓: 오른쪽 → 왼쪽은 **상대 목록**(한 사람을 고른 채 한 번 더 밀면 그 사람의 카드 상세), 왼쪽 → 오른쪽은 내 카드 상세(상세 · 목록이
  *   열려 있으면 한 단계씩 닫는다), 아래 → 위는 기술 카드 띠(위 → 아래로 닫는다). 다른 곳을 누르면 닫힌다.
- * - 공격 카드(특허랑이 · 강화 방 Lv.6+ 디자인어 — needsTarget)는 대상 고르기 창(TargetPicker의 focus 모드 — 정보 카드)을 띄운다. 한 번 눌러 고르고, 한 번 더
+ * - 공격 카드(특허랑이 · 상대에게 거는 능력을 고른 디자인어 — needsTarget)는 대상 고르기 창(TargetPicker의 focus 모드 — 정보 카드)을 띄운다. 한 번 눌러 고르고, 한 번 더
  *   누르면 확정 — 고른 채 오른쪽 → 왼쪽으로 밀면 그 상대의 카드 상세가 이 위에 열린다.
  *
  * ⚠️ 판단(내 차례 · 순위가 정해진 사람은 조작 잠금 · 고를 기술이 없으면 자동 턴 마치기 · 화면상 값)은 PC의 IndividualLayout과 같은 기준이다 —
@@ -164,7 +164,7 @@ export function MobileIndividualLayout({
     const before = fxPrev.current;
     fxPrev.current = { team: skillPreviewTeam, levels: fxLevels };
     if (!enhance || !before || before.team !== skillPreviewTeam) return;
-    const promoted = fxLevels.some((l, i) => l > before.levels[i] && enhanceCardTier(l) !== enhanceCardTier(before.levels[i]));
+    const promoted = fxLevels.some((l, i) => l > before.levels[i] && enhanceCardTier(ANIMALS[i], l) !== enhanceCardTier(ANIMALS[i], before.levels[i]));
     if (!promoted && !fxLevels.some((l, i) => l > before.levels[i])) return;
     setFxOpen(true);
     clearGameTimeout(fxTimer.current);
@@ -175,7 +175,7 @@ export function MobileIndividualLayout({
   // ── 공격 대상 고르기
   const closeFan = useCallback(() => { setFanOpen(false); setTeamOpen(false); }, []);
   const { picking, pickFocus, setPickFocus, pickCell, pickKind, shown, targets, handleChoose, handlePick, cancelPick } = useTargetPicking({
-    gameState, preview: skillPreviewGameState, mySide, isMyChoiceTurn, skipSingle: true, onOpen: closeFan, onUse: holdCards, showAttacked: rightCard.showAttacked, showHelped: leftCard.showAttacked, onChooseSkill,
+    gameState, mySide, isMyChoiceTurn, skipSingle: true, onOpen: closeFan, onUse: holdCards, showAttacked: rightCard.showAttacked, showHelped: leftCard.showAttacked, onChooseSkill,
   });
   useGameHotkeys(paused || picking !== null);
   const handlePass = useCallback(() => {

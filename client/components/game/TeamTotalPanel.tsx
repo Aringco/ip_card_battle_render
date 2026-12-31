@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { ClientGameState, SideId } from 'shared';
+import { statusMarksOf } from '@/lib/statusMarks';
 import { startHpOf } from 'shared';
 import { LeafDecoration } from '@/components/ui/LeafDecoration';
 import { spectatorTeamVars } from '@/lib/teamColors';
@@ -74,14 +75,7 @@ export function TeamTotalPanel({
   const regen = enh?.regen?.[team];
   const bleeding = (bleed?.turns ?? 0) > 0;
   const healing = (regen?.turns ?? 0) > 0;
-  const divisor = enh?.divisors?.[team] ?? 1;
-  const divisorTurns = enh?.divisorTurns?.[team] ?? 0;
-  // 회복 효율 감소(상대 특허랑이 Lv.6+ — 이 편의 다음 1턴)
-  const healCut = (enh?.healCut?.[team]?.turns ?? 0) > 0 ? enh!.healCut[team].pct : 0;
-  // 보호막 획득 감소(상대 특허랑이의 도토리 카드 — 이 편의 다음 1턴)
-  const shieldCut = (enh?.shieldCut?.[team]?.turns ?? 0) > 0 ? enh!.shieldCut![team].pct : 0;
-  // 기술 회피(내 디자인어 Lv.Max — 내 다음 차례까지)
-  const evade = enh?.evade?.[team] ?? 0;
+  const marks = statusMarksOf(gameState, team);
 
   // 카드 강화 — 마우스를 올리면 이번 차례 끝의 지속 효과(출혈 → 회복)로 움직일 몫을 깜빡여 보인다(오름 연두 · 깎임 붉은색 — lib/hpForecast.ts)
   const [hovered, setHovered] = useState(false);
@@ -202,7 +196,7 @@ export function TeamTotalPanel({
         </p>
       )}
       {/* 남은 턴 — 핏방울(출혈) · 초록 십자가(지속 회복) 아이콘 안에 숫자. 상대 디자인어의 효과 감소(÷N)도 함께 둔다 */}
-      {(bleeding || healing || divisor > 1 || healCut > 0 || shieldCut > 0 || evade > 0) && (
+      {(bleeding || healing || marks.length > 0) && (
         <div className="hp-orb-status">
           {bleeding && (
             <span className="hp-status hp-status-bleed" title={`출혈 — 차례를 마칠 때마다 체력 −${bleed!.amount} (${bleed!.turns}턴 남음)`}>
@@ -216,30 +210,12 @@ export function TeamTotalPanel({
               <b className="tabular-nums">{regen!.turns}</b>
             </span>
           )}
-          {divisor > 1 && (
-            <span className="hp-status hp-status-divide" title={`효과 감소 — 고르는 기술 ÷${divisor}${divisorTurns > 0 ? ` (${divisorTurns}턴 남음)` : ''}`}>
-              <span className="hp-status-icon" aria-hidden>÷{divisor}</span>
-              {divisorTurns > 0 && <b className="tabular-nums">{divisorTurns}</b>}
+          {marks.map(m => (
+            <span key={m.key} className={`hp-status hp-status-divide is-${m.key}`} title={m.title}>
+              <span className="hp-status-icon" aria-hidden>{m.icon}</span>
+              <b className="tabular-nums">{m.value}</b>
             </span>
-          )}
-          {healCut > 0 && (
-            <span className="hp-status hp-status-healcut" title={healCut >= 100 ? '회복 금지 — 이번 차례에는 체력이 오르지 않는다' : `회복 효율 감소 — 이번 차례의 회복 −${healCut}%`}>
-              <span className="hp-status-icon" aria-hidden />
-              <b className="tabular-nums">{healCut >= 100 ? '✕' : `-${healCut}%`}</b>
-            </span>
-          )}
-          {shieldCut > 0 && (
-            <span className="hp-status hp-status-shieldcut" title={`보호막 획득 감소 — 이번 차례에 얻는 보호막 −${shieldCut}%`}>
-              <span className="hp-status-icon" aria-hidden />
-              <b className="tabular-nums">-{shieldCut}%</b>
-            </span>
-          )}
-          {evade > 0 && (
-            <span className="hp-status hp-status-evade" title={`기술 회피 — 다음 내 차례까지 나를 노리는 기술을 ${evade}% 확률로 피한다`}>
-              <span className="hp-status-icon" aria-hidden />
-              <b className="tabular-nums">{evade}%</b>
-            </span>
-          )}
+          ))}
         </div>
       )}
     </div>

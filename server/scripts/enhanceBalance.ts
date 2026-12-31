@@ -13,14 +13,16 @@ import { processPlayerAction, processSkillChoice, processPass } from '../engine/
 import { eligibleAnimals, levelOf } from '../engine/skills';
 import {
   ANIMALS,
-  ENHANCE_MAX_LEVEL,
   ENHANCE_SETTINGS,
   PLACES,
   PLACE_ANIMALS,
-  enhanceValue,
-  enhanceSheepExp,
-  enhanceSheepExpStack,
+  enhanceMaxLevel,
+  estimateAttack,
+  losesAtZero,
   opponentsOf,
+  rabbitPlan,
+  sheepPlan,
+  winsByReach,
 } from 'shared';
 import type { Animal, GameState, Place, SideId } from 'shared';
 
@@ -53,15 +55,16 @@ function pickSkill(state: GameState, side: SideId, rng: () => number): Animal | 
   const foeHp = state.teams[foe]?.hp ?? 0;
   const mult = me.pendingMultiplier;
   const winHp = state.settings.targetScore * 2;
-  const value = (a: Animal) => enhanceValue(a, levelOf(state, side, a)) * mult;
-  if (options.includes('tiger') && value('tiger') >= foeHp) return 'tiger';
-  if (options.includes('rabbit') && me.hp + value('rabbit') >= winHp) return 'rabbit';
+  const heal = rabbitPlan(state, side).heal;
+  const hit = foeHp - estimateAttack(state, side, foe).hpAfter;
+  if (options.includes('tiger') && losesAtZero(state) && hit >= foeHp) return 'tiger';
+  if (options.includes('rabbit') && winsByReach(state) && me.hp + heal >= winHp) return 'rabbit';
   if (options.includes('mermaid') && mult === 1 && options.length > 1 && rng() < 0.35) return 'mermaid';
   const gain = (a: Animal): number => {
-    if (a === 'tiger') return Math.min(value(a), foeHp);
-    if (a === 'rabbit') return value(a);
-    if (a === 'sheep') return value(a) + enhanceSheepExp(levelOf(state, side, a)) * enhanceSheepExpStack(levelOf(state, side, a)); // room.ts와 같다
-    return mult === 1 ? 1.5 : 0;
+    if (a === 'tiger') return hit;
+    if (a === 'rabbit') return heal;
+    if (a === 'sheep') { const p = sheepPlan(state, side); return (p.draws + p.exp) * 5; } // computerSkills.ts의 SHEEP_WORTH
+    return mult === 1 ? 5 : 0;
   };
   let best = options[0];
   let score = -Infinity;
@@ -101,8 +104,8 @@ function runGame(seed: number): Result {
     // 한 차례에 기술이 여러 장일 수 있다(16턴부터 2장 · 31턴부터 3장) — 기술 단계가 끝날 때까지 고른다
     while (state.phase === 'playing' && state.pendingChoice !== null) {
       const pick = pickSkill(state, state.pendingChoice, rng);
-      if (pick) processSkillChoice(state, pick);
-      else processPass(state);
+      if (pick) processSkillChoice(state, pick, undefined, undefined, rng);
+      else processPass(state, false, rng);
     }
   }
   const winHp = state.settings.targetScore * 2;
@@ -139,5 +142,5 @@ console.log(`  평균 ${(turns.reduce((a, b) => a + b, 0) / N).toFixed(1)}턴`);
 console.log(`  끝난 턴  10% ${quantile(turns, 0.1)} · 중앙값 ${quantile(turns, 0.5)} · 90% ${quantile(turns, 0.9)} · 최대 ${Math.max(...turns)}`);
 console.log(`  20턴을 넘긴 판 ${pct(turns.filter(t => t > 20).length, N)} · 목표 체력으로 끝난 판 ${pct(rs.filter(r => r.byWinLine).length, N)} · 선 승률 ${pct(rs.filter(r => r.firstWon).length, N)}`);
 console.log(`  처음 Lv.3 턴 중앙값 ${lv3.length ? quantile(lv3, 0.5) : '-'}(${pct(lv3.length, N)}) · 처음 Lv.6 턴 중앙값 ${lv6.length ? quantile(lv6, 0.5) : '-'}(${pct(lv6.length, N)})`);
-console.log(`  끝날 때 최고 레벨 ${Array.from({ length: ENHANCE_MAX_LEVEL }, (_, i) => i + 1).filter(l => tops.includes(l)).map(l => `Lv${l} ${pct(tops.filter(t => t === l).length, tops.length)}`).join(' · ')}`);
+console.log(`  끝날 때 최고 레벨 ${Array.from({ length: enhanceMaxLevel('sheep') }, (_, i) => i + 1).filter(l => tops.includes(l)).map(l => `Lv${l} ${pct(tops.filter(t => t === l).length, tops.length)}`).join(' · ')}`);
 console.log(`  끝날 때 레벨 합 중앙값 ${quantile(rs.flatMap(r => r.levelSum), 0.5)}`);

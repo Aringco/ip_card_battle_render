@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { Animal, ClientGameEvent, ClientGameState, EnhanceStatus, FinishReason, Place, SquadId, StackedCard, SideId, TeamState } from 'shared';
+import type { Animal, BadStatus, ClientGameEvent, ClientGameState, EnhanceStatus, FinishReason, Place, SquadId, StackedCard, SideId, SkillProc, TeamState } from 'shared';
 import {
   ATTACK_FOCUS_LINGER_MS, COLLECT_FLING_DUR, COLLECT_GROUP_GAP, EFFECT_DUR, EMPTY_GAP, FESTIVAL_DUR, FESTIVAL_START_INFO_DUR, RANK_BANNER_DUR,
   SHAKE_CHECK_DUR, SQUADS, SQUAD_GAUGE_DUR, SQUAD_REST_DUR, SWEEP_BANNER_DUR, SWEEP_CARD_STEP, SWEEP_TAIL, TICK_DUR, TIGER_HIT_DUR, TIGER_RECOIL_DUR,
@@ -9,6 +9,7 @@ import {
 import { ANIMALS, ORDER_ROULETTE_MS, FINISHER_BURST_MS, FINISHER_GATHER_MS, cloneEnhanceStatus, finisherLeadMs, finisherTargets, losesAtZero, planDraws } from 'shared';
 import { ANIMAL_INFO } from '@/lib/animals';
 import { SKILL_TITLE } from '@/lib/skillInfo';
+import { ampText } from '@/lib/skills';
 import { pickSfx, playRandomSound, playRandomSoundSequence, playSfxSrc, playSoundClip } from '@/lib/sounds';
 import type { SfxName } from '@/lib/assetManifest';
 import type { DrawTiming } from '@/lib/drawTiming';
@@ -327,13 +328,34 @@ let floatIdCounter = 0;
 /** 팀의 순위 사유 → 순위 알림의 사유(서버 squads.ts의 MEMBER_REASON과 같다) */
 const SQUAD_FINISH_REASON = { full: 'win', wiped: 'out', forfeit: 'forfeit', last: 'last' } as const;
 
-/** 강화전 팀전 — squadGauge마다 그 순간 움직인 체력(시작값으로 되돌림 · 그때 든 팀원 회복). 직전 이벤트의 hpAfter와의 차이다 */
-function squadHpChanges(events: readonly ClientGameEvent[], before: ClientGameState | null): Map<ClientGameEvent, Array<{ side: SideId; delta: number }>> {
-  const out = new Map<ClientGameEvent, Array<{ side: SideId; delta: number }>>();
+/**
+ * 체력을 바꾼 이벤트(기술 · 차례 끝의 지속 효과 · 팀 게이지)마다 편별 증감 — 이벤트가 싣는 hpAfter를 차례로 견준다.
+ * 화면은 그 이벤트가 재생되는 순간까지 이만큼을 가린다(pendingHpCredit).
+ */
+const TICK_NAME = { bleed: '출혈', regen: '지속 회복', spring: '생명의 샘', absorb: '피해 흡수' } as const;
+const BAD_NAME: Record<BadStatus, string> = { bleed: '출혈', weak: '약화', vuln: '빈틈', worsen: '약점 확대', halved: '효과 반감', healCut: '회복 감소', shieldCut: '보호막 감소' };
+/** 기술에 덧붙은 효과 하나의 캡션 조각 — 이미 다른 줄이 말하는 것(증폭 깎기 · 훔치기 · 남은 증폭)은 뺀다 */
+function procText(p: SkillProc): string | null {
+  switch (p.kind) {
+    case 'bash': return `방패 치기 +${p.amount}`;
+    case 'burst': return `출혈 폭발 -${p.amount}`;
+    case 'thorns': return `가시 -${p.amount}`;
+    case 'weak': return `상대 약화 ${p.amount}%`;
+    case 'vuln': return `상대 빈틈 ${p.amount}%`;
+    case 'worsen': return `약점 확대 ${p.amount}%`;
+    case 'halve': return '상대 효과 반감';
+    case 'seal': return `${SKILL_TITLE[p.animal!]} 봉인`;
+    case 'hone': return `${SKILL_TITLE[p.animal!]} 다음 효과 +${p.amount}%`;
+    default: return null;
+  }
+}
+type HpChanges = Map<ClientGameEvent, Array<{ side: SideId; delta: number }>>;
+function hpChangesOf(events: readonly ClientGameEvent[], before: ClientGameState | null): HpChanges {
+  const out: HpChanges = new Map();
   let hp: Record<SideId, number> = before ? Object.fromEntries(Object.entries(before.teams).map(([s, t]) => [s, t.hp])) : {};
   for (const ev of events) {
     if (!('hpAfter' in ev) || !ev.hpAfter) continue;
-    if (ev.type === 'squadGauge') {
+    if (ev.type === 'squadGauge' || ev.type === 'enhanceTick' || (ev.type === 'skillApplied' && ev.level > 0)) {
       out.set(ev, Object.entries(ev.hpAfter).map(([side, v]) => ({ side, delta: v - (hp[side] ?? v) })).filter(c => c.delta !== 0));
     }
     hp = ev.hpAfter;
@@ -401,6 +423,7 @@ export function useAnimationQueue(
   // "페어 효과!" 연출 순간에 바뀌어야 한다 — 경험치 가림(pendingExpCredit)과 같은 이유·같은 방식(렌더 도중 동기 보정)이다.
   // 고른 기술(pair가 아닌 skillApplied)은 예전처럼 가리지 않는다.
   const [pendingHpCredit, setPendingHpCredit] = useState<Record<string, number>>({});
+  const hpChangesRef = useRef<HpChanges>(new Map());
   // 기술 효과(짝 효과 · 고른 기술)가 바꾼 배율·추가 뽑기·나눗셈의 **연출 전 값**(2026-10-29 — "카드 조합 선반영 방지").
   // 서버 진실은 클릭 즉시 바뀌어, 뽑기 연출이 끝나기도 전에 팀 패널의 "×3"·"+8회" 스티커와 기술 카드의 미리보기 숫자가 먼저 바뀌었다.
   // 체력·경험치 가림과 같은 방식(렌더 도중 동기 보정)으로 걸고, Pass 1.6이 효과를 재생하는 순간 하나씩 풀어 마지막 효과에서 걷어낸다.
@@ -491,21 +514,17 @@ export function useAnimationQueue(
         const key = deltaKeyOf(ev.team, ev.animal);
         newCredits[key] = (newCredits[key] ?? 0) + ev.exp;
       }
-      // 카드 강화 — 실용신양이 무작위 카드에 준 경험치(Lv.6+는 레벨)도 그 효과 연출 순간에 드러낸다(Pass 1.6)
-      if (ev.type === 'skillApplied' && ev.randomExp) {
-        const key = deltaKeyOf(ev.ally ?? ev.team, ev.randomExp.animal);
-        newCredits[key] = (newCredits[key] ?? 0) + ev.randomExp.amount;
+      // 카드 강화 — 실용신양이 카드들에 준 경험치도 그 효과 연출 순간에 드러낸다(Pass 1.6)
+      if (ev.type === 'skillApplied') {
+        for (const g of ev.expGains ?? []) {
+          const key = deltaKeyOf(ev.ally ?? ev.team, g.animal);
+          newCredits[key] = (newCredits[key] ?? 0) + g.amount;
+        }
       }
       // 도토리 카드 — 기술을 쓸 때 그 카드에 붙은 경험치도 효과 연출 순간에
       if (ev.type === 'skillApplied' && (ev.expProc || ev.useExp)) {
         const key = deltaKeyOf(ev.team, ev.animal);
         newCredits[key] = (newCredits[key] ?? 0) + (ev.expProc ?? 0) + (ev.useExp ?? 0);
-      }
-      // 카드 강화 — Lv.Max 별도 배수는 쓰면 ×1로 돌아간다(서버가 그 몫의 경험치를 깎아 expSpent로 싣는다). 깎인 것도 효과 연출 순간까지
-      // 가린다(음수 가림 — 그동안 깎이기 전 값이 보인다). 일반 판의 expSpent(레벨 소모)는 예전처럼 클릭 즉시 보이므로 강화 판만(overMultiplier)
-      if (ev.type === 'skillApplied' && ev.overMultiplier && ev.expSpent > 0) {
-        const key = deltaKeyOf(ev.team, ev.animal);
-        newCredits[key] = (newCredits[key] ?? 0) - ev.expSpent;
       }
       // 싹쓸이 보너스 — "싹쓸이!"가 뜨는 순간에 드러낸다(아래 싹쓸이 단계)
       if (ev.type === 'sweep') {
@@ -520,27 +539,11 @@ export function useAnimationQueue(
     // 체력 — 기술 효과(짝 효과든 고른 기술이든)의 체력 변화는 그 효과가 재생되는 순간(Pass 1.6, 특허랑이는 발톱이 닿는 순간)에 드러낸다.
     // ⚠️ 예전에는 짝 효과만 가렸다 — 고른 기술의 체력은 클릭 즉시 구슬에 반영돼, 상대가 판을 끝내는 기술(특허랑이로 0 · 상표토끼로 승리선)을
     //    고르면 연출이 시작되기도 전에 구슬이 먼저 0·만점이 되어 "상대의 승리가 선반영"됐다(2026-10-30 요청).
+    // 값은 이벤트의 hpAfter를 이어 구한다 — 가시 · 흡혈 · 출혈 폭발 · 쓰러짐 방지처럼 덧붙은 변화까지 저절로 든다(강화전 팀전의 게이지 뒤 체력도).
+    const changes = hpChangesOf(lastEvents, prevGameStateRef.current);
+    hpChangesRef.current = changes;
     const hpCredits: Record<string, number> = {};
-    lastEvents.forEach(ev => {
-      if (ev.type !== 'skillApplied' || ev.level <= 0) return;
-      const opp = ev.target ?? Object.keys(ev.hpAfter).find(s => s !== ev.team);
-      const to = ev.ally ?? ev.team; // 강화전 팀전 — 이로운 몫은 고른 아군의 것이다
-      hpCredits[to] = (hpCredits[to] ?? 0) + ev.myHpDelta;
-      hpCredits[ev.team] = (hpCredits[ev.team] ?? 0) - (ev.reflected ?? 0);
-      if (opp !== undefined) hpCredits[opp] = (hpCredits[opp] ?? 0) + ev.oppHpDelta;
-      // 도토리 카드의 쓰러짐 방지 · 위기 회복도 같은 순간에
-      for (const r of ev.rescue ?? []) hpCredits[r.side] = (hpCredits[r.side] ?? 0) + r.amount;
-    });
-    // 카드 강화 — 차례를 마칠 때 든 출혈·지속 회복도 그 연출 순간에 드러낸다(효과 재생 뒤의 지속 효과 단계)
-    lastEvents.forEach(ev => {
-      if (ev.type !== 'enhanceTick') return;
-      hpCredits[ev.team] = (hpCredits[ev.team] ?? 0) + (ev.kind === 'bleed' ? -ev.amount : ev.amount);
-      for (const r of ev.rescue ?? []) hpCredits[r.side] = (hpCredits[r.side] ?? 0) + r.amount;
-    });
-    // 강화전 팀전 — 쓰러지거나 채운 사람의 체력이 시작값으로 돌아가는 것도 게이지가 움직이는 순간에
-    for (const [ev, changes] of squadHpChanges(lastEvents, prevGameStateRef.current)) {
-      if (ev.type === 'squadGauge') for (const c of changes) hpCredits[c.side] = (hpCredits[c.side] ?? 0) + c.delta;
-    }
+    for (const list of changes.values()) for (const c of list) hpCredits[c.side] = (hpCredits[c.side] ?? 0) + c.delta;
     setPendingHpCredit(hpCredits);
     // 이번 액션에서 정해진 순위 — 그 연출 전까지 가린다
     const rankedSides = lastEvents.flatMap(ev =>
@@ -560,9 +563,7 @@ export function useAnimationQueue(
         const now = gameState.teams[side];
         const queued = effects.filter(e => (e.ally ?? e.team) === side).reduce((n, e) => n + e.extraDrawsQueued, 0);
         const mult = prevState?.teams[side]?.pendingMultiplier ?? now.pendingMultiplier;
-        // 특허랑이 Lv.Max가 이 편의 추가 뽑기를 걷었으면 지금 값(0)이 아니라 걷기 전 값을 보인다 — 발톱이 닿는 순간 걷는다(아래 Pass 1.6)
-        const purged = effects.find(e => e.purged && (e.target ?? Object.keys(e.hpAfter).find(s => s !== e.team)) === side)?.purged;
-        const extra = purged ? purged.extraDraws : Math.max(0, now.pendingExtraDraws - queued);
+        const extra = Math.max(0, now.pendingExtraDraws - queued);
         if (mult !== now.pendingMultiplier || extra !== now.pendingExtraDraws) {
           patch[side] = { pendingMultiplier: mult, pendingExtraDraws: extra };
         }
@@ -652,6 +653,16 @@ export function useAnimationQueue(
         return next;
       });
     }, HP_PULSE_DUR);
+  };
+
+  /** 이 이벤트가 바꾼 체력을 이제야 드러낸다(위 pendingHpCredit) */
+  const revealHpOf = (ev: ClientGameEvent) => {
+    const changes = hpChangesRef.current.get(ev) ?? [];
+    setPendingHpCredit(prev => {
+      const next = { ...prev };
+      for (const c of changes) next[c.side] = (next[c.side] ?? 0) - c.delta;
+      return next;
+    });
   };
 
   /** 이 사람의 카드를 그동안 맨 위에 세운다(판의 왼쪽 · 오른쪽 칸 — useTopCard의 forced) */
@@ -855,7 +866,7 @@ export function useAnimationQueue(
       const at = cursor;
       const id = ++floatIdCounter;
       // 회복으로 끝내는 판(상표토끼 · 지속 회복) — 빛을 주황이 아니라 초록으로(2026-11-17 요청)
-      const heal = (ev.type === 'skillApplied' && ev.animal === 'rabbit') || (ev.type === 'enhanceTick' && ev.kind === 'regen');
+      const heal = (ev.type === 'skillApplied' && ev.animal === 'rabbit') || (ev.type === 'enhanceTick' && ev.kind !== 'bleed');
       sched(() => setFinisher({ id, side, heal }), at);
       // 소리(2026-11-28 요청) — 차오르는 소리(rise.mp3의 1~4초 구간) → 정적 → 터지는 소리(쓰러뜨림 whoosh · 회복으로 목표 달성 healfull).
       // 빛이 모이는 시간이 이 순서의 합이고(shared/finisher.ts), 터지는 연출 · 체력 변화는 터지는 소리가 가장 커지는 순간(FINISHER_IMPACT_MS 뒤)이다.
@@ -1342,34 +1353,27 @@ export function useAnimationQueue(
         if (extraDrawsQueued > 0) effectParts.push(`다음 턴 카드 +${extraDrawsQueued}회`);
         if (myHpDelta > 0) effectParts.push(`${skillEv.ally ? '' : '내 '}체력 +${myHpDelta}`);
         if (oppHpDelta < 0) effectParts.push(`상대 체력 ${oppHpDelta}`);
-        if (animal === 'mermaid') effectParts.push(`다음 행동 ×${multiplierAfter}`);
-        if (skillEv.oppMultiplierCut) effectParts.push(`상대 배율 -${skillEv.oppMultiplierCut}`);
-        if (skillEv.randomExp) {
-          const r = skillEv.randomExp;
-          effectParts.push(`${SKILL_TITLE[r.animal]} 경험치 +${r.amount}`);
-        }
-        if (skillEv.oppDivisor) effectParts.push(`상대 효과 ÷${skillEv.oppDivisor}${skillEv.oppDivisorTurns ? `(${skillEv.oppDivisorTurns}턴)` : ''}`);
+        if (animal === 'mermaid') effectParts.push(enhance ? `다음 기술 ${ampText(true, multiplierAfter)}` : `다음 행동 ×${multiplierAfter}`);
+        if (skillEv.oppMultiplierCut) effectParts.push(`상대 증폭 -${skillEv.oppMultiplierCut}%`);
+        for (const g of skillEv.expGains ?? []) effectParts.push(`${SKILL_TITLE[g.animal]} 경험치 +${g.amount}`);
         for (const c of skillEv.cooldownCuts ?? []) {
           effectParts.push(`${SKILL_TITLE[c.animal]} 쿨타임 ${c.after === 0 ? '초기화' : `-${c.before - c.after}턴`}`);
         }
-        if (skillEv.cleanse) {
-          const c = skillEv.cleanse;
-          effectParts.push(`${c.kind === 'bleed' ? '출혈' : '효과 감소'} ${c.after === 0 ? '정화' : `-${c.before - c.after}턴`}`);
-        }
+        for (const c of skillEv.cleanse ?? []) effectParts.push(`${BAD_NAME[c.kind]} ${c.after === 0 ? '제거' : `-${c.before - c.after}턴`}`);
         if (skillEv.regenAdded?.turns) effectParts.push(`지속 회복 +${skillEv.regenAdded.turns}턴`);
         if (skillEv.bleedAdded?.turns) effectParts.push(`출혈 +${skillEv.bleedAdded.turns}턴`);
-        if (skillEv.evadeAdded) effectParts.push(`회피 ${skillEv.evadeAdded}%`);
-        // 상대가 디자인어 Lv.Max의 회피로 피했다 — 상대에게 거는 것은 하나도 들지 않았다
+        for (const pr of skillEv.procs ?? []) { const t = procText(pr); if (t) effectParts.push(t); }
+        // 상대가 피했다 — 상대에게 거는 것은 하나도 들지 않았다
         if (skillEv.evaded) effectParts.push('상대가 피했다!');
         if (skillEv.healCutAdded) effectParts.push(skillEv.healCutAdded.pct >= 100 ? '상대 회복 금지' : `상대 회복 -${skillEv.healCutAdded.pct}%`);
         if (skillEv.shieldCutAdded) effectParts.push(`상대 보호막 획득 -${skillEv.shieldCutAdded.pct}%`);
-        if (skillEv.purged) effectParts.push('상대의 이로운 효과 제거');
-        if (skillEv.divisorUsed) effectParts.push(`(÷${skillEv.divisorUsed} 적용)`);
+        if (skillEv.weakUsed) effectParts.push(`(약화 -${skillEv.weakUsed}% 적용)`);
+        if (skillEv.halvedUsed) effectParts.push('(반감 적용)');
         if (skillEv.healCutUsed) effectParts.push(`(회복 -${skillEv.healCutUsed}% 적용)`);
         if (skillEv.shieldCutUsed) effectParts.push(`(보호막 -${skillEv.shieldCutUsed}% 적용)`);
-        const overText = skillEv.overMultiplier ? `Max ×${skillEv.overMultiplier}! ` : '';
+        const copyText = skillEv.copy ? `복제 ${skillEv.copy}%! ` : '';
         const toText = skillEv.ally ? `${gameState?.teamNames[skillEv.ally] ?? '팀원'}에게 ` : '';
-        addCaption(`${skillEv.pair ? '페어 효과! ' : ''}${toText}${overText}${effectParts.join(', ')}`, 'effect', at, { team });
+        addCaption(`${skillEv.pair ? '페어 효과! ' : ''}${toText}${copyText}${effectParts.join(', ')}`, 'effect', at, { team });
 
         sched(() => {
           // 배율·추가 뽑기 가림을 이 효과만큼 푼다 — 마지막 효과면 통째로 걷어 서버 진실로 맞춘다(위 teamPatch)
@@ -1384,13 +1388,11 @@ export function useAnimationQueue(
               // 디자인어는 받는 사람의 배율을 키우고, 그 밖의 **고른** 기술은 쓴 사람의 배율을 소모한다(짝 효과는 건드리지 않는다)
               const multiplied = animal === 'mermaid' ? to : team;
               if (next[multiplied] && !(skillEv.pair && animal !== 'mermaid')) {
-                next[multiplied] = { ...next[multiplied], pendingMultiplier: animal === 'mermaid' ? multiplierAfter : 1 };
+                next[multiplied] = { ...next[multiplied], pendingMultiplier: multiplierAfter };
               }
               if (next[to]) next[to] = { ...next[to], pendingExtraDraws: next[to].pendingExtraDraws + extraDrawsQueued };
               const cut = skillEv.oppMultiplierCut;
-              if (cut && next[opp]) next[opp] = { ...next[opp], pendingMultiplier: Math.max(1, next[opp].pendingMultiplier - cut) };
-              // 특허랑이 Lv.Max — 상대의 배율 · 다음 턴 추가 뽑기를 이 순간 걷는다
-              if (skillEv.purged && next[opp]) next[opp] = { pendingMultiplier: 1, pendingExtraDraws: 0 };
+              if (cut && next[opp]) next[opp] = { ...next[opp], pendingMultiplier: Math.max(1, next[opp].pendingMultiplier - cut / 100) };
               return next;
             });
           }
@@ -1400,19 +1402,11 @@ export function useAnimationQueue(
           if (gs && !skillEv.pair) {
             addEmoticon(team, gs.teams[team].playerIndex, emoticonFile(animal, 'happy'), at);
           }
-          // 카드 강화 — Lv.Max 별도 배수가 ×1로 돌아간 것을 이제야 드러낸다(위 음수 가림). ⚠️ 아래 무작위 경험치보다 **먼저** 푼다 —
-          // 실용신양이 자기 자신에게 레벨을 더했으면 같은 칸에 둘이 겹쳐 있고, 그쪽의 Math.max(0, …)가 음수 몫까지 지워 버린다.
-          if (skillEv.overMultiplier && skillEv.expSpent > 0) {
-            const key = deltaKeyOf(team, animal);
-            const spent = skillEv.expSpent;
-            setPendingExpCredit(prev => ({ ...prev, [key]: (prev[key] ?? 0) + spent }));
-          }
-          // 카드 강화 — 실용신양의 무작위 카드 경험치 · 레벨(Lv.6+)을 이제야 드러낸다(위 pendingExpCredit)
-          const bonus = skillEv.randomExp;
-          if (bonus) {
-            const key = deltaKeyOf(to, bonus.animal);
-            setPendingExpCredit(prev => ({ ...prev, [key]: Math.max(0, (prev[key] ?? 0) - bonus.amount) }));
-            addFloat(`${SKILL_TITLE[bonus.animal]} +${bonus.amount}`, to, 'bonus');
+          // 카드 강화 — 실용신양이 카드들에 준 경험치를 이제야 드러낸다(위 pendingExpCredit)
+          for (const g of skillEv.expGains ?? []) {
+            const key = deltaKeyOf(to, g.animal);
+            setPendingExpCredit(prev => ({ ...prev, [key]: Math.max(0, (prev[key] ?? 0) - g.amount) }));
+            addFloat(`${SKILL_TITLE[g.animal]} +${g.amount}`, to, 'bonus');
           }
           // 기술을 쓴 카드에 붙는 경험치(useExp · 도토리 expProc) — 실용신양 · 싹쓸이처럼 이 순간 떠오르고 그 칸이 번쩍인다(2026-11-07)
           const useGain = (skillEv.useExp ?? 0) + (skillEv.expProc ?? 0);
@@ -1430,14 +1424,7 @@ export function useAnimationQueue(
             }), SCORE_FLASH_DUR);
           }
           // 이 효과의 체력 변화를 이제야 드러낸다(위 pendingHpCredit) — 특허랑이는 발톱이 닿는 순간(아래)
-          const revealHp = () =>
-            setPendingHpCredit(prev => {
-              const next = { ...prev };
-              next[to] = (next[to] ?? 0) - myHpDelta;
-              next[opp] = (next[opp] ?? 0) - oppHpDelta;
-              return next;
-            });
-          if (animal !== 'tiger') revealHp();
+          if (animal !== 'tiger') revealHpOf(skillEv);
           // 강화전 팀전 — 효과를 받는 아군의 카드를 그동안 맨 위에 세운다(더미 밑이면 연출이 갈 곳이 없다)
           if (skillEv.ally) focusFor(skillEv.ally, EFFECT_DUR);
 
@@ -1472,7 +1459,7 @@ export function useAnimationQueue(
             playRandomSound('mermaid');
             setMermaidPopup({ team });
             sched(() => setMermaidPopup(null), MERMAID_POPUP_DUR);
-            addFloat(`×${multiplierAfter}`, to, 'bonus');
+            addFloat(ampText(enhance, multiplierAfter), to, 'bonus');
           } else if (animal === 'tiger') {
             // 특허랑이 — 공격자 반동 → 맞는 사람의 정보 카드에 할퀴기(ClawMarks, 2026-12-05 요청), 양쪽 체력이 동시에 움직인다.
             // 화면 전체의 발톱 · 붉은 가장자리 · 화면 흔들림은 **내가 맞을 때만**이다 — 레이아웃이 tigerSlash.onTeam을 내 편과 견준다(TigerClawLayer).
@@ -1489,7 +1476,7 @@ export function useAnimationQueue(
               // 한 박자 뒤에 — 3명+는 바로 위 focusFor로 오른쪽 체력 막대가 맞는 사람의 것으로 새로 그려진다. 같은 커밋에 보호막이 0이 되면
               // 새 막대가 처음부터 0으로 그려져 깨짐(조각 · 깨지는 소리)을 못 본다. 먼저 옛 값으로 그려진 뒤 깎이게 한다
               if (skillEv.status) { const st = skillEv.status; sched(() => setStatusPatch(st), 0); }
-              revealHp();
+              revealHpOf(skillEv);
               // 소리 — 보호막이 있는 상대를 할퀴면 shield_slash(발톱 소리 대신), 막고 남았으면 shield_impact_* 하나를 더한다.
               // 깨지면 보호막 띠(ShieldGauge)가 0이 되는 이 순간 깨지는 소리를 낸다 — 여기서 또 틀면 두 번 울린다
               if (!finishing) {
@@ -1505,7 +1492,7 @@ export function useAnimationQueue(
                 if (myHpDelta > 0) pulseHp(team, 'gain');
                 addFloat(`${oppHpDelta}`, opp, 'penalty');
               }
-              // 디자인어 Lv.Max의 회피 — 발톱이 닿는 순간 대상 쪽에 "회피!"
+              // 회피 — 발톱이 닿는 순간 대상 쪽에 "회피!"
               if (skillEv.evaded) addFloat('회피!', opp, 'bonus');
             }, TIGER_RECOIL_DUR);
           } else {
@@ -1526,7 +1513,6 @@ export function useAnimationQueue(
     // 서버는 기술 → (그 기술로 정해진 순위) → 차례를 마칠 때의 출혈 · 회복 → (그것으로 정해진 순위) 순으로 싣는다(turnManager.advanceTurn).
     // 항복·나가기로 정해진 순위는 기술이 없는 갱신에 실려 오므로 위 재생과 무관하게 여기서 바로 돈다.
     {
-      const squadHp = squadHpChanges(lastEvents, null);
       const nameOf = (side: SideId) => gameState?.teamNames[side] ?? '';
       const setRest = (side: SideId, rest: number, restKind?: 'down' | 'reach') =>
         setSquadPatch(prev => prev && { ...prev, rests: { ...prev.rests, [side]: { restKind: restKind ?? prev.rests[side]?.restKind, rest } } });
@@ -1545,11 +1531,7 @@ export function useAnimationQueue(
             setSquadPatch(prev => prev && { ...prev, gauges: { ...prev.gauges, [ev.squad]: ev.gauge } });
             setRest(ev.side, ev.rest, ev.reason);
             if (ev.status) setStatusPatch(ev.status);
-            setPendingHpCredit(prev => {
-              const next = { ...prev };
-              for (const c of squadHp.get(ev) ?? []) next[c.side] = (next[c.side] ?? 0) - c.delta;
-              return next;
-            });
+            revealHpOf(ev);
           }, at);
           cursor = at + SQUAD_GAUGE_DUR;
         } else if (ev.type === 'restReduced') {
@@ -1603,13 +1585,13 @@ export function useAnimationQueue(
         const bleed = ev.kind === 'bleed';
         const left = ev.turnsLeft > 0 ? ` (남은 ${ev.turnsLeft}턴)` : '';
         const cut = ev.healCutUsed ? ` (회복 -${ev.healCutUsed}% 적용)` : '';
-        addCaption(bleed ? `출혈! 체력 -${ev.amount}${left}` : `지속 회복! 체력 +${ev.amount}${left}${cut}`, 'effect', at, { team: ev.team });
+        addCaption(bleed ? `출혈! 체력 -${ev.amount}${left}` : `${TICK_NAME[ev.kind]}! 체력 +${ev.amount}${left}${cut}`, 'effect', at, { team: ev.team });
         // 지속 회복에서 생긴 보호막(도토리 카드) — 그 순간 보호막 연출(TICK_DUR 안에 끝난다)
         if ((ev.shieldAdded ?? 0) > 0) sched(() => addGuardFx(ev.team, 'shield'), at);
         sched(() => {
           setStatusPatch(ev.status);
-          const delta = bleed ? -ev.amount : ev.amount;
-          setPendingHpCredit(prev => ({ ...prev, [ev.team]: (prev[ev.team] ?? 0) - delta }));
+          revealHpOf(ev);
+          if (ev.drain) addFloat(`흡혈 +${ev.drain.amount}`, ev.drain.side, 'bonus');
           if (ev.amount > 0) {
             pulseHp(ev.team, bleed ? 'loss' : 'gain');
             addFloat(bleed ? `-${ev.amount}` : `+${ev.amount}`, ev.team, bleed ? 'penalty' : 'bonus');
@@ -1617,7 +1599,7 @@ export function useAnimationQueue(
             if (bleed || !finishing) playRandomSound(bleed ? 'bleed' : 'heal');
           }
           const id = ++floatIdCounter;
-          setDotPulse(prev => new Map([...prev, [ev.team, { id, kind: ev.kind }]]));
+          setDotPulse(prev => new Map([...prev, [ev.team, { id, kind: bleed ? 'bleed' : 'regen' }]]));
           sched(() => setDotPulse(prev => {
             if (prev.get(ev.team)?.id !== id) return prev;
             const next = new Map(prev);

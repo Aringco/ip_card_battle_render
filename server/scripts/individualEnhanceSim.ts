@@ -44,7 +44,7 @@ function runGame(n: number, seed: number, targetScore: number): { turn: number; 
       }
       const animal = eligible[Math.floor(rng() * eligible.length)];
       const foes = opponentsOf(state, side);
-      const target = needsTarget(state, animal, levelOf(state, side, animal)) ? foes[Math.floor(rng() * foes.length)] : undefined;
+      const target = needsTarget(state, animal, side) ? foes[Math.floor(rng() * foes.length)] : undefined;
       const before = state.skillsUsedThisTurn;
       const { events } = processSkillChoice(state, animal, target);
       if (events.length === 0 || (state.pendingChoice === side && state.skillsUsedThisTurn === before)) processPass(state);
@@ -56,7 +56,7 @@ function runGame(n: number, seed: number, targetScore: number): { turn: number; 
 
 const games = Number(process.argv[2] ?? 200);
 const targetScore = Number(process.argv[3] ?? ENHANCE_SETTINGS.targetScore);
-for (const n of [2, 3, 4, 5, 8]) {
+for (const n of [2, 3, 4]) {
   const results = Array.from({ length: games }, (_, i) => runGame(n, 1000 * n + i, targetScore));
   const turns = results.map(r => r.turn).sort((a, b) => a - b);
   const avg = turns.reduce((a, b) => a + b, 0) / turns.length;

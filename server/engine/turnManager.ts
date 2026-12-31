@@ -7,23 +7,29 @@ import {
   clampSettings,
   cloneEnhanceStatus,
   enhanceHealCutOf,
+  enhanceWorsenOf,
+  emptyShelter,
   festivalDrawInfoAt,
   maxTurnOf,
   nextActiveSide,
   dotDue,
   emptyTreeSide,
+  isResting,
+  rankOf,
   regenHeal,
   startHpOf,
   squadOf,
   SQUAD_SECOND_COMP_SCALE,
+  TREE,
 } from 'shared';
 import type { GameEvent, GameSettings, GameState, PlayerColorId, SettingsLimits, SideId, SquadId, Team, TeamState } from 'shared';
 import { dealOpeningSharedCards, initStacks } from './places';
 import type { RNG } from './places';
-import { endTurnStatus, resetStatus } from './enhance/status';
+import { endTurnStatus, healSide, hpSnapshot, resetStatus } from './enhance/status';
+import { autoPickGrowth, syncGrowth } from './growth';
 import { rankByHpAndEnd, resolveRanks } from './ranking';
 import { attachSquads, passSquadTurn } from './squads';
-import { acornBleed, acornRoundStart, addShield, attachAcorn, openAcornFestivalIfDue } from './acorn';
+import { acornBleed, acornRoundStart, addShield, attachAcorn, dropFromAcornOffer, openAcornFestivalIfDue } from './acorn';
 import { acornSideOf, acornStatsOf, losesAtZero, winsByReach } from 'shared';
 
 /** 체력이 움직인 뒤의 승패 판정 — 팀전은 즉시 승패(checkKnockout), 개인전은 순위(resolveRanks). */
@@ -137,6 +143,10 @@ export function advanceTurn(state: GameState, rng: RNG = Math.random): GameEvent
     events.push(...tickEnhanceStatus(state, currentTeam));
     events.push(...judgeHp(state, () => bleeder));
     if (state.phase !== 'playing') return events;
+    events.push(...endTurnTree(state, currentTeam, rng));
+    // 흡혈로 다음 차례인 사람의 순위가 정해졌을 수 있다
+    nextTeam = nextActiveSide(state, currentTeam);
+    if (nextTeam === null) return events;
   }
 
   // 차례가 넘어갈 때마다 "이번 차례에 쓴 기술 수"를 비운다(개인전의 기술 2장 규칙). 강화 판의 "이번 차례에 쓴 카드"(화면 표시용)도 함께.
@@ -214,6 +224,53 @@ export function advanceTurn(state: GameState, rng: RNG = Math.random): GameEvent
   // 카드 강화 — 디자인어 Lv.Max의 기술 회피는 그 편의 다음 차례가 시작되는 지금 끝난다(같은 턴의 뒤 사람들 · 다음 턴의 앞 사람들의 공격까지 받았다).
   if (state.enhance?.evade?.[nextTeam]) state.enhance.evade[nextTeam] = 0;
 
+  if (state.enhance) {
+    const healed = endShelter(state, nextTeam);
+    if (healed.length > 0) {
+      events.push(...healed, ...judgeHp(state));
+      // 그 회복으로 순위가 정해졌으면 방금 열린 도토리 고르기에서도 빠진다(남겨 두면 고를 사람이 없어 판이 멈춘다)
+      for (const s of state.turnOrder) if (state.teams[s].finish) dropFromAcornOffer(state, s);
+      if (state.phase !== 'playing') {
+        if (state.enhance.acorn) state.enhance.acorn.offer = null;
+        return events;
+      }
+      // 순위가 정해진 사람에게는 지속 효과가 들지 않으므로(위의 finish 검사) 그대로 한 번 더 넘기면 된다
+      if (state.teams[nextTeam].finish) return [...events, ...advanceTurn(state, rng)];
+    }
+    // 턴이 오르며 받은 경험치 — 차례가 넘어간 뒤에 봐야 '누구의 차례에 생겼는가'(due)가 맞는다
+    events.push(...syncGrowth(state, rng));
+  }
+
+  return events;
+}
+
+/** 차례를 마친 사람의 스킬 트리 — 기한이 지난 고르기를 대신 하고, 이번 차례까지만 기억하는 것을 정리한다 */
+function endTurnTree(state: GameState, side: SideId, rng: RNG): GameEvent[] {
+  if (state.teams[side].finish) return [];
+  const tree = state.enhance!.tree[side];
+  for (const card of Object.values(tree.cards)) for (const q of card.queue) q.due -= 1;
+  const events = autoPickGrowth(state, side, rng, 'due');
+  tree.struck = false;
+  // 씨앗 묻기 — 실용신양을 쓰지 않고 마친 차례
+  if (rankOf(state, side, 'SR9') > 0 && !state.enhance!.usedThisTurn?.includes('sheep')) tree.seed = Math.min(TREE.seedMax, tree.seed + 1);
+  return events;
+}
+
+/** 차례가 시작되는 사람의 보호가 끝난다 — 생명의 샘 → 피해 흡수만큼 회복한다 */
+function endShelter(state: GameState, side: SideId): GameEvent[] {
+  const enh = state.enhance!;
+  const { spring, taken, absorb } = enh.shelter[side];
+  enh.shelter[side] = emptyShelter();
+  const cut = enhanceHealCutOf(state, side);
+  const events: GameEvent[] = [];
+  for (const [kind, heal] of [['spring', spring], ['absorb', Math.round((taken * absorb) / 100)]] as const) {
+    const amount = healSide(state, side, heal);
+    if (amount <= 0) continue;
+    events.push({
+      type: 'enhanceTick', team: side, kind, amount, turnsLeft: 0, hpAfter: hpSnapshot(state), status: cloneEnhanceStatus(enh),
+      ...(cut > 0 ? { healCutUsed: cut } : {}),
+    });
+  }
   return events;
 }
 
@@ -228,18 +285,22 @@ function tickEnhanceStatus(state: GameState, side: SideId): GameEvent[] {
   const enh = state.enhance!;
   const team = state.teams[side];
   const events: GameEvent[] = [];
-  const hpAfter = () => Object.fromEntries(Object.keys(state.teams).map(s => [s, state.teams[s].hp]));
 
   const bleed = enh.bleed[side];
   if (dotDue(bleed)) {
     // 도토리 — 출혈 무효 · 받는 출혈 감소 · 보호막 · 쓰러짐 방지(engine/acorn.ts의 acornBleed)
-    const hit = acornBleed(state, side, bleed.amount);
+    const hit = acornBleed(state, side, Math.round(bleed.amount * enhanceWorsenOf(state, side)));
     const amount = hit.lost;
-    bleed.turns -= 1;
+    // 흡혈 — 깎은 체력의 일부를 건 사람이 회복한다(판에서 빠졌거나 쉬는 사람은 빼고)
+    const by = bleed.by;
+    const drained = by !== undefined && rankOf(state, by, 'TR1') > 0 && !state.teams[by].finish && !isResting(state, by)
+      ? healSide(state, by, Math.round((amount * TREE.drain) / 100)) : 0;
+    if (!bleed.endless) bleed.turns -= 1; // 멎지 않는 상처는 걷어 내야 멈춘다
     if (bleed.turns === 0) Object.assign(bleed, { amount: 0, bonusPct: 0, flat: 0 });
     bleed.fresh = 0;
     events.push({
-      type: 'enhanceTick', team: side, kind: 'bleed', amount, turnsLeft: bleed.turns, hpAfter: hpAfter(), status: cloneEnhanceStatus(enh),
+      type: 'enhanceTick', team: side, kind: 'bleed', amount, turnsLeft: bleed.turns, hpAfter: hpSnapshot(state), status: cloneEnhanceStatus(enh),
+      ...(drained > 0 ? { drain: { side: by!, amount: drained } } : {}),
       ...(hit.absorbed > 0 ? { shieldAbsorbed: hit.absorbed } : {}),
       ...(hit.blocked ? { blocked: true as const } : {}),
       ...(hit.rescue.length > 0 ? { rescue: hit.rescue } : {}),
@@ -261,7 +322,7 @@ function tickEnhanceStatus(state: GameState, side: SideId): GameEvent[] {
     const regenShield = acornStatsOf(acornSideOf(state, side)).regenShield;
     const shieldAdded = regenShield > 0 ? addShield(state, side, Math.round((amount * regenShield) / 100)) : 0;
     events.push({
-      type: 'enhanceTick', team: side, kind: 'regen', amount, turnsLeft: regen.turns, hpAfter: hpAfter(), status: cloneEnhanceStatus(enh),
+      type: 'enhanceTick', team: side, kind: 'regen', amount, turnsLeft: regen.turns, hpAfter: hpSnapshot(state), status: cloneEnhanceStatus(enh),
       ...(cut > 0 ? { healCutUsed: cut } : {}),
       ...(shieldAdded > 0 ? { shieldAdded } : {}),
     });

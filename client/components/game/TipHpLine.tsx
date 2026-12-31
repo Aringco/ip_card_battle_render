@@ -3,7 +3,7 @@
 import type { ReactNode } from 'react';
 import type { ClientGameState, SideId } from 'shared';
 import { hpForecastOf } from '@/lib/hpForecast';
-import type { TargetPreview } from '@/lib/skills';
+import { ampText, type TargetPreview } from '@/lib/skills';
 
 /**
  * 정보 카드 툴팁(AcornSummaryTip)의 체력 증감 줄(2026-11-29 요청 — PC hover · 모바일 focus 모두). **언제나 두 줄**이다(같은 날 요청):
@@ -25,7 +25,7 @@ export function TipHpLine({ gameState, side, preview }: { gameState: ClientGameS
   if (preview?.draws !== undefined) {
     top = <>이 기술을 쓰면 추가 뽑기 <b>+{preview.draws}장</b></>;
   } else if (preview?.multBefore !== undefined) {
-    top = <>이 기술을 쓰면 배율 ×{preview.multBefore} → <b>×{preview.multAfter}</b></>;
+    top = <>이 기술을 쓰면 {gameState.enhance ? '증폭' : '배율'} {ampText(!!gameState.enhance, preview.multBefore)} → <b>{ampText(!!gameState.enhance, preview.multAfter ?? 1)}</b></>;
   } else if (preview) {
     const after = preview.hpAfter ?? preview.hp;
     top = <>이 기술을 쓰면 ♥ {preview.hp} → <b>{after}</b> <em data-down={after < preview.hp || undefined}>({sign(after - preview.hp)})</em></>;

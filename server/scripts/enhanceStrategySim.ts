@@ -23,14 +23,11 @@ import {
   ENHANCE_SETTINGS,
   PLACES,
   PLACE_ANIMALS,
-  enhanceAmount,
-  enhanceDivisorOf,
   enhanceHealAfterCut,
   enhanceHealCutOf,
-  enhanceOverMultiplier,
-  enhanceValue,
-  enhanceSheepExp,
-  enhanceSheepExpStack,
+  estimateAttack,
+  rabbitPlan,
+  sheepPlan,
   opponentsOf,
   THRESHOLDS,
 } from 'shared';
@@ -60,11 +57,13 @@ function pickPlace(state: GameState, rng: () => number): Place {
 type Strategy = 'greedy' | 'tiger' | 'rabbit' | 'sheep' | 'combo' | 'random';
 const STRATEGIES: Strategy[] = ['greedy', 'tiger', 'rabbit', 'sheep', 'combo', 'random'];
 
-/** 이 편이 지금 이 카드를 고르면 얻는 즉시 값(엔진과 같은 공식 — 배율 × Max 별도 배수 ÷ 나눗셈, 회복은 회복 효율 감소를 거친다) */
+/** 이 편이 지금 이 카드를 고르면 얻는 즉시 값(shared/skillPower.ts — 회복은 회복 효율 감소를 거친다) */
 function valueOf(state: GameState, side: SideId, a: Animal): number {
-  const me = state.teams[side];
-  const v = enhanceAmount(enhanceValue(a, levelOf(state, side, a)), me.pendingMultiplier * enhanceOverMultiplier(a, me.exp[a]), enhanceDivisorOf(state, side));
-  return a === 'rabbit' ? enhanceHealAfterCut(v, enhanceHealCutOf(state, side)) : v;
+  if (a === 'rabbit') return enhanceHealAfterCut(rabbitPlan(state, side).heal, enhanceHealCutOf(state, side));
+  const foe = opponentsOf(state, side)[0];
+  if (a === 'tiger') return foe ? state.teams[foe].hp - estimateAttack(state, side, foe).hpAfter : 0;
+  if (a === 'sheep') { const p = sheepPlan(state, side); return (p.draws + p.exp) * 5; } // computerSkills.ts의 SHEEP_WORTH
+  return 0;
 }
 
 function pickSkill(strategy: Strategy, state: GameState, side: SideId, rng: () => number): Animal | null {
@@ -101,9 +100,8 @@ function pickSkill(strategy: Strategy, state: GameState, side: SideId, rng: () =
       if (has('mermaid') && mult === 1 && options.length > 1 && rng() < 0.35) return 'mermaid';
       const gain = (a: Animal): number => {
         if (a === 'tiger') return Math.min(valueOf(state, side, a), foeHp);
-        if (a === 'rabbit') return valueOf(state, side, a);
-        if (a === 'sheep') return valueOf(state, side, a) + enhanceSheepExp(levelOf(state, side, a)) * enhanceSheepExpStack(levelOf(state, side, a)); // room.ts와 같다
-        return mult === 1 ? 1.5 : 0;
+        if (a !== 'mermaid') return valueOf(state, side, a);
+        return mult === 1 ? 5 : 0;
       };
       let best = options[0];
       let score = -Infinity;

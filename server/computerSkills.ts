@@ -1,5 +1,5 @@
 import { eligibleAnimals, levelOf } from './engine/skills';
-import { alliesOf, enhanceAmount, enhanceDivisorOf, enhanceHealAfterCut, enhanceHealCutOf, enhanceOverMultiplier, enhanceSheepExp, enhanceSheepExpStack, enhanceValue, losesAtZero, needsTarget, opponentsOf, targetSpec, winsByReach } from 'shared';
+import { alliesOf, enhanceHealAfterCut, enhanceHealCutOf, estimateAttack, losesAtZero, needsTarget, opponentsOf, rabbitPlan, sheepPlan, targetSpec, winsByReach } from 'shared';
 import type { Animal, GameState, SideId, Team } from 'shared';
 
 /**
@@ -26,6 +26,9 @@ export function pickComputerSkill(state: GameState, team: Team): Animal | null {
   return options[Math.floor(Math.random() * options.length)];
 }
 
+/** 실용신양의 장수 · 경험치 하나를 체력 몇으로 치는가 — 장수(3 ~ 16)만 보면 봇이 실용신양을 거의 고르지 않는다 */
+const SHEEP_WORTH = 5;
+
 /**
  * 혼자 놀기 '카드 강화'의 컴퓨터 — 판을 끝낼 수 있으면 그것부터(특허랑이로 0 · 상표토끼로 승리선), 아니면 "지금 얻는 값"이
  * 가장 큰 카드를 고르되 매번 조금씩 흔들어(×0.7~1.3) 사람처럼 실수도 한다. 배율이 걸려 있지 않을 때는 가끔 디자인어로
@@ -41,23 +44,18 @@ export function pickEnhanceComputerSkill(state: GameState, side: SideId, foeOver
   const foeHp = state.teams[foe]?.hp ?? 0;
   const mult = me.pendingMultiplier;
   const winHp = state.settings.targetScore * 2;
-  const div = enhanceDivisorOf(state, side);
-  const over = (a: Animal) => enhanceOverMultiplier(a, me.exp[a]);
-  const value = (a: Animal) => enhanceAmount(enhanceValue(a, levelOf(state, side, a)), mult * over(a), div);
-  // 상표토끼 — 즉시 회복에 상대 특허랑이가 건 회복 효율 감소를 거친 값(엔진 applyEnhanceEffect와 같은 계산)
-  const rabbitHeal = () => enhanceHealAfterCut(value('rabbit'), enhanceHealCutOf(state, side));
+  // 숫자는 엔진과 같은 계산(shared/skillPower.ts) — 확률(치명 · 회피)은 뺀 값이다
+  const rabbitHeal = () => enhanceHealAfterCut(rabbitPlan(state, side).heal, enhanceHealCutOf(state, side));
 
-  if (options.includes('tiger') && losesAtZero(state) && value('tiger') >= foeHp) return 'tiger';
+  if (options.includes('tiger') && losesAtZero(state) && estimateAttack(state, side, foe).hpAfter <= 0) return 'tiger';
   if (options.includes('rabbit') && winsByReach(state) && me.hp + rabbitHeal() >= winHp) return 'rabbit';
   if (options.includes('mermaid') && mult === 1 && options.length > 1 && Math.random() < 0.35) return 'mermaid';
 
   const gain = (a: Animal): number => {
-    if (a === 'tiger') return Math.min(value(a), foeHp);
+    if (a === 'tiger') return foeHp - estimateAttack(state, side, foe).hpAfter;
     if (a === 'rabbit') return rabbitHeal();
-    // 실용신양 — 추가 뽑기 + 무작위 경험치(키우는 값). 6차 표의 장수(4~14)만 보면 컴퓨터가 실용신양을 거의 고르지 않는다 —
-    // 장수 × 0.6이던 것을 (장수 + 경험치) × 1로 바꿨다(시뮬레이션에서 컴퓨터의 강함은 그대로, ×3이면 오히려 약해진다)
-    if (a === 'sheep') return value(a) + enhanceSheepExp(levelOf(state, side, a)) * enhanceSheepExpStack(levelOf(state, side, a));
-    return mult === 1 ? 1.5 : 0;              // 디자인어 — 이미 걸려 있으면 굳이 쓰지 않는다
+    if (a === 'sheep') { const p = sheepPlan(state, side); return (p.draws + p.exp) * SHEEP_WORTH; }
+    return mult === 1 ? SHEEP_WORTH : 0;              // 디자인어 — 이미 걸려 있으면 굳이 쓰지 않는다
   };
   let best: Animal = options[0];
   let bestScore = -Infinity;
@@ -70,13 +68,10 @@ export function pickEnhanceComputerSkill(state: GameState, side: SideId, foeOver
 
 // ─── 혼자 놀기 봇(개인전) — shared/bots.ts의 난이도 ─────────────────────────────
 
-/** 이 편이 지금 특허랑이로 줄 수 있는 피해(엔진과 같은 계산 — 도토리 카드 보정은 빼고 본다) */
-function tigerDamage(state: GameState, side: SideId): number {
-  const me = state.teams[side];
-  const lv = levelOf(state, side, 'tiger');
-  if (lv <= 0) return 0;
-  if (!state.enhance) return lv * me.pendingMultiplier;
-  return enhanceAmount(enhanceValue('tiger', lv), me.pendingMultiplier * enhanceOverMultiplier('tiger', me.exp.tiger), enhanceDivisorOf(state, side));
+/** 이 편이 지금 특허랑이로 그 사람을 0으로 만들 수 있는가(확률 효과는 빼고 본다) */
+function canKill(state: GameState, side: SideId, foe: SideId): boolean {
+  if (state.enhance) return estimateAttack(state, side, foe).hpAfter <= 0;
+  return levelOf(state, side, 'tiger') * state.teams[side].pendingMultiplier >= state.teams[foe].hp;
 }
 
 /**
@@ -84,14 +79,13 @@ function tigerDamage(state: GameState, side: SideId): number {
  * 아니면 1위(체력이 가장 높은 사람). 디자인어(상대 배율 나누기)는 배율이 가장 큰 사람, 같으면 1위.
  */
 export function pickTarget(state: GameState, side: SideId, animal: Animal): SideId | undefined {
-  if (!needsTarget(state, animal, levelOf(state, side, animal))) return undefined;
+  if (!needsTarget(state, animal, side)) return undefined;
   const foes = opponentsOf(state, side);
   if (foes.length === 0) return undefined;
   const hp = (s: SideId) => state.teams[s]?.hp ?? 0;
   const leader = foes.reduce((a, b) => (hp(b) > hp(a) ? b : a));
   if (animal === 'tiger') {
-    const dmg = tigerDamage(state, side);
-    const killable = losesAtZero(state) ? foes.filter(f => hp(f) <= dmg) : [];
+    const killable = losesAtZero(state) ? foes.filter(f => canKill(state, side, f)) : [];
     return killable.length ? killable.reduce((a, b) => (hp(b) > hp(a) ? b : a)) : leader;
   }
   const mult = (s: SideId) => state.teams[s]?.pendingMultiplier ?? 1;
@@ -100,27 +94,19 @@ export function pickTarget(state: GameState, side: SideId, animal: Animal): Side
 
 export interface BotSkillPick { animal: Animal; target?: SideId; ally?: SideId }
 
-/** 이 편의 상표토끼 즉시 회복(강화 판 — 배율 · Lv.Max 별도 배수 · 나눗셈까지, 회복 효율 감소는 받는 사람 몫이라 부르는 쪽이 거친다) */
-function rabbitHealOf(state: GameState, side: SideId): number {
-  const me = state.teams[side];
-  const lv = levelOf(state, side, 'rabbit');
-  if (lv <= 0 || !state.enhance) return lv * me.pendingMultiplier;
-  return enhanceAmount(enhanceValue('rabbit', lv), me.pendingMultiplier * enhanceOverMultiplier('rabbit', me.exp.rabbit), enhanceDivisorOf(state, side));
-}
-
 /**
  * 강화전 팀전 — 이로운 기술을 받을 아군(docs/TEAM_ENHANCE_ROADMAP.md §9). 팀전이 아니거나 고를 아군이 없으면 undefined(= 나 자신).
  * - 상표토끼: 이 회복으로 승리선에 닿는 아군(게이지 +1 — 그중 체력이 높은 사람) › 체력이 가장 낮은 아군(쓰러지기 직전부터)
  * - 실용신양 · 디자인어: 차례가 가장 먼저 오는 아군(다음 차례에 쓰이는 효과다 — 내 다음 차례는 한 바퀴 뒤)
  */
 export function pickAlly(state: GameState, side: SideId, animal: Animal): SideId | undefined {
-  if (!state.squads || !targetSpec(state, animal, levelOf(state, side, animal)).ally) return undefined;
+  if (!state.squads || !targetSpec(state, animal, side).ally) return undefined;
   const allies = alliesOf(state, side);
   if (allies.length <= 1) return undefined;
   const hp = (s: SideId) => state.teams[s]?.hp ?? 0;
   if (animal === 'rabbit') {
     const winHp = state.settings.targetScore * 2;
-    const heal = rabbitHealOf(state, side);
+    const heal = rabbitPlan(state, side).heal;
     const reach = winsByReach(state) ? allies.filter(s => hp(s) + enhanceHealAfterCut(heal, enhanceHealCutOf(state, s)) >= winHp) : [];
     if (reach.length) return reach.reduce((a, b) => (hp(b) > hp(a) ? b : a));
     return allies.reduce((a, b) => (hp(b) < hp(a) ? b : a));
@@ -146,7 +132,7 @@ export function pickIndividualSkill(state: GameState, side: SideId, rng: () => n
     if (state.squads && options.includes('rabbit') && winsByReach(state)) {
       const ally = pickAlly(state, side, 'rabbit');
       const winHp = state.settings.targetScore * 2;
-      if (ally !== undefined && ally !== side && (state.teams[ally]?.hp ?? 0) + enhanceHealAfterCut(rabbitHealOf(state, side), enhanceHealCutOf(state, ally)) >= winHp) {
+      if (ally !== undefined && ally !== side && (state.teams[ally]?.hp ?? 0) + enhanceHealAfterCut(rabbitPlan(state, side, { ally }).heal, enhanceHealCutOf(state, ally)) >= winHp) {
         return { animal: 'rabbit', ally };
       }
     }
@@ -156,9 +142,8 @@ export function pickIndividualSkill(state: GameState, side: SideId, rng: () => n
   const me = state.teams[side];
   const winHp = state.settings.targetScore * 2;
   if (options.includes('tiger') && losesAtZero(state)) {
-    const dmg = tigerDamage(state, side);
     const target = pickTarget(state, side, 'tiger');
-    if (target !== undefined && dmg >= (state.teams[target]?.hp ?? Infinity)) return { animal: 'tiger', target };
+    if (target !== undefined && canKill(state, side, target)) return { animal: 'tiger', target };
   }
   if (options.includes('rabbit') && winsByReach(state) && me.hp + levelOf(state, side, 'rabbit') * me.pendingMultiplier >= winHp) {
     return { animal: 'rabbit' };
@@ -172,7 +157,7 @@ export function pickEasySkill(state: GameState, side: SideId, rng: () => number 
   const options = eligibleAnimals(state, side);
   if (options.length === 0 || rng() < 0.25) return null;
   const animal = options[Math.floor(rng() * options.length)];
-  if (!needsTarget(state, animal, levelOf(state, side, animal))) return { animal };
+  if (!needsTarget(state, animal, side)) return { animal };
   const foes = opponentsOf(state, side);
   return foes.length ? { animal, target: foes[Math.floor(rng() * foes.length)] } : null;
 }

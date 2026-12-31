@@ -14,7 +14,7 @@ function game(teams = 2): GameState {
   const players = Array.from({ length: teams * 2 }, (_, i) => ({
     side: `p${i + 1}`, nickname: `사람${i + 1}`, color: PLAYER_COLORS[i].id, squad: `s${Math.floor(i / 2) + 1}` as SquadId,
   }));
-  const state = initIndividualGame(players, () => 0.999, { ...ENHANCE_SETTINGS, targetScore: HP, festivalTurn: 999, secondComp: 'off' }, true);
+  const state = initIndividualGame(players, () => 0.999, { ...ENHANCE_SETTINGS, targetScore: HP, festivalTurn: 999, secondComp: 'off', cardUnlock: 'start' }, true);
   // 넉넉한 게이지(한 사람 2칸의 절반) — 기본값(한 사람 1칸)이면 두 명 팀은 한 번 쓰러져도 끝난다
   for (const sq of Object.values(state.squads!)) Object.assign(sq!, { gauge: sq!.sides.length, gaugeMax: sq!.sides.length * 2 });
   return state;
@@ -152,14 +152,14 @@ describe('⑤⑥ 팀 전원 · 연계', () => {
   };
   it('통상실시권 허락 — 다른 팀원에게 걸 때만 +20%', () => {
     const s = game(); take(s, 'p1', 'sq18');
-    expect(heal(s, 'p2')).toBe(30);
+    expect(heal(s, 'p2')).toBe(60);
     s.activeTeam = 'p1'; s.enhance!.cooldowns.p1.rabbit = 0;
-    expect(heal(s, 'p1')).toBe(25);
+    expect(heal(s, 'p1')).toBe(50);
   });
   it('연계 출원 — 팀원 바로 뒤의 첫 기술만 +15%', () => {
     const s = game(); take(s, 'p1', 'sq20'); take(s, 'p2', 'sq20');
-    expect(heal(s, 'p1')).toBe(25); // 첫 차례 — 앞사람이 없다
-    expect([s.activeTeam, heal(s, 'p2')]).toEqual(['p2', 29]);
+    expect(heal(s, 'p1')).toBe(50); // 첫 차례 — 앞사람이 없다
+    expect([s.activeTeam, heal(s, 'p2')]).toEqual(['p2', 57]);
   });
   it('크로스 라이선스 — 짝 경험치의 25%를 팀원도', () => {
     const s = game(); take(s, 'p1', 'sq19');

@@ -3,18 +3,15 @@ import type { Animal, ClientGameState, SideId } from 'shared';
 import { alliesOf, isResting, targetSpec } from 'shared';
 import { isFinished } from '@/lib/individual';
 import { boardSides } from '@/lib/squads';
-import { levelOf } from '@/lib/skills';
 
 /**
  * 대상을 고르는 기술(shared의 targetSpec)의 대상 고르기 — PC · 폰 개인전 화면이 함께 쓴다. 창은 TargetPicker가 그린다.
- * 강화전 팀전은 **아군 → 상대** 순서로 고른다(둘 다 필요한 것은 Lv.6+ 디자인어뿐). 상대 창에서 취소하면 아군 창으로 돌아간다.
+ * 강화전 팀전은 **아군 → 상대** 순서로 고른다(둘 다 필요한 것은 상대에게 거는 능력을 고른 디자인어뿐). 상대 창에서 취소하면 아군 창으로 돌아간다.
  *
  * 카드를 바닥에 찍는 연출(SkillChoiceBar의 slam)은 대상을 고른 직후로 미룬다 — handleChoose가 true를 돌려주면 미룬 것이다(취소하면 버린다).
  */
-export function useTargetPicking({ gameState, preview, mySide, isMyChoiceTurn, skipSingle, onOpen, onUse, showAttacked, showHelped, onChooseSkill }: {
+export function useTargetPicking({ gameState, mySide, isMyChoiceTurn, skipSingle, onOpen, onUse, showAttacked, showHelped, onChooseSkill }: {
   gameState: ClientGameState;
-  /** 화면상 경험치를 얹은 상태 — 레벨에 따라 대상이 필요한 기술이 갈린다 */
-  preview: ClientGameState;
   mySide: SideId | null;
   isMyChoiceTurn: boolean;
   /** 고를 상대가 한 명뿐이면 창을 띄우지 않고 그 사람에게 쓴다(강화전 팀전은 언제나) */
@@ -64,7 +61,7 @@ export function useTargetPicking({ gameState, preview, mySide, isMyChoiceTurn, s
   /** 다음에 고를 것이 있으면 그 창을 열고(true), 다 정해졌으면 기술을 쓴다 */
   const advance = useCallback(
     (animal: Animal, ally?: SideId): boolean => {
-      const spec = targetSpec(gameState, animal, mySide ? levelOf(preview, mySide, animal) : 0);
+      const spec = targetSpec(gameState, animal, mySide!);
       const single = skipSingle || !!gameState.squads;
       if (spec.ally && ally === undefined) {
         const list = alliesOf(gameState, mySide!);
@@ -86,7 +83,7 @@ export function useTargetPicking({ gameState, preview, mySide, isMyChoiceTurn, s
       }
       return false;
     },
-    [gameState, preview, mySide, skipSingle, open, foes, use],
+    [gameState, mySide, skipSingle, open, foes, use],
   );
   const handleChoose = useCallback(
     (animal: Animal, slam: () => void, cell: HTMLElement | null) => {

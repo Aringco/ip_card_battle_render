@@ -1,11 +1,12 @@
 import { alliesOf, opponentsOf, squadOf, targetSpec } from 'shared';
-import type { Animal, GameEvent, GameState, Place, SideId } from 'shared';
+import type { Animal, GameEvent, GameState, Place, SideId, TreeCardId } from 'shared';
 import { drawCard } from './drawCard';
 import { advanceTurn, checkKnockout, finishTurn, initGame, judgeHp } from './turnManager';
 import { forfeitRank, resolveRanks } from './ranking';
 import { applyEnhanceSkill, applySkillChoice, applyPass, eligibleAnimals, levelOf, randomEligibleSkill } from './skills';
 import { randomPlace } from './places';
 import { acornOfferOpen, autoPickAcorns, dropFromAcornOffer, pickAcorn, rerollAcorn } from './acorn';
+import { pickGrowth, spendToken, syncGrowth } from './growth';
 import type { RNG } from './places';
 import type { SquadChoice } from './squadCards';
 
@@ -37,9 +38,11 @@ export function processPlayerAction(
   // 카드 강화 — 짝 효과(체력 변화)가 뽑기 안에서 일어나므로 여기서 승패를 본다. 끝났으면 기술 단계로 가지 않는다.
   // 개인전 강화 방은 순위 판정(judgeHp → resolveRanks)이고, 짝 효과로 내 순위가 정해졌으면(상표토끼로 승리선) 기술 없이 차례를 넘긴다.
   if (state.enhance) events.push(...judgeHp(state));
+  // 짝 · 싹쓸이로 오른 레벨 — 쓸 수 있는 기술을 정하기 전에(이번에 열린 카드를 곧바로 쓸 수 있다)
+  events.push(...syncGrowth(state, rng));
 
   if (state.phase === 'playing') {
-    if (state.teams[state.activeTeam].finish) events.push(...advanceTurn(state));
+    if (state.teams[state.activeTeam].finish) events.push(...advanceTurn(state, rng));
     else state.pendingChoice = state.activeTeam;
   }
 
@@ -74,7 +77,7 @@ export function processSkillChoice(
   const events: GameEvent[] = [];
   events.push(applySkillChoice(state, team, animal));
   state.pendingChoice = null;
-  events.push(...finishTurn(state));
+  events.push(...finishTurn(state, rng));
 
   return { state, events };
 }
@@ -86,14 +89,16 @@ export function processSkillChoice(
  */
 function processEnhanceSkill(state: GameState, animal: Animal, rng: RNG): { state: GameState; events: GameEvent[] } {
   const team = state.pendingChoice!;
-  const events: GameEvent[] = applyEnhanceSkill(state, team, animal, undefined, rng);
+  // 효과보다 먼저 한 번 — 이미 올라 있던 레벨이 실용신양으로 오른 것에 섞이지 않게
+  const events: GameEvent[] = [...syncGrowth(state, rng), ...applyEnhanceSkill(state, team, animal, undefined, rng)];
   events.push(...checkKnockout(state));
   if (state.phase !== 'playing') return { state, events };
+  events.push(...syncGrowth(state, rng));
 
   state.skillsUsedThisTurn += 1;
   if (state.skillsUsedThisTurn >= state.skillsPerTurn || eligibleAnimals(state, team).length === 0) {
     state.pendingChoice = null;
-    events.push(...advanceTurn(state));
+    events.push(...advanceTurn(state, rng));
   }
   return { state, events };
 }
@@ -130,10 +135,11 @@ function processIndividualSkill(
   if (friend !== team && !alliesOf(state, team).includes(friend)) return { state, events: [] };
 
   const events: GameEvent[] = state.enhance
-    ? applyEnhanceSkill(state, team, animal, victim, rng, { ally: friend, seal })
+    ? [...syncGrowth(state, rng), ...applyEnhanceSkill(state, team, animal, victim, rng, { ally: friend, seal })]
     : [applySkillChoice(state, team, animal, victim)];
   events.push(...resolveRanks(state, down => (down === team ? victim : team)));
   if (state.phase !== 'playing') return { state, events };
+  events.push(...syncGrowth(state, rng));
 
   state.skillsUsedThisTurn += 1;
   const turnOver =
@@ -142,7 +148,7 @@ function processIndividualSkill(
     state.teams[team].finish !== undefined;
   if (turnOver) {
     state.pendingChoice = null;
-    events.push(...advanceTurn(state));
+    events.push(...advanceTurn(state, rng));
   }
   return { state, events };
 }
@@ -154,6 +160,7 @@ function processIndividualSkill(
 export function processForfeit(
   state: GameState,
   side: SideId,
+  rng: RNG = Math.random,
 ): { state: GameState; events: GameEvent[] } {
   if (state.phase !== 'playing' || state.mode !== 'individual') return { state, events: [] };
   if (state.teams[side]?.finish) return { state, events: [] };
@@ -165,8 +172,9 @@ export function processForfeit(
   for (const s of gone) dropFromAcornOffer(state, s);
   if (state.phase === 'playing' && gone.includes(state.activeTeam)) {
     state.pendingChoice = null;
-    events.push(...advanceTurn(state));
+    events.push(...advanceTurn(state, rng));
   }
+  events.push(...syncGrowth(state, rng));
   return { state, events };
 }
 
@@ -179,6 +187,7 @@ export function processForfeit(
 export function processPass(
   state: GameState,
   auto = false,
+  rng: RNG = Math.random,
 ): { state: GameState; events: GameEvent[] } {
   if (state.phase !== 'playing' || state.pendingChoice === null) return { state, events: [] };
   if (acornOfferOpen(state)) return { state, events: [] };
@@ -187,7 +196,7 @@ export function processPass(
   const events: GameEvent[] = [applyPass(team, auto)];
   state.pendingChoice = null;
   // 개인전은 체력이 변하지 않았으므로 승패 판정 없이 곧바로 차례를 넘긴다(판정은 기술마다 이미 했다).
-  events.push(...(state.mode === 'individual' ? advanceTurn(state) : finishTurn(state)));
+  events.push(...(state.mode === 'individual' ? advanceTurn(state, rng) : finishTurn(state, rng)));
 
   return { state, events };
 }
@@ -200,20 +209,24 @@ export function processTimeout(
   if (state.phase !== 'playing') return { state, events: [] };
 
   // 도토리 카드 고르기의 15초가 지났다 — 아직 고르지 않은 사람은 후보 중 무작위 하나(고른 뒤 들어오는 연출은 화면이 그대로 한다)
-  if (acornOfferOpen(state)) return { state, events: autoPickAcorns(state, rng) };
+  if (acornOfferOpen(state)) {
+    const events = autoPickAcorns(state, rng);
+    events.push(...syncGrowth(state, rng));
+    return { state, events };
+  }
 
   if (state.pendingChoice !== null) {
     // 개인전은 서버가 기술을 대신 고르지 않는다 — 첫 번째든 두 번째든, 대상을 고르던 중이든
     // 시간이 다 되면 그대로 차례 종료다(자동으로 기술을 쓰면 사람이 일부러 안 쓴 것과 구분이 안 된다).
     if (state.mode === 'individual') {
-      const result = processPass(state, true);
+      const result = processPass(state, true, rng);
       return { state: result.state, events: [{ type: 'timeoutChoice', animal: null }, ...result.events] };
     }
     const team = state.pendingChoice;
     // 카드 강화 판에서 이미 기술을 쓴 뒤라면(한 차례 2·3장) 대신 더 고르지 않고 차례만 끝낸다 — 첫 장은 지금처럼
     // 서버가 대신 고르지만, 나머지까지 고르면 자리를 비운 사람의 차례가 시간초과 몇 번에 걸쳐 기술 셋을 다 쓴다.
     const animal = state.enhance && state.skillsUsedThisTurn > 0 ? null : randomEligibleSkill(state, team, rng);
-    const result = animal === null ? processPass(state, true) : processSkillChoice(state, animal);
+    const result = animal === null ? processPass(state, true, rng) : processSkillChoice(state, animal, undefined, undefined, rng);
     return { state: result.state, events: [{ type: 'timeoutChoice', animal }, ...result.events] };
   }
 
@@ -232,7 +245,10 @@ export function processAcornPick(
   // 팀전 전용 카드가 고르게 하는 적 팀 · 팀원(생략하면 서버가 고른다)
   choice: SquadChoice = {},
 ): { state: GameState; events: GameEvent[] } {
-  return { state, events: pickAcorn(state, side, id, rng, false, choice) };
+  const events = pickAcorn(state, side, id, rng, false, choice);
+  // 카드로 받은 경험치로 오른 레벨(받지 않은 요청이면 아무것도 하지 않는다)
+  if (events.length > 0) events.push(...syncGrowth(state, rng));
+  return { state, events };
 }
 
 /** 도토리 카드 리롤 — 엔진의 진입점 ⑤. 그 편의 slot번째 후보를 다시 뽑는다(칸마다 축제에 한 번, 아니면 이벤트 없음). */
@@ -243,4 +259,26 @@ export function processAcornReroll(
   rng: RNG = Math.random,
 ): { state: GameState; events: GameEvent[] } {
   return { state, events: rerollAcorn(state, side, slot, rng) };
+}
+
+/** 스킬 트리의 후보 하나를 고른다 — 엔진의 진입점 ⑥. 차례와 무관하게 언제든, 도토리 카드를 고르는 중에도 받는다(후보에 없으면 이벤트 없음) */
+export function processGrowthPick(
+  state: GameState,
+  side: SideId,
+  animal: Animal,
+  id: TreeCardId,
+  rng: RNG = Math.random,
+): { state: GameState; events: GameEvent[] } {
+  return { state, events: pickGrowth(state, side, animal, id, rng) };
+}
+
+/** 스킬 트리의 토큰 하나를 쓴다 — 엔진의 진입점 ⑦. 받는 때는 고르기와 같다(쓸 수 없으면 이벤트 없음) */
+export function processGrowthToken(
+  state: GameState,
+  side: SideId,
+  animal: Animal,
+  use: 'reroll' | 'boost',
+  rng: RNG = Math.random,
+): { state: GameState; events: GameEvent[] } {
+  return { state, events: spendToken(state, side, animal, use, rng) };
 }

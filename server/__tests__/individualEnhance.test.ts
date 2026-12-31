@@ -12,7 +12,7 @@ const rng0 = () => 0;
 
 function make(n: number, overrides: Partial<typeof ENHANCE_SETTINGS> = {}): GameState {
   const players = Array.from({ length: n }, (_, i) => ({ side: `p${i + 1}`, nickname: `플레이어${i + 1}`, color: PLAYER_COLORS[i].id }));
-  const state = initIndividualGame(players, rng0, { ...ENHANCE_SETTINGS, targetScore: 100, festivalTurn: 999, ...overrides }, true);
+  const state = initIndividualGame(players, rng0, { ...ENHANCE_SETTINGS, targetScore: 200, festivalTurn: 999, cardUnlock: 'start', ...overrides }, true);
   state.stacks = { sheep: [], rabbit: [], mermaid: [], tiger: [] };
   return state;
 }
@@ -42,14 +42,14 @@ describe('개인전 강화 — 시작', () => {
     expect(initIndividualGame(players, rng0, { ...DEFAULT_SETTINGS, firstTeam: 'A' }).turnOrder).toEqual(shuffled);
   });
 
-  it('모든 편이 강화 상태(쿨타임 0 · 나눗셈 1 · 지속 효과 없음)로 시작하고, 턴 제한이 없다', () => {
+  it('모든 편이 강화 상태(쿨타임 0 · 약화 없음 · 지속 효과 없음)로 시작하고, 턴 제한이 없다', () => {
     const s = make(4);
     expect(s.mode).toBe('individual');
     expect(Object.keys(s.enhance!.cooldowns).sort()).toEqual(['p1', 'p2', 'p3', 'p4']);
-    expect(s.enhance!.divisors.p3).toBe(1);
+    expect(s.enhance!.weak.p3).toEqual({ turns: 0, pct: 0 });
     expect(s.enhance!.bleed.p4).toEqual({ turns: 0, amount: 0 });
     expect(maxTurnOf(s)).toBe(Infinity);
-    for (const side of s.turnOrder) expect(s.teams[side].hp).toBe(100);
+    for (const side of s.turnOrder) expect(s.teams[side].hp).toBe(200);
   });
 
   it('목표 점수 상한은 강화 판의 것이다', () => {
@@ -63,35 +63,37 @@ describe('개인전 강화 — 시작', () => {
 });
 
 describe('개인전 강화 — 대상', () => {
-  it('디자인어는 Lv.6부터 대상을 골라야 한다 — 대상 없이 보내면 무시된다', () => {
+  it('디자인어는 상대에게 거는 능력을 고른 뒤부터 대상을 골라야 한다 — 대상 없이 보내면 무시된다', () => {
     const s = make(3);
-    expect(needsTarget(s, 'mermaid', 5)).toBe(false);
-    expect(needsTarget(s, 'mermaid', 6)).toBe(true);
-    expect(needsTarget({ mode: 'team', enhance: s.enhance }, 'mermaid', 11)).toBe(false);
-
     const me = toChoice(s);
-    setLevel(s, me, 'mermaid', 9); // 상대 배율 ÷3
+    const picks = s.enhance!.tree[me].cards.mermaid.picks;
+    picks.M7 = 1; // 여운은 나에게만
+    expect(needsTarget(s, 'mermaid', me)).toBe(false);
+    picks.M1 = 1; // 약화
+    picks.M5 = 1; // 배율 깎기
+    expect(needsTarget(s, 'mermaid', me)).toBe(true);
+
     const [foe, other] = s.turnOrder.filter(x => x !== me);
-    s.teams[foe].pendingMultiplier = 6;
-    s.teams[other].pendingMultiplier = 6;
+    s.teams[foe].pendingMultiplier = 2;
+    s.teams[other].pendingMultiplier = 2;
     expect(processSkillChoice(s, 'mermaid').events).toEqual([]);
 
     const ev = processSkillChoice(s, 'mermaid', foe).events[0];
-    expect(ev).toMatchObject({ type: 'skillApplied', target: foe, oppMultiplierCut: 4 });
-    expect(ev).not.toHaveProperty('oppDivisor'); // 효과 감소(÷N)는 Lv.Max만
-    expect(s.teams[foe].pendingMultiplier).toBe(2);
-    expect(s.enhance!.divisors[foe]).toBe(1);
+    expect(ev).toMatchObject({ type: 'skillApplied', target: foe });
+    expect(s.teams[foe].pendingMultiplier).toBe(1.5);
+    expect(s.enhance!.weak[foe].pct).toBe(10);
     // 고르지 않은 사람에게는 아무 일도 없다
-    expect(s.teams[other].pendingMultiplier).toBe(6);
+    expect(s.teams[other].pendingMultiplier).toBe(2);
+    expect(s.enhance!.weak[other].pct).toBe(0);
   });
 
   it('특허랑이의 출혈은 고른 사람에게만 걸리고, 그 사람의 차례가 끝날 때 든다', () => {
     const s = make(3);
     const me = toChoice(s);
-    setLevel(s, me, 'tiger', 1); // −44 · 출혈 1턴(턴당 22 = 50%)
+    s.enhance!.tree[me].cards.tiger.picks.T2 = 1; // 60 · 출혈 2턴(턴당 15% = 9)
     const foe = s.turnOrder.find(x => x !== me)!;
     processSkillChoice(s, 'tiger', foe);
-    expect(s.enhance!.bleed[foe]).toMatchObject({ turns: 1, amount: 22 });
+    expect(s.enhance!.bleed[foe]).toMatchObject({ turns: 2, amount: 9 });
     const hpBefore = s.teams[foe].hp;
     // 차례가 foe에게 올 때까지 넘긴다 — foe의 차례가 끝나는 순간 한 번
     while (s.activeTeam !== foe) {
@@ -101,8 +103,8 @@ describe('개인전 강화 — 대상', () => {
     expect(s.teams[foe].hp).toBe(hpBefore);
     toChoice(s);
     const tick = ofType(processPass(s).events, 'enhanceTick');
-    expect(tick).toEqual([expect.objectContaining({ team: foe, kind: 'bleed', amount: 22 })]);
-    expect(s.teams[foe].hp).toBe(hpBefore - 22);
+    expect(tick).toEqual([expect.objectContaining({ team: foe, kind: 'bleed', amount: 9 })]);
+    expect(s.teams[foe].hp).toBe(hpBefore - 9);
   });
 });
 
@@ -141,7 +143,7 @@ describe('개인전 강화 방', () => {
     return { sent, ws: { readyState: 1, send: (d: string) => sent.push(JSON.parse(d)) } as unknown as import('ws').WebSocket };
   }
 
-  it('강화 방은 강화 규칙(목표 상한 2500)으로 자르고, 대기실 상태에 enhance를 싣고, 강화 판으로 시작한다', () => {
+  it('강화 방은 강화 규칙(체력은 언제나 900)으로 맞추고, 대기실 상태에 enhance를 싣고, 강화 판으로 시작한다', () => {
     jest.useFakeTimers();
     try {
       const room = new Room('TEST', () => {});
@@ -149,12 +151,12 @@ describe('개인전 강화 방', () => {
       room.addPlayer(host.ws, 'h', '방장', 'player', undefined, { ...ENHANCE_SETTINGS, targetScore: 2500 }, undefined, 'individual', true);
       const lobby = host.sent.filter(m => m.type === 'lobbyState').at(-1) as Extract<ServerMessage, { type: 'lobbyState' }>;
       expect(lobby.enhance).toBe(true);
-      expect(lobby.settings.targetScore).toBe(2500);
+      expect(lobby.settings.targetScore).toBe(900);
 
-      // 방장이 규칙을 바꿔도 강화 범위로 자른다
+      // 방장이 다른 값을 보내도 그대로다
       room.updateSettings('h', { targetScore: 2000 });
       const after = host.sent.filter(m => m.type === 'lobbyState').at(-1) as Extract<ServerMessage, { type: 'lobbyState' }>;
-      expect(after.settings.targetScore).toBe(2000);
+      expect(after.settings.targetScore).toBe(900);
 
       const guest = fakeWs();
       room.addPlayer(guest.ws, 'g', '손님', 'A');
@@ -163,7 +165,7 @@ describe('개인전 강화 방', () => {
       const start = host.sent.find(m => m.type === 'gameStart') as Extract<ServerMessage, { type: 'gameStart' }>;
       expect(start.state.mode).toBe('individual');
       expect(start.state.enhance).toBeTruthy();
-      expect(start.state.settings.targetScore).toBe(2000);
+      expect(start.state.settings.targetScore).toBe(900);
     } finally {
       jest.clearAllTimers();
       jest.useRealTimers();

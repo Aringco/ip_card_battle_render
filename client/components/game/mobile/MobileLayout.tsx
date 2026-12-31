@@ -210,7 +210,7 @@ export function MobileLayout({
     const before = fxPrev.current;
     fxPrev.current = { team: skillPreviewTeam, levels: fxLevels };
     if (!enhance || !before || before.team !== skillPreviewTeam) return;
-    const promoted = fxLevels.some((l, i) => l > before.levels[i] && enhanceCardTier(l) !== enhanceCardTier(before.levels[i]));
+    const promoted = fxLevels.some((l, i) => l > before.levels[i] && enhanceCardTier(ANIMALS[i], l) !== enhanceCardTier(ANIMALS[i], before.levels[i]));
     if (!promoted && !fxLevels.some((l, i) => l > before.levels[i])) return;
     setFxOpen(true);
     clearGameTimeout(fxTimer.current);

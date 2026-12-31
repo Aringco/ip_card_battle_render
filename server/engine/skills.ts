@@ -23,6 +23,7 @@ import { castRabbit } from './enhance/rabbit';
 import { castSheep } from './enhance/sheep';
 import { hpSnapshot } from './enhance/status';
 import { castTiger } from './enhance/tiger';
+import { syncGrowth } from './growth';
 
 export { levelOf };
 
@@ -176,6 +177,8 @@ export function applyEnhanceSkill(state: GameState, side: SideId, animal: Animal
 
   const after: GameEvent[] = [];
   const effect = CASTS[animal]({ after, state, side, to, target: foe, rng, opts: { ally: to }, copy: false, seal: choice.seal });
+  // 디자인어 · 실용신양은 제 파일이 계획을 읽자마자 지운다(실용신양은 방금 자기에게 새로 적은 것을 남겨야 한다)
+  if (animal === 'tiger' || animal === 'rabbit') delete tree.honed[animal];
   if (!plain) {
     me.pendingMultiplier = ampLeft(state, side);
     if (multiplierUsed > 1) tree.echo = false;
@@ -216,7 +219,8 @@ export function applyEnhanceSkill(state: GameState, side: SideId, animal: Animal
     hpAfter: hpSnapshot(state),
     // 대상 — 특허랑이, 그리고 상대를 고른 디자인어(화면이 상대에게 드는 효과를 그릴 자리를 이 값으로 찾는다)
     ...((a === 'tiger' || (a === 'mermaid' && target !== undefined)) && foe !== undefined ? { target: foe } : {}),
-    ...(to !== side ? { ally: to } : {}),
+    // 특허랑이(복제 포함)는 아군에게 드는 것이 없다 — 흡혈은 쓴 사람의 것이라 ally를 실으면 화면이 아군의 회복으로 읽는다
+    ...(to !== side && a !== 'tiger' ? { ally: to } : {}),
     status: cloneEnhanceStatus(enh),
     ...extra,
   });
@@ -231,6 +235,8 @@ export function applyEnhanceSkill(state: GameState, side: SideId, animal: Animal
 
   // 복제 — 상대 없이는 특허랑이를 따라 할 수 없다
   if (copy && !(copy.animal === 'tiger' && foe === undefined)) {
+    // 디자인어의 사용 경험치로 오른 레벨이 복제된 실용신양의 몫으로 잡히지 않게 먼저 처리한다
+    events.push(...syncGrowth(state, rng));
     const later: GameEvent[] = [];
     const again = CASTS[copy.animal]({ after: later, state, side, to, target: foe, rng, opts: { ally: to, copy: copy.pct }, copy: true });
     events.push(event(copy.animal, again, { copy: copy.pct }), ...later);

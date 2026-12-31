@@ -29,7 +29,7 @@ const seq = (...xs: number[]) => {
 };
 
 function newGame(overrides: Partial<typeof ENHANCE_SETTINGS> = {}): GameState {
-  return initEnhanceGame(['나'], ['CPU'], rng0, { ...ENHANCE_SETTINGS, targetScore: 500, ...overrides });
+  return initEnhanceGame(['나'], ['CPU'], rng0, { ...ENHANCE_SETTINGS, targetScore: 500, cardUnlock: 'start', ...overrides });
 }
 /** 지금 편에게 이 카드를 쥐여 준다(축제를 거치지 않고) */
 function give(s: GameState, side: string, id: string, tier: 1 | 2 | 3 | 4 = 1): void {
@@ -164,17 +164,18 @@ describe('축제 열기 · 고르기', () => {
 });
 
 describe('보호막 획득 감소(특허랑이 도토리 카드 — 2026-11-30)', () => {
-  it('맞은 상대의 다음 1턴 동안 얻는 보호막이 줄고(상표토끼 13 → 10), 그 편의 차례가 끝나면 풀린다', () => {
+  it('맞은 상대의 다음 1턴 동안 얻는 보호막이 줄고(상표토끼 15 → 11), 그 편의 차례가 끝나면 풀린다', () => {
     const s = newGame({ festivalTurn: 999 });
     give(s, 'A', 't2g', 2); // 보호막 획득 −25%
     s.pendingChoice = 'A';
     const hit = processSkillChoice(s, 'tiger').events[0];
     expect(hit).toMatchObject({ type: 'skillApplied', shieldCutAdded: { pct: 25, turns: 1 } });
-    // B 차례 — 상표토끼 Lv.1 회복 25의 50% = 13 → −25% = 10
+    // B 차례 — 상표토끼(보호막 부여) 회복 50의 30% = 15 → −25% = 11
+    s.enhance!.tree.B.cards.rabbit.picks.R1 = 1;
     s.activeTeam = 'B';
     s.pendingChoice = 'B';
     const heal = processSkillChoice(s, 'rabbit').events.find(e => e.type === 'skillApplied');
-    expect(heal).toMatchObject({ shieldAdded: 10, shieldCutUsed: 25 });
+    expect(heal).toMatchObject({ shieldAdded: 11, shieldCutUsed: 25 });
     // B의 차례가 끝나면 풀린다
     s.activeTeam = 'B';
     s.pendingChoice = 'B';
@@ -192,12 +193,12 @@ describe('보호막 획득 감소(특허랑이 도토리 카드 — 2026-11-30)'
     expect(ACORN_CAPS.shieldCut).toBe(80);
   });
 
-  it('회피하면 걸리지 않는다', () => {
+  it('회피하면 걸리지 않는다(확률은 40%에서 멈춘다)', () => {
     const s = newGame({ festivalTurn: 999 });
     give(s, 'A', 't4g', 4);
     s.enhance!.evade = { A: 0, B: 100 };
     s.pendingChoice = 'A';
-    const hit = processSkillChoice(s, 'tiger').events[0];
+    const hit = processSkillChoice(s, 'tiger', undefined, undefined, rng0).events[0];
     expect(hit).toMatchObject({ evaded: true });
     expect(hit).not.toHaveProperty('shieldCutAdded');
     expect(s.enhance!.shieldCut!.B.turns).toBe(0);
@@ -212,12 +213,12 @@ describe('보호막 획득 감소(특허랑이 도토리 카드 — 2026-11-30)'
 });
 
 describe('효과', () => {
-  it('공격 피해 % — 특허랑이 Lv.1(44) + 140%(35 × ACORN_POWER 4) = 106', () => {
+  it('공격 피해 % — 특허랑이 처음 값 60 + 140%(35 × ACORN_POWER 4) = 144', () => {
     const s = newGame({ festivalTurn: 999 });
     give(s, 'A', 't4a', 4);
     s.pendingChoice = 'A';
     const { events } = processSkillChoice(s, 'tiger');
-    expect(events[0]).toMatchObject({ type: 'skillApplied', oppHpDelta: -106 });
+    expect(events[0]).toMatchObject({ type: 'skillApplied', oppHpDelta: -144 });
   });
 
   it('받는 피해 감소 · 보호막 — 감소를 거친 뒤 보호막이 먼저 막고(shieldAbsorbed) 남은 몫만 체력에서 빠진다', () => {
@@ -226,10 +227,10 @@ describe('효과', () => {
     s.enhance!.shield!.B = 20;
     s.pendingChoice = 'A';
     const { events } = processSkillChoice(s, 'tiger');
-    // 44 × 0.94 = 41 → 보호막 20 → 21
-    expect(events[0]).toMatchObject({ oppHpDelta: -21, shieldAbsorbed: 20 });
+    // 60 × 0.94 = 56 → 보호막 20 → 36
+    expect(events[0]).toMatchObject({ oppHpDelta: -36, shieldAbsorbed: 20 });
     expect(s.enhance!.shield!.B).toBe(0);
-    expect(s.teams.B.hp).toBe(479);
+    expect(s.teams.B.hp).toBe(464);
   });
 
   it('보호막은 상한 없이 쌓인다 · 고른 순간 드는 회복 · 보호막', () => {
@@ -313,8 +314,8 @@ describe('효과', () => {
     s.activeTeam = 'A';
     s.pendingChoice = 'A';
     const hit = processSkillChoice(s, 'tiger').events[0];
-    // 44 × 배율(디자인어 Lv.1 ×2) × 2.2 = 194
-    expect(hit).toMatchObject({ oppHpDelta: -194 });
+    // 60 × 증폭(디자인어 +40%) × 2.2 = 184.8
+    expect(hit).toMatchObject({ oppHpDelta: -185 });
     expect(s.enhance!.acorn!.sides.A.boost).toBe(0);
     // 짝 경험치 +20%(5 × 4) — 3의 20% = 0.6은 이월했다가 다음 짝에서 1이 된다
     const side = s.enhance!.acorn!.sides.A;

@@ -13,12 +13,13 @@ import {
   enhancePlaceDrawCount,
   enhanceSkillsPerTurn,
   THRESHOLDS,
-  enhanceCooldown,
+  enhanceCooldownOf,
   enhanceCooldownShown,
+  enhanceLevelLabel,
+  enhanceMaxLevel,
+  TREE_BASE,
   enhanceCardTier,
   enhanceLevel,
-  enhanceMermaidAfter,
-  enhanceValue,
   expProgressFor,
   maxTurnOf,
   rollDrawStep,
@@ -48,13 +49,13 @@ import { settleGraceMs } from '../settleTiming';
 const rng0 = () => 0;
 
 /**
- * 목표 500(시작 체력 500 · 승리 1000 — 기본 규칙과 같다)으로 둔다. 6차 표는 Lv.1부터 효과가 커서(특허랑이 −42 · 상표토끼 +27)
- * 예전처럼 목표 25로 두면 기술 한 번에 판이 끝난다.
+ * 시작 체력 500 · 승리 1000(기본 규칙은 900 · 1800). 네 카드를 처음부터 열어 둔다 — 잠금은 skillTreeGrowth.test.ts가 잰다.
+ * 스킬 트리의 능력을 하나도 고르지 않은 판이다: 특허랑이 60 · 상표토끼 50 · 디자인어 +40% · 실용신양 3장 · 경험치 5(카드마다의 능력은 skillTree*.test.ts).
  */
 function newGame(overrides: Partial<typeof ENHANCE_SETTINGS> = {}): GameState {
   // 도토리 축제(카드 고르기 — acorn.test.ts가 따로 잰다)는 끈다: 고르는 동안 판이 멈춰 턴을 넘기는 아래 반복이 서 버린다
   // 후공 보상도 끈다 — 경험치를 정확한 숫자로 재는 테스트가 많다(보상 자체는 맨 아래 "후공 보상" 절)
-  return initEnhanceGame(['나'], ['CPU'], rng0, { ...ENHANCE_SETTINGS, targetScore: 500, festivalTurn: 999, secondComp: 'off', ...overrides });
+  return initEnhanceGame(['나'], ['CPU'], rng0, { ...ENHANCE_SETTINGS, targetScore: 500, festivalTurn: 999, secondComp: 'off', cardUnlock: 'start', ...overrides });
 }
 
 /**
@@ -78,64 +79,42 @@ function setLevel(state: GameState, side: string, animal: Animal, level: number)
 }
 
 describe('강화 규칙 표', () => {
-  it('레벨업 경험치는 일반 판 그대로 — 실용신양·상표토끼 10, 디자인어·특허랑이 20마다 한 단계, Lv.5에서 멈춘다', () => {
-    expect(enhanceLevel('sheep', 0)).toBe(1);
-    expect(enhanceLevel('sheep', 9)).toBe(1);
-    expect(enhanceLevel('sheep', 10)).toBe(2);
+  it('레벨업 경험치는 일반 판 그대로 10 · 20마다 한 단계 — 실용신양·상표토끼는 Lv.11, 디자인어·특허랑이는 Lv.7이 Max다', () => {
+    expect([0, 9, 10, 99, 100, 9999].map(e => enhanceLevel('sheep', e))).toEqual([1, 1, 2, 10, 11, 11]);
     expect(enhanceLevel('rabbit', 40)).toBe(5);
-    expect(enhanceLevel('tiger', 19)).toBe(1);
-    expect(enhanceLevel('tiger', 20)).toBe(2);
-    expect(enhanceLevel('mermaid', 80)).toBe(5);
-    expect(enhanceLevel('rabbit', 99)).toBe(10);
-    expect(enhanceLevel('rabbit', 100)).toBe(11); // Lv.Max
-    expect(enhanceLevel('tiger', 200)).toBe(11);
-    expect(enhanceLevel('mermaid', 9999)).toBe(11);
-    expect(expProgressFor(true, 'sheep', 13)).toEqual({ level: 2, inLevel: 3, need: 10, over: 1 });
-    // Max에서도 막대는 다음 별도 배수까지 찬다 — 특허랑이 Max(200)에서 20을 더 채우면 ×2
-    expect(expProgressFor(true, 'tiger', 200)).toEqual({ level: 11, inLevel: 0, need: 20, over: 1 });
-    expect(expProgressFor(true, 'tiger', 245)).toEqual({ level: 11, inLevel: 5, need: 20, over: 3 });
+    expect([0, 19, 20, 119, 120, 9999].map(e => enhanceLevel('tiger', e))).toEqual([1, 1, 2, 6, 7, 7]);
+    expect(ANIMALS.map(a => enhanceMaxLevel(a))).toEqual([11, 11, 7, 7]);
+    expect([enhanceLevelLabel('tiger', 6), enhanceLevelLabel('tiger', 7), enhanceLevelLabel('sheep', 7), enhanceLevelLabel('sheep', 11)]).toEqual(['6', 'Max', '7', 'Max']);
+    expect(expProgressFor(true, 'sheep', 13)).toEqual({ level: 2, inLevel: 3, need: 10, over: 0 });
+    // Max 뒤에도 막대는 계속 찬다 — 한 칸마다 토큰 하나(over = Max 뒤로 채운 칸)
+    expect(expProgressFor(true, 'tiger', 120)).toEqual({ level: 7, inLevel: 0, need: 20, over: 0 });
+    expect(expProgressFor(true, 'tiger', 165)).toEqual({ level: 7, inLevel: 5, need: 20, over: 2 });
   });
 
-  it('쿨타임 — 승격 때만 오른다: 양·토끼 0/1/2, 인어·호랑이 1/2/3 (Lv.1~5 / 6~10 / Max)', () => {
-    expect([1, 2, 3, 4, 5].map(l => enhanceCooldown('sheep', l))).toEqual([0, 0, 0, 0, 0]);
-    expect([1, 2, 3, 4, 5].map(l => enhanceCooldown('rabbit', l))).toEqual([0, 0, 0, 0, 0]);
-    expect([1, 2, 3, 4, 5].map(l => enhanceCooldown('mermaid', l))).toEqual([1, 1, 1, 1, 1]);
-    expect([1, 2, 3, 4, 5].map(l => enhanceCooldown('tiger', l))).toEqual([1, 1, 1, 1, 1]);
-    // 금 등급(Lv.6)에서 +1, Lv.6~10 사이에서는 늘지 않는다
-    expect([6, 10].map(l => enhanceCooldown('sheep', l))).toEqual([1, 1]);
-    expect([6, 10].map(l => enhanceCooldown('tiger', l))).toEqual([2, 2]);
-    // 무지개 등급(Lv.Max)에서 또 +1 — 실용신양·상표토끼 2 · 디자인어·특허랑이 3
-    expect(ANIMALS.map(a => enhanceCooldown(a, 11))).toEqual([2, 2, 3, 3]);
+  it('쿨타임 — 등급이 오를 때만 는다(세질수록 자주 못 쓴다). 섬멸전의 특허랑이는 언제나 1', () => {
+    const at = (animal: Animal, winMode: 'normal' | 'annihilate' = 'normal') => {
+      const s = newGame({ winMode });
+      return Array.from({ length: enhanceMaxLevel(animal) }, (_, i) => {
+        setLevel(s, 'A', animal, i + 1);
+        return enhanceCooldownOf(s, 'A', animal);
+      });
+    };
+    expect(at('sheep')).toEqual([0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 2]);
+    expect(at('rabbit')).toEqual([0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2]);
+    expect(at('mermaid')).toEqual([1, 1, 2, 2, 2, 2, 3]);
+    expect(at('tiger')).toEqual([1, 1, 1, 1, 2, 2, 3]);
+    expect(at('tiger', 'annihilate')).toEqual([1, 1, 1, 1, 1, 1, 1]);
   });
 
-  it('디자인어 배율 — 처음엔 그 레벨의 배율, 걸려 있으면 증가량을 더하되(6차 표는 곱하는 레벨이 없다), 새로 거는 값보다 작아지지 않는다', () => {
-    expect(enhanceMermaidAfter(1, 1)).toBe(2);
-    expect(enhanceMermaidAfter(2, 1)).toBe(3);
-    expect(enhanceMermaidAfter(8, 5)).toBe(11);  // 8 + 3
-    expect(enhanceMermaidAfter(2, 4)).toBe(5);   // 2 + 3
-    expect(enhanceMermaidAfter(1, 6)).toBe(4);
-    expect(enhanceMermaidAfter(2, 7)).toBe(6);   // 2 + 4 = 6 > 새로 거는 ×5
-    expect(enhanceMermaidAfter(10, 7)).toBe(14); // 10 + 4 — 곱하지 않는다(5차 표는 ×30)
-    expect(enhanceMermaidAfter(30, 10)).toBe(36);
-    expect(enhanceMermaidAfter(1, 11)).toBe(8);
-    expect(enhanceMermaidAfter(5, 11)).toBe(13); // Max는 +8
-  });
-
-  it('디자인어는 레벨마다 무언가 오른다 — 처음 배율과 겹칠 때 더하는 양이 번갈아 하나씩', () => {
-    const shape = (l: number) => [enhanceValue('mermaid', l), enhanceMermaidAfter(2, l) - 2];
-    for (let l = 2; l <= 11; l++) expect(shape(l)).not.toEqual(shape(l - 1));
-  });
 });
 
 describe('카드 등급 — 브론즈 · 실버 · 골드 · 무지개', () => {
-  it('브론즈 Lv.1~3 · 실버 Lv.4~7 · 골드 Lv.8~10 · 무지개 Max', () => {
-    const lv = Array.from({ length: 11 }, (_, i) => i + 1);
-    expect(lv.map(l => enhanceCardTier(l))).toEqual([...Array(3).fill('bronze'), ...Array(4).fill('silver'), ...Array(3).fill('gold'), 'rainbow']);
+  it('승격하는 레벨은 동물마다 다르다 — 양·토끼 4 / 8 / 11, 인어·호랑이 3 / 5 / 7', () => {
+    const tiers = (animal: Animal) => Array.from({ length: enhanceMaxLevel(animal) }, (_, i) => enhanceCardTier(animal, i + 1)[0]).join('');
+    for (const a of ['sheep', 'rabbit'] as const) expect(tiers(a)).toBe('bbbssssgggr');
+    for (const a of ['mermaid', 'tiger'] as const) expect(tiers(a)).toBe('bbssggr');
   });
 
-  it('등급의 경계는 화면만 정한다 — 규칙의 계단(쿨타임 +1)은 그대로 Lv.6 · Max', () => {
-    expect([5, 6, 7, 8, 10, 11].map(l => enhanceCooldown('tiger', l))).toEqual([1, 2, 2, 2, 2, 3]);
-  });
 });
 
 describe('강화 판 시작', () => {
@@ -239,11 +218,11 @@ describe('강화 판 짝', () => {
     expect(s.pendingChoice).toBe('B');
   });
 
-  it('짝은 체력 · 배율 · 나눗셈을 건드리지 않는다 — 특허랑이 짝으로도 판이 끝나지 않는다', () => {
+  it('짝은 체력 · 증폭 · 약화를 건드리지 않는다 — 특허랑이 짝으로도 판이 끝나지 않는다', () => {
     const s = newGame();
     for (const a of ANIMALS) s.stacks[a] = [];
     s.teams.A.pendingMultiplier = 3;
-    s.enhance!.divisors.A = 5;
+    s.enhance!.weak.A = { turns: 2, pct: 20 };
     s.teams.B.hp = 1;
     s.stacks.tiger.push({ id: 90003, animal: 'tiger', num: 1, collectedBy: null });
     s.stacks.rabbit.push({ id: 90005, animal: 'rabbit', num: 1, collectedBy: null }); // 싹쓸이를 피하는 구경꾼
@@ -253,7 +232,7 @@ describe('강화 판 짝', () => {
     expect(s.phase).toBe('playing');
     expect(s.teams.B.hp).toBe(1);
     expect(s.teams.A.pendingMultiplier).toBe(3);
-    expect(s.enhance!.divisors.A).toBe(5);
+    expect(s.enhance!.weak.A).toEqual({ turns: 2, pct: 20 });
     expect(s.pendingChoice).toBe('A');
   });
 });
@@ -270,186 +249,42 @@ describe('강화 판 기술', () => {
   });
 
   // 즉시 회복 · 지속 회복 턴 · 한 턴의 양 = 즉시 회복의 50%(2026-11-07 — 중첩 없음)
+  // 처음 값 × (1 + 승격 %) — 능력을 고르지 않았으면 레벨만으로는 그대로이고 승격에서만 뛴다
   it.each([
-    [1, 25, 1, 13], [2, 35, 1, 18], [3, 42, 2, 21], [4, 47, 2, 24], [5, 50, 2, 25],
-    [6, 53, 2, 27], [7, 55, 3, 28], [8, 57, 3, 29], [9, 58, 3, 29], [10, 60, 3, 30], [11, 73, 4, 37],
-  ])('상표토끼 Lv.%i → 체력 +%i · 지속 회복 +%i턴(한 턴 +%i)', (level, gain, regen, tick) => {
-    const s = newGame({ targetScore: 200 });
-    setLevel(s, 'A', 'rabbit', level);
-    toChoice(s);
-    const ev = processSkillChoice(s, 'rabbit').events[0];
-    expect(s.teams.A.hp).toBe(200 + gain);
-    expect(ev).toMatchObject({ regenAdded: { turns: regen, amount: tick } });
-  });
-
-  // 보호막 = 회복량의 50%(상표토끼의 부가 능력 — 2026-11-30, 그 전에는 등급별 20 · 30 · 40 · 60%), 상한 없음
-  it.each([
-    [1, 13], [3, 21], [4, 24], [7, 28], [8, 29], [10, 30], [11, 37],
-  ])('상표토끼 Lv.%i → 보호막 +%i', (level, shield) => {
-    const s = newGame({ targetScore: 200 });
-    setLevel(s, 'A', 'rabbit', level);
-    toChoice(s);
-    const ev = processSkillChoice(s, 'rabbit').events[0];
-    expect(ev).toMatchObject({ shieldAdded: shield });
-    expect(s.enhance!.shield!.A).toBe(shield);
+    ['tiger', [1, 2, 3, 5, 7], [60, 60, 120, 192, 252]],
+    ['rabbit', [1, 3, 4, 8, 11], [50, 50, 100, 160, 210]],
+    ['sheep', [1, 3, 4, 8, 11], [3, 3, 5, 6, 8]],
+    ['mermaid', [1, 2, 3, 5, 7], [1.4, 1.4, 1.6, 1.8, 2]],
+  ] as const)('%s — 승격마다 효과가 뛴다', (animal, levels, want) => {
+    const got = levels.map(level => {
+      const s = newGame({ targetScore: 5000 });
+      setLevel(s, 'A', animal, level);
+      toChoice(s);
+      processSkillChoice(s, animal);
+      return animal === 'tiger' ? 5000 - s.teams.B.hp : animal === 'rabbit' ? s.teams.A.hp - 5000
+        : animal === 'sheep' ? s.teams.A.pendingExtraDraws : s.teams.A.pendingMultiplier;
+    });
+    expect(got).toEqual([...want]);
   });
 
   it('상표토끼 보호막은 상한 없이 쌓인다', () => {
-    const s = newGame({ targetScore: 200 });
-    setLevel(s, 'A', 'rabbit', 11);
-    s.enhance!.shield = { A: 30, B: 0 };
-    toChoice(s);
-    expect(processSkillChoice(s, 'rabbit').events[0]).toMatchObject({ shieldAdded: 37 });
-    expect(s.enhance!.shield!.A).toBe(67);
-  });
-
-  it('상표토끼 보호막은 회복이 들지 않아도 생긴다 — 섬멸전에서 체력이 가득 차 있어도 회복량의 50%(2026-11-30)', () => {
-    const s = newGame({ targetScore: 200, winMode: 'annihilate' });
-    setLevel(s, 'A', 'rabbit', 11);
-    expect(s.teams.A.hp).toBe(400);
-    toChoice(s);
-    const ev = processSkillChoice(s, 'rabbit').events.find(e => e.type === 'skillApplied');
-    expect(ev).toMatchObject({ myHpDelta: 0, shieldAdded: 37 });
-    expect(s.teams.A.hp).toBe(400);
-    expect(s.enhance!.shield!.A).toBe(37);
-  });
-
-  it.each([
-    [1, 4], [2, 5], [3, 6], [4, 7], [5, 8], [6, 9], [7, 9], [8, 10], [9, 10], [10, 11], [11, 14],
-  ])('실용신양 Lv.%i → 다음 턴 추가 뽑기 %i장', (level, draws) => {
     const s = newGame();
-    setLevel(s, 'A', 'sheep', level);
+    s.enhance!.tree.A.cards.rabbit.picks.R1 = 1;
+    s.enhance!.shield = { A: 3000, B: 0 };
     toChoice(s);
-    processSkillChoice(s, 'sheep');
-    expect(s.teams.A.pendingExtraDraws).toBe(draws);
+    expect(processSkillChoice(s, 'rabbit').events[0]).toMatchObject({ shieldAdded: 15 }); // 50의 30%
+    expect(s.enhance!.shield!.A).toBe(3015);
   });
 
-  // 출혈 한 턴의 양 = 공격력의 50%(2026-11-07 — 계수 없음)
-  it.each([
-    [1, 44, 1, 22], [2, 68, 2, 34], [3, 82, 2, 41], [4, 92, 3, 46], [5, 100, 3, 50],
-    [6, 106, 3, 53], [7, 111, 3, 56], [8, 115, 3, 58], [9, 119, 3, 60], [10, 122, 3, 61], [11, 146, 4, 73],
-  ])('특허랑이 Lv.%i → 상대 −%i · 출혈 +%i턴(한 턴 −%i, 내 체력은 그대로)', (level, dmg, bleed, tick) => {
-    const s = newGame({ targetScore: 2500 });
-    setLevel(s, 'A', 'tiger', level);
-    toChoice(s);
-    const ev = processSkillChoice(s, 'tiger').events[0];
-    // 출혈은 상대의 차례가 **끝날 때** 든다 — 내 기술로 차례가 넘어간 지금은 아직 즉시 피해뿐이다
-    expect(s.teams.B.hp).toBe(2500 - dmg);
-    expect(s.teams.A.hp).toBe(2500);
-    expect(ev).toMatchObject({ myHpDelta: 0, bleedAdded: { turns: bleed, amount: tick } });
-  });
-
-  it('디자인어 배율은 다음 기술의 효과에 곱해지고, 쓴 뒤 1로 돌아간다', () => {
+  it('디자인어의 증폭은 다음 기술의 효과에 곱해지고, 쓴 뒤 사라진다', () => {
     const s = newGame();
-    setLevel(s, 'A', 'mermaid', 1); // ×2
-    setLevel(s, 'A', 'tiger', 1);   // −44
     toChoice(s);
-    processSkillChoice(s, 'mermaid');
-    expect(s.teams.A.pendingMultiplier).toBe(2);
+    processSkillChoice(s, 'mermaid'); // +40%
+    expect(s.teams.A.pendingMultiplier).toBe(1.4);
     cycle(s);
     processSkillChoice(s, 'tiger');
-    expect(s.teams.B.hp).toBe(500 - 88);
+    expect(s.teams.B.hp).toBe(500 - Math.round(TREE_BASE.tiger * 1.4));
     expect(s.teams.A.pendingMultiplier).toBe(1);
-  });
-
-  it('실용신양 — 배율은 장수에만 걸리고, 무작위 카드의 경험치는 표의 값 × 경험치 중첩 배수(Lv.6+ 그 한 번의 곱)', () => {
-    const s = newGame();
-    setLevel(s, 'A', 'sheep', 3);
-    s.teams.A.pendingMultiplier = 2;
-    toChoice(s);
-    const ev = applySkillChoice(s, 'A', 'sheep', undefined, () => 0.6); // ANIMALS[2] = 디자인어
-    expect(ev).toMatchObject({ extraDrawsQueued: 12, randomExp: { animal: 'mermaid', amount: 14 } });
-    expect(ev).not.toHaveProperty('randomExp.stack');
-    expect(s.teams.A.exp.mermaid).toBe(14);
-
-    // Lv.7 — 경험치 9 × 중첩 배수 2 = 18(배율 2는 장수에만 — 9 × 2 = 18장)
-    const t = newGame();
-    setLevel(t, 'A', 'sheep', 7);
-    t.teams.A.pendingMultiplier = 2;
-    toChoice(t);
-    expect(applySkillChoice(t, 'A', 'sheep', undefined, () => 0.6)).toMatchObject({
-      extraDrawsQueued: 18, randomExp: { animal: 'mermaid', amount: 18, stack: 2 },
-    });
-    expect(t.teams.A.exp.mermaid).toBe(18);
-
-    // Lv.Max — 14장 · 경험치 12 × 3 = 36
-    const u = newGame();
-    setLevel(u, 'A', 'sheep', 11);
-    toChoice(u);
-    expect(applySkillChoice(u, 'A', 'sheep', undefined, () => 0.6)).toMatchObject({
-      extraDrawsQueued: 14, randomExp: { animal: 'mermaid', amount: 36, stack: 3 },
-    });
-  });
-
-  it('디자인어 Lv.6부터 — 상대가 쌓아 둔 배율을 ÷N(반올림, ×1 아래로는 안 내려간다), Max는 ×1로', () => {
-    const s = newGame();
-    setLevel(s, 'A', 'mermaid', 9); // 상대 배율 ÷3
-    s.teams.B.pendingMultiplier = 12;
-    toChoice(s);
-    expect(processSkillChoice(s, 'mermaid').events[0]).toMatchObject({ oppMultiplierCut: 8 });
-    expect(s.teams.B.pendingMultiplier).toBe(4);
-    expect(s.teams.A.pendingMultiplier).toBe(6);
-    const t = newGame();
-    setLevel(t, 'A', 'mermaid', 11);
-    t.teams.B.pendingMultiplier = 50;
-    toChoice(t);
-    processSkillChoice(t, 'mermaid');
-    expect(t.teams.B.pendingMultiplier).toBe(1);
-    expect(t.teams.A.pendingMultiplier).toBe(8);
-  });
-
-  it('디자인어 Lv.Max만 상대 기술 효과 ÷2(1턴)를 건다 — 다시 걸면 턴을 더하고 최대 3턴', () => {
-    const s = newGame();
-    setLevel(s, 'A', 'mermaid', 10);
-    toChoice(s);
-    expect(processSkillChoice(s, 'mermaid').events[0]).not.toHaveProperty('oppDivisor');
-    expect(s.enhance!.divisors.B).toBe(1);
-
-    const t = newGame();
-    setLevel(t, 'A', 'mermaid', 11);
-    toChoice(t);
-    expect(processSkillChoice(t, 'mermaid').events[0]).toMatchObject({ oppDivisor: 2, oppDivisorTurns: 1 });
-    expect(t.enhance!.divisors.B).toBe(2);
-
-    const u = newGame();
-    setLevel(u, 'A', 'mermaid', 11);
-    u.enhance!.divisors.B = 2;
-    u.enhance!.divisorTurns.B = 3;
-    toChoice(u);
-    expect(processSkillChoice(u, 'mermaid').events[0]).toMatchObject({ oppDivisorTurns: 3 });
-  });
-
-  it('나눗셈은 걸려 있는 동안 고르는 기술마다 쓰이고(반올림) 남는다 — 디자인어는 나뉘지 않는다', () => {
-    const s = newGame({ targetScore: 200 }); // 지속 회복이 쌓여도 승리선에 닿지 않게
-    s.enhance!.divisors.A = 10;
-    s.enhance!.divisorTurns.A = 3;
-    setLevel(s, 'A', 'rabbit', 4); // +47 ÷10 = 5
-    toChoice(s);
-    expect(processSkillChoice(s, 'rabbit').events[0]).toMatchObject({ myHpDelta: 5, divisorUsed: 10 });
-    expect(s.enhance!.divisors.A).toBe(10);
-    expect(s.enhance!.divisorTurns.A).toBe(2); // 내 차례가 끝나며 하나 준다
-    cycle(s);
-    expect(processSkillChoice(s, 'tiger').events[0]).toMatchObject({ oppHpDelta: -4, divisorUsed: 10 });
-    cycle(s);
-    const mermaid = processSkillChoice(s, 'mermaid').events[0];
-    expect(mermaid).toMatchObject({ multiplierAfter: 2 });
-    expect(mermaid).not.toHaveProperty('divisorUsed');
-    expect(s.enhance!.divisors.A).toBe(1); // 3턴이 다 지나 사라졌다
-  });
-
-  it('나눗셈의 소수점은 반올림 — 특허랑이 Lv.1(−44) ÷10 = 4, 상표토끼 Lv.1(+25) ÷10 = 3(2.5 반올림)', () => {
-    const s = newGame();
-    s.enhance!.divisors.A = 10;
-    s.enhance!.divisorTurns.A = 1;
-    toChoice(s);
-    processSkillChoice(s, 'tiger');
-    expect(s.teams.B.hp).toBe(496);
-    const u = newGame();
-    u.enhance!.divisors.A = 10;
-    u.enhance!.divisorTurns.A = 1;
-    toChoice(u);
-    processSkillChoice(u, 'rabbit');
-    expect(u.teams.A.hp).toBe(503);
   });
 
   it('쿨타임 — 특허랑이 Lv.1은 쓴 다음 내 차례 하나를 쉬고, 그다음 차례에 다시 열린다', () => {
@@ -466,13 +301,13 @@ describe('강화 판 기술', () => {
     expect(eligibleAnimals(s, 'A')).toContain('tiger');
   });
 
-  it('쿨타임 — 상표토끼 Lv.1~5는 매 차례 쓸 수 있고, 금 등급(Lv.6)부터 한 차례 쉰다', () => {
+  it('쿨타임 — 상표토끼는 브론즈면 매 차례 쓸 수 있고, 실버(Lv.4)부터 한 차례 쉰다', () => {
     const s = newGame();
-    setLevel(s, 'A', 'rabbit', 5);
+    setLevel(s, 'A', 'rabbit', 2);
     toChoice(s);
     processSkillChoice(s, 'rabbit');
     expect(s.enhance!.cooldowns.A.rabbit).toBe(0);
-    setLevel(s, 'A', 'rabbit', 6);
+    setLevel(s, 'A', 'rabbit', 4);
     cycle(s);
     processSkillChoice(s, 'rabbit');
     expect(s.enhance!.cooldowns.A.rabbit).toBe(1);
@@ -487,12 +322,12 @@ describe('강화 판 기술', () => {
     expect(s.pendingChoice).toBe('A');
     expect(s.enhance!.usedThisTurn).toEqual(['tiger']);
     expect(eligibleAnimals(s, 'A')).not.toContain('tiger');
-    expect(enhanceCooldownShown(s, 'A', 'tiger')).toBe(enhanceCooldown('tiger', 1));
+    expect(enhanceCooldownShown(s, 'A', 'tiger')).toBe(enhanceCooldownOf(s, 'A', 'tiger'));
     // 두 번째 장으로 차례가 끝나도 같은 숫자다 — 고른 횟수가 아니라 내 차례가 끝날 때만 준다
     processSkillChoice(s, 'rabbit');
     expect(s.activeTeam).toBe('B');
     expect(s.enhance!.usedThisTurn).toEqual([]);
-    expect(enhanceCooldownShown(s, 'A', 'tiger')).toBe(enhanceCooldown('tiger', 1));
+    expect(enhanceCooldownShown(s, 'A', 'tiger')).toBe(enhanceCooldownOf(s, 'A', 'tiger'));
     // 쿨타임 0인 상표토끼는 쓴 차례에만 잠기고(화면 0 = "다음 차례에 다시") 다음 내 차례에 바로 열린다
     expect(s.enhance!.cooldowns.A.rabbit).toBe(0);
     cycle(s);
@@ -502,118 +337,8 @@ describe('강화 판 기술', () => {
   });
 });
 
-describe('강화 판 지속 효과 · 중첩 · 회복 효율 · 정화 · 쿨타임 감소 · 회피 · Max 별도 배수(6차 표)', () => {
-  it('특허랑이 — 출혈은 상대가 기술을 모두 쓰고 차례가 끝날 때마다 든다(한 턴의 양 = 배율까지 든 공격력의 50%)', () => {
-    const s = newGame({ targetScore: 500 });
-    setLevel(s, 'A', 'tiger', 5);
-    s.teams.A.pendingMultiplier = 3; // 100 × 3 = 300 → 출혈 150
-    toChoice(s);
-    const { events } = processSkillChoice(s, 'tiger');
-    expect(events[0]).toMatchObject({ oppHpDelta: -300, bleedAdded: { turns: 3, amount: 150 } });
-    // 내 차례가 끝나 상대 차례가 시작될 때는 들지 않는다
-    expect(events.find(e => e.type === 'enhanceTick')).toBeUndefined();
-    expect(s.teams.B.hp).toBe(500 - 300);
-    expect(s.enhance!.bleed.B).toMatchObject({ turns: 3, amount: 150 });
-    // B가 자기 차례(발동 턴의 다음 턴)를 마치는 순간 든다
-    toChoice(s);
-    const end = processPass(s).events;
-    expect(end.find(e => e.type === 'enhanceTick')).toMatchObject({ team: 'B', kind: 'bleed', amount: 150, turnsLeft: 2 });
-    expect(s.teams.B.hp).toBe(50);
-    // 내 차례가 끝날 때는 B의 출혈이 들지 않는다
-    toChoice(s);
-    processPass(s);
-    expect(s.teams.B.hp).toBe(50);
-  });
-
-  it('특허랑이 출혈은 보호막을 지나 체력에 든 피해의 50%다 — 보호막에 다 막히면 출혈도 없다(2026-11-28)', () => {
-    const s = newGame({ targetScore: 500 });
-    setLevel(s, 'A', 'tiger', 5);
-    s.teams.A.pendingMultiplier = 3; // 공격 300
-    s.enhance!.shield = { B: 100 };
-    toChoice(s);
-    const ev = processSkillChoice(s, 'tiger').events[0];
-    // 보호막 100이 막고 200이 체력으로 → 출혈 100
-    expect(ev).toMatchObject({ oppHpDelta: -200, bleedAdded: { turns: 3, amount: 100 } });
-    expect(s.enhance!.bleed.B).toMatchObject({ turns: 3, amount: 100 });
-
-    const t = newGame({ targetScore: 500 });
-    setLevel(t, 'A', 'tiger', 5);
-    t.teams.A.pendingMultiplier = 3;
-    t.enhance!.shield = { B: 1000 };
-    toChoice(t);
-    const blocked = processSkillChoice(t, 'tiger').events[0];
-    expect(blocked).toMatchObject({ oppHpDelta: -0 });
-    expect(blocked).not.toHaveProperty('bleedAdded');
-    expect(t.enhance!.bleed.B?.turns ?? 0).toBe(0);
-  });
-
-  it('특허랑이 출혈은 남은 체력에서 자르기 전의 피해로 센다 — 체력이 바닥인 대상에게도 약해지지 않는다', () => {
-    const s = newGame({ targetScore: 500, winMode: 'recovery' });
-    setLevel(s, 'A', 'tiger', 5);
-    s.teams.A.pendingMultiplier = 3; // 공격 300
-    s.teams.B.hp = 0; // 번영전은 0에서 시작한다
-    toChoice(s);
-    expect(processSkillChoice(s, 'tiger').events[0]).toMatchObject({ bleedAdded: { amount: 150 } });
-  });
-
-  it('출혈 · 지속 회복은 쌓이지 않는다 — 다시 걸면 턴만 더하고 한 턴의 양은 새로 건 값(카드 수치의 50%)', () => {
-    const s = newGame({ targetScore: 2500 });
-    setLevel(s, 'A', 'tiger', 6);
-    toChoice(s);
-    applySkillChoice(s, 'A', 'tiger');
-    expect(s.enhance!.bleed.B).toMatchObject({ turns: 3, amount: 53 });
-    applySkillChoice(s, 'A', 'tiger');
-    expect(s.enhance!.bleed.B).toMatchObject({ turns: 6, amount: 53 });
-    setLevel(s, 'A', 'rabbit', 11);
-    applySkillChoice(s, 'A', 'rabbit');
-    applySkillChoice(s, 'A', 'rabbit');
-    expect(s.enhance!.regen.A).toMatchObject({ turns: 8, amount: 37 });
-    expect(s.enhance!.regen.A).not.toHaveProperty('stack');
-  });
-
-  it('상표토끼 — 지속 회복은 건 차례에는 들지 않고, 내 다음 차례가 끝날 때부터 든다(한 턴의 양 = 즉시 회복의 50%)', () => {
-    const s = newGame({ targetScore: 200 });
-    setLevel(s, 'A', 'rabbit', 3); // +42 · 지속 회복 2턴(턴당 21)
-    toChoice(s);
-    const { events } = processSkillChoice(s, 'rabbit');
-    expect(events[0]).toMatchObject({ myHpDelta: 42, regenAdded: { turns: 2, amount: 21 } });
-    expect(events.find(e => e.type === 'enhanceTick')).toBeUndefined();
-    expect(s.teams.A.hp).toBe(242);
-    expect(s.enhance!.regen.A).toMatchObject({ turns: 2, amount: 21 });
-    toChoice(s);
-    processPass(s); // B
-    expect(s.teams.A.hp).toBe(242);
-    toChoice(s);
-    expect(processPass(s).events.find(e => e.type === 'enhanceTick')).toMatchObject({ team: 'A', kind: 'regen', amount: 21, turnsLeft: 1 });
-    expect(s.teams.A.hp).toBe(263);
-
-    // 이미 걸려 있던 몫은 다시 걸어도 이번 차례 끝에 그대로 든다 — 새로 더한 턴만 다음 차례부터
-    const t = newGame({ targetScore: 200 });
-    t.enhance!.regen.A = { turns: 2, amount: 4 };
-    toChoice(t);
-    processSkillChoice(t, 'rabbit'); // Lv.1 — +25 · 지속 회복 +1턴
-    // 한 턴의 양은 새로 건 값(25의 50% = 13)으로 바뀐다
-    expect(t.teams.A.hp).toBe(200 + 25 + 13);
-    expect(t.enhance!.regen.A.turns).toBe(2);
-  });
-
-  it('지속 회복은 최대 8턴, 출혈은 최대 12턴까지만 쌓인다 — 꽉 차면 턴은 그대로', () => {
-    const s = newGame({ targetScore: 2500 });
-    setLevel(s, 'A', 'tiger', 11);
-    s.enhance!.bleed.B = { turns: 10, amount: 45 };
-    toChoice(s);
-    // 10 + 4 → 12에서 잘린다(더해진 것은 2턴)
-    expect(processSkillChoice(s, 'tiger').events[0]).toMatchObject({ bleedAdded: { turns: 2, amount: 73 } });
-    expect(s.enhance!.bleed.B.turns).toBe(12);
-
-    const u = newGame({ targetScore: 2500 });
-    u.enhance!.regen.A = { turns: 8, amount: 4 };
-    toChoice(u);
-    // 이미 8이면 턴은 더하지 않고 한 턴의 양만 새 값(25의 50%)으로. 내 차례가 끝나며 한 번 들어 7이 남는다
-    expect(processSkillChoice(u, 'rabbit').events[0]).toMatchObject({ regenAdded: { turns: 0, amount: 13 } });
-    expect(u.enhance!.regen.A.turns).toBe(7);
-  });
-
+// 출혈 · 지속 회복을 거는 법, 약화 · 빈틈 · 회복 방해 · 정화 · 쿨타임 줄이기는 skillTreeCombat · skillTreeSupport.test.ts가 잰다
+describe('강화 판 지속 효과', () => {
   it('출혈과 지속 회복이 함께 있으면 출혈이 먼저 — 출혈로 0이 되면 회복 없이 진다', () => {
     const s = newGame({ targetScore: 200 });
     s.enhance!.bleed.A = { turns: 2, amount: 20 };
@@ -635,204 +360,6 @@ describe('강화 판 지속 효과 · 중첩 · 회복 효율 · 정화 · 쿨�
     expect(end.filter(e => e.type === 'enhanceTick')).toHaveLength(1);
     expect(t.phase).toBe('ended');
     expect(t.winner).toBe('B');
-  });
-
-  it('특허랑이 Lv.6+ — 상대의 다음 1턴 동안 회복(기술 · 지속 회복)이 N% 줄고, 그 차례가 끝나면 풀린다', () => {
-    const s = newGame({ targetScore: 500 });
-    setLevel(s, 'A', 'tiger', 8); // −115 · 회복 효율 −30%
-    toChoice(s);
-    expect(processSkillChoice(s, 'tiger').events[0]).toMatchObject({ oppHpDelta: -115, healCutAdded: { pct: 30, turns: 1 } });
-    s.enhance!.bleed.B = { turns: 0, amount: 0 }; // 회복만 보려고 출혈은 걷는다
-    s.enhance!.regen.B = { turns: 2, amount: 20 };
-    setLevel(s, 'B', 'rabbit', 4); // +47 → ×0.7 = 33
-    toChoice(s);
-    const { events } = processSkillChoice(s, 'rabbit');
-    expect(events[0]).toMatchObject({ myHpDelta: 33, healCutUsed: 30 });
-    // 그 차례 끝의 지속 회복도 줄어든다 — 이번에 건 47의 50%(24) × 0.7 = 17
-    expect(events.find(e => e.type === 'enhanceTick')).toMatchObject({ kind: 'regen', amount: 17, healCutUsed: 30 });
-    expect(s.teams.B.hp).toBe(385 + 33 + 17);
-    expect(s.enhance!.healCut.B).toEqual({ turns: 0, pct: 0 });
-
-    // Lv.Max는 −60%(6차 표 — 회복 금지는 상표토끼를 통째로 지워 두지 않는다): +25 → ×0.4 = 10
-    const t = newGame({ targetScore: 2500 });
-    setLevel(t, 'A', 'tiger', 11);
-    toChoice(t);
-    processSkillChoice(t, 'tiger');
-    t.enhance!.bleed.B = { turns: 0, amount: 0 };
-    toChoice(t);
-    expect(processSkillChoice(t, 'rabbit').events[0]).toMatchObject({ myHpDelta: 10, healCutUsed: 60 });
-  });
-
-  it('특허랑이 Lv.Max — 상대의 이로운 효과(지속 회복 · 배율 · 다음 턴 추가 뽑기 · 회피)를 모두 걷는다', () => {
-    const s = newGame({ targetScore: 2500 });
-    setLevel(s, 'A', 'tiger', 11);
-    s.enhance!.regen.B = { turns: 5, amount: 64 };
-    s.enhance!.evade!.B = 20;
-    s.teams.B.pendingMultiplier = 7;
-    s.teams.B.pendingExtraDraws = 12;
-    toChoice(s);
-    // 회피를 굴리는 첫 rng(0.99 → 99%)는 빗나간다
-    const ev = applySkillChoice(s, 'A', 'tiger', undefined, () => 0.99);
-    expect(ev).toMatchObject({ purged: { regenTurns: 5, multiplier: 7, extraDraws: 12 } });
-    expect(s.enhance!.regen.B.turns).toBe(0);
-    expect(s.enhance!.evade!.B).toBe(0);
-    expect(s.teams.B.pendingMultiplier).toBe(1);
-    expect(s.teams.B.pendingExtraDraws).toBe(0);
-
-    const t = newGame({ targetScore: 2500 });
-    setLevel(t, 'A', 'tiger', 10);
-    t.teams.B.pendingMultiplier = 7;
-    toChoice(t);
-    expect(processSkillChoice(t, 'tiger').events[0]).not.toHaveProperty('purged');
-    expect(t.teams.B.pendingMultiplier).toBe(7);
-  });
-
-  it('디자인어 Lv.Max — 내 다음 차례까지 나를 노리는 기술을 20% 확률로 피한다(공격마다 따로 굴린다)', () => {
-    const s = newGame({ targetScore: 200 });
-    setLevel(s, 'A', 'mermaid', 11);
-    toChoice(s);
-    expect(processSkillChoice(s, 'mermaid').events[0]).toMatchObject({ evadeAdded: 20 });
-    expect(s.enhance!.evade!.A).toBe(20);
-    s.enhance!.divisors.B = 1; // 같은 기술의 ÷10은 걷어 두고 회피만 본다
-    s.enhance!.divisorTurns.B = 0;
-    // B 차례 — 0.1(10%)이면 피한다: 피해 · 출혈이 하나도 들지 않는다
-    setLevel(s, 'B', 'tiger', 6);
-    toChoice(s);
-    const dodged = applySkillChoice(s, 'B', 'tiger', undefined, () => 0.1);
-    expect(dodged).toMatchObject({ evaded: true, oppHpDelta: 0 });
-    expect(dodged).not.toHaveProperty('bleedAdded');
-    expect(s.teams.A.hp).toBe(200);
-    expect(s.enhance!.bleed.A.turns).toBe(0);
-    // 다음 공격은 다시 굴린다 — 0.5(50%)면 맞는다
-    s.enhance!.cooldowns.B.tiger = 0;
-    const hit = applySkillChoice(s, 'B', 'tiger', undefined, () => 0.5);
-    expect(hit).not.toHaveProperty('evaded');
-    expect(s.teams.A.hp).toBe(200 - 106);
-    // 디자인어의 배율 나누기도 피한다 — 자기 배율은 그대로 오른다
-    s.teams.A.pendingMultiplier = 12;
-    setLevel(s, 'B', 'mermaid', 8);
-    const div = applySkillChoice(s, 'B', 'mermaid', undefined, () => 0.1);
-    expect(div).toMatchObject({ evaded: true, multiplierAfter: 5 });
-    expect(div).not.toHaveProperty('oppMultiplierCut');
-    expect(s.teams.A.pendingMultiplier).toBe(12);
-    // 내 차례가 다시 오면 회피가 끝난다
-    toChoice(s);
-    processPass(s);
-    expect(s.activeTeam).toBe('A');
-    expect(s.enhance!.evade!.A).toBe(0);
-  });
-
-  it('상표토끼 Lv.6+ — 나에게 걸린 부정한 효과 하나의 남은 턴을 줄이고, Max는 정화한다', () => {
-    const s = newGame({ targetScore: 200 });
-    s.enhance!.bleed.A = { turns: 4, amount: 20 };
-    setLevel(s, 'A', 'rabbit', 7);
-    toChoice(s);
-    const ev = processSkillChoice(s, 'rabbit').events[0];
-    expect(ev).toMatchObject({ cleanse: { kind: 'bleed', before: 4, after: 3 } });
-    // 정화(Lv.7 −1턴)로 3이 되고, 내 차례가 끝나며 한 번 들어 2가 남는다
-    expect(s.enhance!.bleed.A.turns).toBe(2);
-
-    const t = newGame({ targetScore: 2500 });
-    t.enhance!.bleed.A = { turns: 4, amount: 112 };
-    setLevel(t, 'A', 'rabbit', 11);
-    toChoice(t);
-    processSkillChoice(t, 'rabbit');
-    expect(t.enhance!.bleed.A).toMatchObject({ turns: 0, amount: 0 });
-  });
-
-  it('상표토끼의 정화는 걸려 있는 효과 감소도 고를 수 있다(나눗셈은 쓴다고 사라지지 않는다)', () => {
-    const s = newGame({ targetScore: 200 });
-    s.enhance!.divisors.A = 10;
-    s.enhance!.divisorTurns.A = 2;
-    s.enhance!.bleed.A = { turns: 3, amount: 10 };
-    setLevel(s, 'A', 'rabbit', 6); // 53 ÷10 = 5
-    toChoice(s);
-    const ev = applySkillChoice(s, 'A', 'rabbit', undefined, () => 0.99); // [출혈, 효과 감소] 중 뒤쪽
-    expect(ev).toMatchObject({ myHpDelta: 5, divisorUsed: 10, cleanse: { kind: 'divisor', before: 2, after: 1 } });
-    expect(s.enhance!.divisors.A).toBe(10);
-  });
-
-  it('디자인어 Lv.Max — 효과 감소는 상대 차례가 끝나면 사라진다(다시 걸어 3턴까지 쌓으면 그만큼 남는다)', () => {
-    const s = newGame({ targetScore: 200 });
-    setLevel(s, 'A', 'mermaid', 11);
-    s.enhance!.divisors.B = 2;
-    s.enhance!.divisorTurns.B = 1;
-    toChoice(s);
-    expect(processSkillChoice(s, 'mermaid').events[0]).toMatchObject({ oppDivisor: 2, oppDivisorTurns: 2 });
-    for (let i = 0; i < 2; i++) {
-      expect(s.enhance!.divisors.B).toBe(2);
-      toChoice(s); processPass(s); // B 넘김
-      toChoice(s); processPass(s); // A 넘김
-    }
-    expect(s.enhance!.divisors.B).toBe(1);
-    expect(s.enhance!.divisorTurns.B).toBe(0);
-  });
-
-  it('실용신양 Lv.6+ — 다른 카드 중 쿨타임이 걸린 카드의 쿨타임을 줄이고(배율 무관), Max는 두 장을 초기화한다(자기 자신은 빠진다)', () => {
-    const s = newGame({ targetScore: 200 });
-    s.enhance!.cooldowns.A = { sheep: 0, rabbit: 0, mermaid: 0, tiger: 3 };
-    setLevel(s, 'A', 'sheep', 6);
-    s.teams.A.pendingMultiplier = 5;
-    toChoice(s);
-    expect(applySkillChoice(s, 'A', 'sheep', undefined, rng0)).toMatchObject({ cooldownCuts: [{ animal: 'tiger', before: 3, after: 2 }] });
-
-    const u = newGame({ targetScore: 200 });
-    u.enhance!.cooldowns.A = { sheep: 0, rabbit: 0, mermaid: 0, tiger: 4 };
-    setLevel(u, 'A', 'sheep', 10);
-    toChoice(u);
-    expect(applySkillChoice(u, 'A', 'sheep', undefined, rng0)).toMatchObject({ cooldownCuts: [{ animal: 'tiger', before: 4, after: 2 }] });
-
-    const t = newGame({ targetScore: 200 });
-    t.enhance!.cooldowns.A = { sheep: 0, rabbit: 2, mermaid: 4, tiger: 3 };
-    setLevel(t, 'A', 'sheep', 11);
-    toChoice(t);
-    const ev = applySkillChoice(t, 'A', 'sheep', undefined, rng0);
-    expect(ev).toMatchObject({ cooldownCuts: [{ animal: 'rabbit', after: 0 }, { animal: 'mermaid', after: 0 }] });
-    expect(t.enhance!.cooldowns.A).toMatchObject({ rabbit: 0, mermaid: 0, tiger: 3 });
-  });
-
-  it('Lv.Max 별도 배수 — 임계값을 더 채울 때마다 ×1씩, 지금 걸린 배율에 곱한다(×7 × ×3 = ×21, 장수에만)', () => {
-    const s = newGame({ targetScore: 2500 });
-    s.teams.A.exp.sheep = 10 * 12; // Max(100) + 20 → ×3
-    s.teams.A.pendingMultiplier = 7;
-    toChoice(s);
-    const ev = applySkillChoice(s, 'A', 'sheep', undefined, rng0);
-    expect(ev).toMatchObject({ overMultiplier: 3, extraDrawsQueued: 14 * 21, randomExp: { animal: 'sheep', amount: 36 } });
-  });
-
-  it('디자인어의 Lv.Max 별도 배수는 배율에 더해진다(2026-11-17 — 그 전에는 버려졌다)', () => {
-    const s = newGame({ targetScore: 2500 });
-    s.teams.A.exp.mermaid = 20 * 11; // ×2
-    toChoice(s);
-    expect(processSkillChoice(s, 'mermaid').events[0]).toMatchObject({ multiplierAfter: 8 + 2, overMultiplier: 2 });
-    // 걸린 배율 1000 + 겹치기 8 + 별도 배수 1000
-    expect(enhanceMermaidAfter(1000, 11, 1000)).toBe(2008);
-    expect(enhanceMermaidAfter(1000, 11)).toBe(1008);
-  });
-
-  it('Lv.Max 별도 배수는 그 카드를 쓰면 ×1로 돌아간다 — 다음 배수까지 쌓던 나머지는 남는다', () => {
-    const s = newGame({ targetScore: 2500 });
-    s.teams.A.exp.sheep = 10 * 13 + 7; // Max(100) + 37 → ×4, 나머지 7
-    toChoice(s);
-    // 효과에는 ×4가 그대로 곱해지고, 그 뒤 (4 − 1) × 10 = 30을 깎는다(무작위 경험치는 디자인어에게)
-    expect(applySkillChoice(s, 'A', 'sheep', undefined, () => 0.6)).toMatchObject({ overMultiplier: 4, extraDrawsQueued: 14 * 4, expSpent: 30 });
-    // + 쓴 카드 경험치 1(ENHANCE_USE_EXP)
-    expect(s.teams.A.exp.sheep).toBe(108);
-    expect(expProgressFor(true, 'sheep', s.teams.A.exp.sheep)).toMatchObject({ level: 11, over: 1, inLevel: 8 });
-
-    // 실용신양이 자기 자신에게 경험치를 더했으면 그 몫은 남는다(깎는 것은 쓰기 전의 배수 몫뿐)
-    const t = newGame({ targetScore: 2500 });
-    t.teams.A.exp.sheep = 137;
-    toChoice(t);
-    applySkillChoice(t, 'A', 'sheep', undefined, rng0); // 무작위 경험치 12 × 3이 실용신양에게
-    expect(t.teams.A.exp.sheep).toBe(137 - 30 + 36 + ENHANCE_USE_EXP.sheep);
-
-    // Max가 아니면 깎을 것이 없다
-    const v = newGame();
-    setLevel(v, 'A', 'tiger', 10);
-    toChoice(v);
-    expect(applySkillChoice(v, 'A', 'tiger')).toMatchObject({ expSpent: 0 });
-    expect(v.teams.A.exp.tiger).toBe(20 * 9 + ENHANCE_USE_EXP.tiger); // 쓴 카드 경험치만 붙는다
   });
 });
 
@@ -867,11 +394,11 @@ describe('강화 판 한계', () => {
     expect(bd && bd.type === 'bonusDraws' && bd.count).toBeLessThan(60);
   });
 
-  it('목표 점수 상한 — 시작 체력 5만(화면의 목표 점수 = 승리선 10만) · 방과 엔진이 같은 범위로 자른다', () => {
+  it('체력은 고르지 않는다 — 방은 무엇을 보내도 900(팀전 600), 엔진을 곧장 부르면 상한 5만까지', () => {
     expect(SETTINGS_LIMITS.targetScore.max).toBe(50000);
     expect(ENHANCE_TARGET_SCORE_MAX).toBe(50000);
-    expect(clampEnhanceSettings({ targetScore: 2000 }).targetScore).toBe(2000);
-    expect(clampEnhanceSettings({ targetScore: 1e12 }).targetScore).toBe(50000);
+    expect(clampEnhanceSettings({ targetScore: 2000 }).targetScore).toBe(900);
+    expect(clampEnhanceSettings({ targetScore: 1e12 }, true).targetScore).toBe(600);
     const s = initEnhanceGame(['나'], ['CPU'], rng0, { ...ENHANCE_SETTINGS, targetScore: 99999 });
     expect(s.settings.targetScore).toBe(50000);
     expect(s.teams.A.hp).toBe(50000);
@@ -1009,9 +536,9 @@ describe('강화 판 한 차례 여러 장', () => {
     s.skillsPerTurn = 2;
     const hp = s.teams.A.hp;
     toChoice(s);
-    processSkillChoice(s, 'mermaid'); // Lv.1 ×2
-    processSkillChoice(s, 'rabbit');  // Lv.1 +25 ×2
-    expect(s.teams.A.hp).toBe(hp + 50);
+    processSkillChoice(s, 'mermaid'); // +40%
+    processSkillChoice(s, 'rabbit');  // +50 × 1.4
+    expect(s.teams.A.hp).toBe(hp + 70);
     expect(s.activeTeam).toBe('B');
   });
 
@@ -1111,13 +638,13 @@ describe('방 — 카드 강화 혼자 놀기', () => {
     expect(s.enhance).toBeDefined();
     expect(s.memberIds).toEqual({ A: ['me'], B: ['CPU'] });
     expect(s.teamNames.A).toBe('민트팀');
-    expect(s.settings.targetScore).toBe(1600); // 2026-11-08 — 판 길이 평균 15~17턴
+    expect(s.settings.targetScore).toBe(900); // 고르지 않는다(스킬 트리 — 2026-12-31)
     expect(s.settings.festivalTurn).toBe(3); // 도토리 축제(카드 고르기) 3 · 7 · 11 …턴(2026-11-07)
     expect(s.settings.drawGrowthTurns).toBe(1);
     expect(s.settings.festivalDrawIncreaseInterval).toBe(4);
     expect(s.settings.skillGrowthTurns).toBe(12);
     expect(s.settings.skillGrowthMax).toBe(2);
-    expect(s.teams.A.hp).toBe(1600);
+    expect(s.teams.A.hp).toBe(900);
     expect(s.settings.drawTimeSec).toBe(15);
     expect(s.pauseUnlimited).toBe(true);
   });
@@ -1142,7 +669,7 @@ describe('방 — 카드 강화 혼자 놀기', () => {
   it('한 차례 2장 — 컴퓨터도 기술을 연달아 두 번 쓴다(쓸 카드가 남아 있으면)', () => {
     const ws = fakeSocket();
     const room = new Room('ENH3', () => {});
-    room.addSoloPlayer(ws as never, 'me', '나', undefined, { ...ENHANCE_SETTINGS }, true);
+    room.addSoloPlayer(ws as never, 'me', '나', undefined, { ...ENHANCE_SETTINGS, cardUnlock: 'start' }, true);
     room.startSoloGame();
     const st = (room as unknown as { state: GameState }).state;
     st.skillsPerTurn = 2;
@@ -1199,9 +726,9 @@ describe('후공 보상 (secondComp)', () => {
     expect(expOf(s, c)).toEqual({ sheep: 5, rabbit: 5, mermaid: 8, tiger: 8 });
   });
 
-  it('잘못된 값은 끔으로 — 강화 판 기본값은 강', () => {
+  it('잘못된 값은 끔으로 — 강화 판 기본값은 약', () => {
     expect(clampSettings({ secondComp: 'max' as never }).secondComp).toBe('off');
-    expect(clampEnhanceSettings(undefined).secondComp).toBe('strong');
+    expect(clampEnhanceSettings(undefined).secondComp).toBe('weak');
   });
 });
 

@@ -11,7 +11,7 @@
  */
 import { processAcornPick, processPass, processPlayerAction, processSkillChoice } from '../engine/gameEngine';
 import { acornOfferOpen, autoPickAcorns } from '../engine/acorn';
-import { eligibleAnimals, levelOf } from '../engine/skills';
+import { eligibleAnimals } from '../engine/skills';
 import { pickComputerSkill, pickEasySkill, pickEnhanceComputerSkill, pickIndividualSkill } from '../computerSkills';
 import { PLACES, alliesOf, opponentsOf, squadOf, targetSpec } from 'shared';
 import type { Animal, BotLevel, GameState, Place, SideId, Team } from 'shared';
@@ -56,7 +56,7 @@ export function candidatesOf(state: GameState, side: SideId): BotDecision[] {
     const skills: BotDecision[] = [];
     for (const animal of eligibleAnimals(state, side)) {
       // 대상(상대) × 받는 아군(강화전 팀전 — 나 포함)마다 후보 하나
-      const spec = targetSpec(state, animal, levelOf(state, side, animal));
+      const spec = targetSpec(state, animal, side);
       const targets: (SideId | undefined)[] = spec.enemy ? opponentsOf(state, side) : [undefined];
       const allies: (SideId | undefined)[] = spec.ally ? alliesOf(state, side) : [undefined];
       for (const target of targets) {
@@ -88,8 +88,8 @@ function sameDecision(a: BotDecision, b: BotDecision): boolean {
 export function applyDecision(state: GameState, side: SideId, d: BotDecision, rng: () => number): void {
   switch (d.kind) {
     case 'place': processPlayerAction(state, d.place, rng); break;
-    case 'skill': processSkillChoice(state, d.animal, d.target, d.ally); break;
-    case 'pass': processPass(state); break;
+    case 'skill': processSkillChoice(state, d.animal, d.target, d.ally, rng); break;
+    case 'pass': processPass(state, false, rng); break;
     case 'acorn': processAcornPick(state, side, d.id, rng); break;
   }
 }
@@ -134,7 +134,7 @@ function playoutStep(state: GameState, rng: () => number): void {
   if (acornOfferOpen(state)) { autoPickAcorns(state, rng); return; }
   const side = state.pendingChoice ?? state.activeTeam;
   const d = heuristicDecision(state, side, rng);
-  if (d === null) { processPass(state); return; }
+  if (d === null) { processPass(state, false, rng); return; }
   applyDecision(state, side, d, rng);
 }
 

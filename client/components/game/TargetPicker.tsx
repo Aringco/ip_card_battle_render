@@ -15,7 +15,7 @@ import { AcornSummaryTip } from './acorn/AcornSummaryTip';
 import { TipHpLine } from './TipHpLine';
 import { TurnTimer } from './TurnTimer';
 
-/** 상대를 고르는 기술은 특허랑이(언제나)와 디자인어(개인전 강화 방 Lv.6+), 아군을 고르는 것은 강화전 팀전의 나머지 셋(shared의 targetSpec) */
+/** 상대를 고르는 기술은 특허랑이(언제나)와 상대에게 거는 능력을 고른 디자인어, 아군을 고르는 것은 강화전 팀전의 나머지 셋(shared의 targetSpec) */
 const TEXT: Record<string, { aria: string; title: string; sub: string }> = {
   'ally:sheep': { aria: '실용신양을 받을 우리 팀 고르기', title: '누가 더 뽑을까요?', sub: '🐑 실용신양이 다음 차례의 추가 뽑기를 줘요' },
   'ally:rabbit': { aria: '상표토끼를 받을 우리 팀 고르기', title: '누구를 회복할까요?', sub: '🐰 상표토끼가 체력과 보호막을 채워요' },
@@ -112,7 +112,7 @@ function useSkillLift(
 }
 
 /**
- * 개인전 — 상대를 고르는 기술(특허랑이 · 강화 방 Lv.6+ 디자인어)의 대상 고르기(docs/OPPONENT_CARDS_ROADMAP.md R6~R10 · 2026-11-29 다시 짬).
+ * 개인전 — 상대를 고르는 기술(특허랑이 · 상대에게 거는 능력을 고른 디자인어)의 대상 고르기(docs/OPPONENT_CARDS_ROADMAP.md R6~R10 · 2026-11-29 다시 짬).
  *
  * - 화면이 어두워지고(검정 0.6) 상대 정보 카드가 **한 줄로, 도토리 카드 여러 장처럼 반쯤 겹쳐** 놓인다(네 장 폭 안 — 펼치기와 같은 식).
  *   카드는 판의 정보 카드와 같다(SelfPanel — PC는 내 정보 카드 크기, 모바일은 화면 높이에 맞춘 같은 비율).

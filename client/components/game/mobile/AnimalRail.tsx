@@ -138,7 +138,6 @@ function RailIcon({
         <img className="m-icon-face" src={`/howto/face_${animal}.webp`} alt="" draggable={false} data-lv0={s.level === 0 || undefined} />
         <span className="m-icon-lv tabular-nums">{s.levelLabel}</span>
         {s.sticker && <span className="m-icon-sticker tabular-nums">{s.sticker}</span>}
-        {s.isMax && s.over > 1 && <span className="m-icon-over tabular-nums">×{s.over}</span>}
         {levelUp > 0 && (
           <span key={levelUp} className="m-icon-levelup" aria-hidden>
             Lv UP!

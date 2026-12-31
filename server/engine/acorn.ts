@@ -7,7 +7,9 @@ import {
   acornSideOf,
   acornBleedTaken,
   acornStatsOf,
+  attackDefense,
   cloneEnhanceStatus,
+  defendHit,
   drawAcornOptions,
   emptyAcornSide,
   enhanceShieldAfterCut,
@@ -19,7 +21,7 @@ import {
   capHeal,
   hpCapOf,
 } from 'shared';
-import type { AcornGains, AcornRescue, Animal, BadStatus, GameEvent, GameState, SideId } from 'shared';
+import type { AcornGains, AcornRescue, Animal, AttackDefense, BadStatus, GameEvent, GameState, SideId } from 'shared';
 import type { RNG } from './places';
 import { cleanseOne as cleanseStatus, healSide, hpSnapshot } from './enhance/status';
 import { applySquadEffect, squadOffer, squadReroll } from './squadCards';
@@ -266,7 +268,7 @@ export function addShield(state: GameState, side: SideId, amount: number): numbe
 }
 
 /** 피해를 받은 뒤 — 0이면 쓰러짐 방지, 아니면 시작 체력 30% 이하에서 위기 회복(판에 1회씩) */
-function rescueAfterDamage(state: GameState, side: SideId): AcornRescue[] {
+export function rescueAfterDamage(state: GameState, side: SideId): AcornRescue[] {
   const a = acornSideOf(state, side);
   const team = state.teams[side];
   if (!a) return [];
@@ -285,59 +287,63 @@ function rescueAfterDamage(state: GameState, side: SideId): AcornRescue[] {
   return [];
 }
 
+/** 공격 하나를 연다 — 대상의 방어를 한 번 정하고, 쓰인 "매 턴 처음 받는 공격 −%" · "다음 공격 −%"를 지운다. 이 값을 타마다 acornHit에 넘긴다 */
+export function openAttack(state: GameState, attacker: SideId, victim: SideId): AttackDefense {
+  const def = attackDefense(state, attacker, victim);
+  const va = acornSideOf(state, victim);
+  if (va) {
+    if (acornStatsOf(va).guardFirst > 0) va.firstHitTurn = state.turn;
+    va.ward = 0;
+  }
+  return def;
+}
+
 /**
- * 특허랑이 공격 하나를 대상에게 넣는다 — 대상의 피해 감소(공격자의 관통만큼 덜어 냄) → "다음 공격 −%" → 보호막(공격자의 보호막 무시만큼은 그대로 통과)
- * → 체력(가진 만큼만) → 쓰러짐 방지 · 위기 회복 → 반사. raw는 공격자의 도토리 % · 추가 발동까지 얹은 값이다.
+ * 할퀴기 **한 타**를 대상에게 넣는다 — 피해 감소 · 불가침 · 보호막(shared의 defendHit) → 체력(가진 만큼만) → 쓰러짐 방지 · 위기 회복 → 반사.
+ * raw는 공격자의 도토리 % · 추가 발동 · 치명까지 든 값, def는 이 공격을 열 때(openAttack) 받은 값이다.
  */
-export function acornHit(state: GameState, attacker: SideId, victim: SideId, raw: number, rng: RNG): {
-  dealt: number; landed: number; absorbed: number; wardUsed: number; reflected: number; rescue: AcornRescue[];
+export function acornHit(state: GameState, attacker: SideId, victim: SideId, raw: number, def: AttackDefense, rng: RNG): {
+  dealt: number; landed: number; absorbed: number; reflected: number; rescue: AcornRescue[];
 } {
   const enh = state.enhance!;
   const foe = state.teams[victim];
   const va = acornSideOf(state, victim);
   const vs = acornStatsOf(va);
-  const as = acornStatsOf(acornSideOf(state, attacker));
-  let dmg = raw;
 
-  let guard = vs.guard + (va && va.firstHitTurn !== state.turn ? vs.guardFirst : 0) + (foe.hp <= acornHpPct(state, 30) ? vs.guardLow : 0);
-  if (va && vs.guardFirst > 0) va.firstHitTurn = state.turn;
-  guard = Math.min(ACORN_CAPS.guard, guard) * (1 - Math.min(100, as.pierce) / 100);
-  dmg = Math.round(dmg * (1 - guard / 100));
-
-  let wardUsed = 0;
-  if (va && va.ward > 0) {
-    wardUsed = va.ward;
-    dmg = Math.round(dmg * (1 - va.ward / 100));
-    va.ward = 0;
-  }
-
-  let absorbed = 0;
   const shield = enh.shield?.[victim] ?? 0;
-  if (shield > 0 && dmg > 0) {
-    absorbed = Math.min(shield, Math.round(dmg * (1 - Math.min(100, as.shieldPierce) / 100)));
-    enh.shield![victim] = shield - absorbed;
-    dmg -= absorbed;
-  }
-
-  // 보호막을 지나 체력으로 간 피해(남은 체력에서 자르기 전) — 특허랑이 출혈의 기준(2026-11-28)
-  const landed = dmg;
-  const dealt = Math.min(dmg, Math.max(0, foe.hp));
+  // landed = 보호막을 지나 체력으로 간 피해(남은 체력에서 자르기 전) — 출혈의 기준(2026-11-28)
+  const { absorbed, landed } = defendHit(def, raw, shield);
+  if (absorbed > 0) enh.shield![victim] = shield - absorbed;
+  const dealt = Math.min(landed, Math.max(0, foe.hp));
   foe.hp -= dealt;
+  // 피해 흡수 — 다음 그 편의 차례가 시작될 때 되돌린다
+  const shelter = enh.shelter[victim];
+  if (shelter && shelter.absorb > 0) shelter.taken += dealt;
   const rescue = rescueAfterDamage(state, victim);
 
   let reflected = 0;
   if (va && vs.reflectPct > 0 && va.reflectTurn !== state.turn && dealt + absorbed > 0 && rng() * 100 < Math.min(ACORN_CAPS.proc, vs.reflectPct)) {
     va.reflectTurn = state.turn;
-    const me = state.teams[attacker];
-    reflected = Math.min(Math.round(((dealt + absorbed) * vs.reflectAmt) / 100), Math.max(0, me.hp));
-    me.hp -= reflected;
-    rescue.push(...rescueAfterDamage(state, attacker));
+    const back = strikeBack(state, attacker, ((dealt + absorbed) * vs.reflectAmt) / 100);
+    reflected = back.lost;
+    rescue.push(...back.rescue);
   }
-  return { dealt, landed, absorbed, wardUsed, reflected, rescue };
+  return { dealt, landed, absorbed, reflected, rescue };
 }
 
-/** 출혈 한 번 — 출혈 무효 → 받는 출혈 감소 → 체력(보호막은 막지 못한다) → 쓰러짐 방지 · 위기 회복 */
-export function acornBleed(state: GameState, side: SideId, amount: number): {
+/** 되돌아온 피해(반사 · 가시) — 보호막 · 피해 감소를 거치지 않고 체력에서 곧바로 빠지고, 다시 되돌아가지 않는다 */
+export function strikeBack(state: GameState, side: SideId, amount: number): { lost: number; rescue: AcornRescue[] } {
+  const me = state.teams[side];
+  const lost = Math.min(Math.round(amount), Math.max(0, me.hp));
+  me.hp -= lost;
+  return { lost, rescue: rescueAfterDamage(state, side) };
+}
+
+/**
+ * 출혈 한 번 — 출혈 무효 → 받는 출혈 감소 → 체력(보호막은 막지 못한다 — 2026-11-07) → 쓰러짐 방지 · 위기 회복.
+ * 출혈 폭발처럼 받는 출혈 감소까지 이미 든 값이면 taken으로 넘긴다(두 번 줄이지 않게).
+ */
+export function acornBleed(state: GameState, side: SideId, amount: number, taken = acornBleedTaken(state, side, amount)): {
   lost: number; absorbed: number; blocked: boolean; rescue: AcornRescue[];
 } {
   const team = state.teams[side];
@@ -346,12 +352,9 @@ export function acornBleed(state: GameState, side: SideId, amount: number): {
     a.bleedBlock -= 1;
     return { lost: 0, absorbed: 0, blocked: true, rescue: [] };
   }
-  // 보호막은 출혈을 막지 못한다(2026-11-07) — 출혈은 곧바로 체력을 깎는다
-  const dmg = acornBleedTaken(state, side, amount);
-  const absorbed = 0;
-  const lost = Math.min(dmg, Math.max(0, team.hp));
+  const lost = Math.min(taken, Math.max(0, team.hp));
   team.hp -= lost;
-  return { lost, absorbed, blocked: false, rescue: rescueAfterDamage(state, side) };
+  return { lost, absorbed: 0, blocked: false, rescue: rescueAfterDamage(state, side) };
 }
 
 /** 추가 발동(턴당 1회) — 굴려서 걸리면 더할 양, 아니면 0 */

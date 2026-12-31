@@ -2,8 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { Animal, ClientGameState, SideId } from 'shared';
-import { ANIMALS, ENHANCE_MAX_LEVEL, expProgressFor } from 'shared';
-import { cooldownOf, cooldownShownOf } from '@/lib/skills';
+import { ANIMALS, enhanceMaxLevel, expProgressFor } from 'shared';
+import { ampText, cooldownOf, cooldownShownOf } from '@/lib/skills';
 import { SkillTooltip } from './SkillChoiceBar';
 import { clearGameTimeout, gameTimeout } from '@/lib/gameClock';
 
@@ -40,11 +40,11 @@ function AnimalTable({
   // 분자는 "이번 레벨 안에서 쌓은 만큼"만 보여준다 — 누적 총량을 그대로 쓰면 레벨이
   // 오른 뒤에도 분모를 넘는 값(예: 18/10)이 찍혀 레벨이 오히려 먼저 오른 것처럼
   // 헷갈렸다. 레벨업 직후에는 항상 0으로 시작한다.
-  // 카드 강화 판은 Lv.Max(11)에서 레벨이 멈추지만 막대는 계속 찬다 — 한 번 채울 때마다 별도 배수가 ×1씩 오른다(over).
+  // 카드 강화 판은 Max에서 레벨이 멈추지만 막대는 계속 찬다 — 한 번 채울 때마다 토큰이 하나 생긴다.
   const enhance = !!gameState.enhance;
-  const { level, inLevel: expInLevel, need, over } = expProgressFor(enhance, animal, exp);
-  const isMax = enhance && level >= ENHANCE_MAX_LEVEL;
-  const progressPct = need === null ? 100 : (expInLevel / need) * 100;
+  const { level, inLevel: expInLevel, need } = expProgressFor(enhance, animal, exp);
+  const isMax = enhance && level >= enhanceMaxLevel(animal);
+  const progressPct = (expInLevel / need) * 100;
   const multiplier = gameState.teams[team].pendingMultiplier;
   const extraDraws = gameState.teams[team].pendingExtraDraws;
   // 카드 강화 — 쿨타임 중인 카드는 얼굴을 흑백으로(모바일 AnimalRail의 data-cooling과 같다). 남은 턴은 얼굴 위 작은 숫자
@@ -89,15 +89,11 @@ function AnimalTable({
   const levelBadge = (
     <div className="exp-row-lv self-stretch shrink-0 flex flex-col items-center justify-center gap-0 bg-jungle-100 rounded-md">
       {/* 카드 강화의 마지막 단계는 숫자 대신 "Max" — 숫자와 거의 같은 크기로 쓴다(2026-10-30 요청 — 예전에는 칸 폭이 걱정돼
-          0.55em으로 줄였더니 너무 작았다). 별도 배수(×N)는 그 **아래** 한 줄에 따로 쓴다 — 예전에는 "Max"를 작은 머리글로 밀어내고
-          ×N이 숫자 자리를 차지했다. */}
+          0.55em으로 줄였더니 너무 작았다). */}
       <span className="exp-row-lv-cap font-bold text-jungle-500 leading-none">Lv.</span>
       <span className={`exp-row-lv-num font-black leading-none tabular-nums text-jungle-700 ${isMax ? 'exp-row-lv-max' : ''}`}>
         {isMax ? 'Max' : level}
       </span>
-      {isMax && over > 1 && (
-        <span className="exp-row-lv-over font-black leading-none tabular-nums text-orange-500">×{over}</span>
-      )}
     </div>
   );
 
@@ -108,7 +104,7 @@ function AnimalTable({
     <div data-team-score-row={anchor ? `${team}:${animal}` : undefined} className="relative flex-1 min-h-0">
       {animal === 'mermaid' && multiplier > 1 && (
         <span className={`mermaid-multiplier-sticker ${isTeamB ? 'sticker-flip-right' : ''}`}>
-          ×{multiplier}
+          {ampText(enhance, multiplier)}
         </span>
       )}
       {animal === 'sheep' && extraDraws > 0 && (

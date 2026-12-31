@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import type { ClientGameState, SideId } from 'shared';
 import { losesAtZero, startHpOf, winsByReach } from 'shared';
+import { statusMarksOf } from '@/lib/statusMarks';
 import type { AnimationState } from '@/hooks/useAnimationQueue';
 import { hpForecastOf, hpForecastText } from '@/lib/hpForecast';
 import { isFinished } from '@/lib/individual';
@@ -57,14 +58,10 @@ export function MobileHpBar({
   const recoil = animState.tigerRecoil?.attackerTeam === team;
   const pressure = animState.rabbitPressure?.targetTeam === team;
 
-  // 카드 강화의 그 밖의 상태(효과 감소 · 회복 효율 감소 · 회피) — 걸려 있을 때만 막대 안쪽 끝 위에 작게 띄운다.
+  // 카드 강화의 그 밖의 상태(약화 · 빈틈 · 회복 효율 감소 …) — 걸려 있을 때만 막대 안쪽 끝 위에 작게 띄운다.
   // 출혈 · 지속 회복은 가운데 묶음(MobileDotHub)이 늘 보여 준다.
   const enh = gameState.enhance;
-  const divisor = enh?.divisors?.[team] ?? 1;
-  const healCut = (enh?.healCut?.[team]?.turns ?? 0) > 0 ? enh!.healCut[team].pct : 0;
-  const shieldCut = (enh?.shieldCut?.[team]?.turns ?? 0) > 0 ? enh!.shieldCut![team].pct : 0;
-  const evade = enh?.evade?.[team] ?? 0;
-  const hasExtra = divisor > 1 || healCut > 0 || shieldCut > 0 || evade > 0;
+  const marks = statusMarksOf(gameState, team);
   const bleeding = (enh?.bleed?.[team]?.turns ?? 0) > 0;
   const healing = (enh?.regen?.[team]?.turns ?? 0) > 0;
   // 가운데(막대의 안쪽 끝)에서 바깥으로 — 왼쪽 막대는 오른쪽 → 왼쪽, 오른쪽 막대는 왼쪽 → 오른쪽
@@ -173,31 +170,14 @@ export function MobileHpBar({
       {enh?.acorn && <ShieldGauge gameState={gameState} side={team} dir={side === 'left' ? 'h-left' : 'h-right'} forceZero={hp <= 0 && losesAtZero(gameState)} />}
       {/* 도토리 카드 배지는 막대 위에 그리지 않는다(2026-11-28 요청) — 모바일은 아래 줄 양 끝의 도토리 버튼, PC는 도토리 카드 더미가 보인다.
           얻기 연출의 빛도 그 버튼 · 더미로 날아간다(여기 다시 그리면 빛이 막대로 날아간다) */}
-      {hasExtra && (
+      {marks.length > 0 && (
         <span className="m-hp-extra">
-          {divisor > 1 && (
-            <span className="hp-status hp-status-divide" title={`효과 감소 ÷${divisor}`}>
-              <span className="hp-status-icon" aria-hidden>÷{divisor}</span>
+          {marks.map(m => (
+            <span key={m.key} className={`hp-status hp-status-divide is-${m.key}`} title={m.title}>
+              <span className="hp-status-icon" aria-hidden>{m.icon}</span>
+              <b className="tabular-nums">{m.value}</b>
             </span>
-          )}
-          {healCut > 0 && (
-            <span className="hp-status hp-status-healcut" title={`회복 효율 −${healCut}%`}>
-              <span className="hp-status-icon" aria-hidden />
-              <b className="tabular-nums">{healCut >= 100 ? '✕' : `-${healCut}%`}</b>
-            </span>
-          )}
-          {shieldCut > 0 && (
-            <span className="hp-status hp-status-shieldcut" title={`보호막 획득 −${shieldCut}%`}>
-              <span className="hp-status-icon" aria-hidden />
-              <b className="tabular-nums">-{shieldCut}%</b>
-            </span>
-          )}
-          {evade > 0 && (
-            <span className="hp-status hp-status-evade" title={`기술 회피 ${evade}%`}>
-              <span className="hp-status-icon" aria-hidden />
-              <b className="tabular-nums">{evade}%</b>
-            </span>
-          )}
+          ))}
         </span>
       )}
     </div>

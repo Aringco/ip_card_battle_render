@@ -1,7 +1,7 @@
 'use client';
 
 import type { ClientGameState, SideId } from 'shared';
-import type { TargetPreview } from '@/lib/skills';
+import { ampText, type TargetPreview } from '@/lib/skills';
 import { finishLabel, finishTone, sideColor, sideName } from '@/lib/individual';
 import { PinIcon } from './PinIcon';
 import { TargetInfo } from './TargetInfo';
@@ -41,7 +41,7 @@ export function TargetPreviewTag({ gameState, side, preview }: { gameState: Clie
         <span className="tabular-nums">추가 뽑기 <b>+{preview.draws}장</b></span>
       ) : preview.multBefore !== undefined ? (
         <span className="tabular-nums">
-          배율 ×{preview.multBefore} → <b>×{preview.multAfter}</b>
+          {gameState.enhance ? '증폭' : '배율'} {ampText(!!gameState.enhance, preview.multBefore)} → <b>{ampText(!!gameState.enhance, preview.multAfter ?? 1)}</b>
         </span>
       ) : (
         <span className="tabular-nums">

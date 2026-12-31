@@ -1,29 +1,6 @@
 // 행동 관련 표시용 상수·문구 — SkillChoiceBar와 ScorePanel(호버 툴팁)이 함께 사용한다.
-import type { Animal } from 'shared';
-import {
-  ENHANCE_BLEED_MAX_TURNS,
-  ENHANCE_DIVISOR_MAX_TURNS,
-  ENHANCE_MERMAID_STACK,
-  ENHANCE_MERMAID_STACK_MULTIPLY_FROM,
-  ENHANCE_REGEN_MAX_TURNS,
-  enhanceCooldown,
-  enhanceDotTick,
-  enhanceMermaidDivide,
-  enhanceMermaidDivideTurns,
-  enhanceMermaidEvadePct,
-  enhanceMermaidOppDivide,
-  enhanceRabbitCleanse,
-  enhanceRabbitRegenTurns,
-  enhanceRabbitShieldPct,
-  enhanceSheepCooldownCards,
-  enhanceSheepCooldownCut,
-  enhanceSheepExp,
-  enhanceSheepExpStack,
-  enhanceTigerBleedTurns,
-  enhanceTigerHealCut,
-  enhanceTigerPurges,
-  enhanceValue,
-} from 'shared';
+import type { Animal, ClientGameState, SideId, TreeCardId } from 'shared';
+import { TREE_BASE, TREE_SHEEP_EXP, enhanceCooldownOf, strengthOf, treeCard } from 'shared';
 
 export const SKILL_TITLE: Record<Animal, string> = {
   sheep: '실용신양',
@@ -59,108 +36,46 @@ export function describeSkill(animal: Animal, level: number): SkillDescription {
   }
 }
 
+/** 이 카드의 지금 힘 — 증폭 · 도토리 · 약화가 들기 전의 값(처음 값 × 승격 · 기본 강화) */
+function powerOf(gameState: ClientGameState, side: SideId, animal: Animal): string {
+  const k = strengthOf(gameState, side, animal);
+  const v = Math.round(TREE_BASE[animal] * k);
+  switch (animal) {
+    case 'sheep': return `다음 턴 카드 +${v}장, 무작위 경험치 +${Math.round(TREE_SHEEP_EXP * k)}`;
+    case 'rabbit': return `내 체력 +${v}`;
+    case 'mermaid': return `다음 기술 효과 +${v}%`;
+    case 'tiger': return `상대 체력 −${v}`;
+  }
+}
+
+/** 이 카드에서 고른 능력 — "추가 할퀴기 2 · 출혈". 고른 것이 없으면 빈 문자열(기본 능력 증가는 위의 힘에 이미 들어 있어 뺀다) */
+export function treePicksText(gameState: ClientGameState, side: SideId, animal: Animal): string {
+  const picks = gameState.enhance?.tree[side]?.cards[animal].picks ?? {};
+  return (Object.entries(picks) as Array<[TreeCardId, number]>)
+    .filter(([id, rank]) => rank > 0 && !id.endsWith('0'))
+    .map(([id, rank]) => `${treeCard(id).name}${rank > 1 ? ` ${rank}` : ''}`)
+    .join(' · ');
+}
+
+const cooldownText = (cd: number) => (cd === 0 ? '쿨타임 없음' : `쿨타임 ${cd}턴`);
+
 /**
- * 카드 강화 판의 기술 카드 본문 — 이 레벨의 효과(배율 곱하기 전)와 쿨타임. 3줄째가 쿨타임이다(5차 표 — 2026-10-30).
- * 캐치프레이즈는 일반 판과 같다. 줄바꿈은 여기서 정한 그대로 그려진다(SkillChoiceBar — white-space: pre).
- * Lv.6 · Lv.Max부터 붙는 효과는 앞 두 줄에 눌러 담는다 — 카드 높이에 3줄(효과 2 + 쿨타임 1)까지만 들어간다(길면 글자가 작아진다).
+ * 카드 강화 판의 기술 카드 본문 — 지금 힘 · 고른 능력 · 쿨타임. 줄바꿈은 여기서 정한 그대로 그려진다(SkillChoiceBar — white-space: pre),
+ * 줄이 길면 글자가 작아지므로 고른 능력은 앞의 셋까지만 쓴다(모두는 툴팁 · 카드 상세에 있다).
  */
-export function describeEnhanceSkill(animal: Animal, level: number): SkillDescription {
-  const v = enhanceValue(animal, level);
-  const cd = enhanceCooldown(animal, level);
-  const cdLine = cd === 0 ? '쿨타임 없음' : `쿨타임 ${cd}턴`;
-  const base = describeSkill(animal, level);
-  switch (animal) {
-    case 'sheep': {
-      const exp = enhanceSheepExp(level) * enhanceSheepExpStack(level);
-      if (enhanceSheepCooldownCut(level) > 0) {
-        return { ...base, effect: `카드 +${v}장, 무작위 경험치 +${exp},\n무작위 쿨타임 ${cooldownCutText(level)}\n${cdLine}` };
-      }
-      return { ...base, effect: `다음 턴 카드 +${v}장,\n무작위 카드 경험치 +${exp}\n${cdLine}` };
-    }
-    case 'rabbit': {
-      const regen = enhanceRabbitRegenTurns(level);
-      const shield = Math.round((v * enhanceRabbitShieldPct(level)) / 100);
-      if (enhanceRabbitCleanse(level) > 0) {
-        return { ...base, effect: `체력 +${v}, 보호막 +${shield}, 지속 회복 +${regen}턴,\n턴당 +${enhanceDotTick(v)} · 부정 효과 ${cutText(enhanceRabbitCleanse(level), '정화')}\n${cdLine}` };
-      }
-      return { ...base, effect: `즉시 내 체력 +${v}, 보호막 +${shield},\n지속 회복 +${regen}턴(턴당 +${enhanceDotTick(v)})\n${cdLine}` };
-    }
-    case 'mermaid': {
-      const stackText = mermaidStackText(level);
-      // 상대 배율 나누기가 붙는 레벨(Lv.6+)부터 둘째 줄에 상대에게 거는 것을 쓴다 — "곱하기가 시작되는 레벨"과는 따로 본다(6차 표는 곱하는 레벨이 없다)
-      if (enhanceMermaidOppDivide(level) <= 1) return { ...base, effect: `다음 기술의 효과 ×${v}\n(겹쳐 쓰면 ${stackText})\n${cdLine}` };
-      const divide = enhanceMermaidDivide(level);
-      const evade = enhanceMermaidEvadePct(level);
-      if (divide > 1) {
-        return {
-          ...base,
-          effect: `다음 기술 ×${v} (겹치면 ${stackText}), ${oppMultiplierText(level)},\n상대 효과 ÷${divide}(${enhanceMermaidDivideTurns(level)}턴), 회피 ${evade}%\n${cdLine}`,
-        };
-      }
-      return { ...base, effect: `다음 기술 ×${v} (겹치면 ${stackText}),\n${oppMultiplierText(level)}(1턴)\n${cdLine}` };
-    }
-    case 'tiger': {
-      const bleed = enhanceTigerBleedTurns(level);
-      const tick = enhanceDotTick(v);
-      const cut = enhanceTigerHealCut(level);
-      if (enhanceTigerPurges(level)) {
-        return { ...base, effect: `상대 −${v}, 출혈 +${bleed}턴(턴당 −${tick}), ${cut >= 100 ? '회복 금지' : `회복 −${cut}%`},\n상대의 이로운 효과 모두 제거\n${cdLine}` };
-      }
-      if (cut > 0) return { ...base, effect: `상대 −${v}, 출혈 +${bleed}턴(턴당 −${tick}),\n상대 회복 −${cut}%(1턴)\n${cdLine}` };
-      return { ...base, effect: `상대 체력 −${v},\n출혈 +${bleed}턴(턴당 −${tick})\n${cdLine}` };
-    }
-  }
+export function describeEnhanceSkill(gameState: ClientGameState, side: SideId, animal: Animal): SkillDescription {
+  const picks = treePicksText(gameState, side, animal).split(' · ').filter(Boolean);
+  const shown = picks.length > 3 ? `${picks.slice(0, 3).join(' · ')} 외 ${picks.length - 3}` : picks.join(' · ');
+  return {
+    effect: [powerOf(gameState, side, animal), shown, cooldownText(enhanceCooldownOf(gameState, side, animal))].filter(Boolean).join('\n'),
+    catchphrase: describeSkill(animal, 1).catchphrase,
+  };
 }
 
-/** 남은 턴 줄이기 문구 — 표의 Infinity는 "초기화"·"정화" */
-function cutText(turns: number, all: string): string {
-  return Number.isFinite(turns) ? `−${turns}턴` : all;
-}
-
-/** 실용신양의 쿨타임 감소 문구 — "−2턴" · Max "초기화(2장)" */
-function cooldownCutText(level: number): string {
-  const cards = enhanceSheepCooldownCards(level);
-  return `${cutText(enhanceSheepCooldownCut(level), '초기화')}${cards > 1 ? `(${cards}장)` : ''}`;
-}
-
-/** 디자인어를 겹쳐 쓸 때 배율이 커지는 양 — "+N"(더하기) · "×N"(ENHANCE_MERMAID_STACK_MULTIPLY_FROM부터 곱하기) */
-function mermaidStackText(level: number): string {
-  const stack = ENHANCE_MERMAID_STACK[level - 1];
-  return `${level >= ENHANCE_MERMAID_STACK_MULTIPLY_FROM ? '×' : '+'}${stack}`;
-}
-
-/** 디자인어 Lv.6+의 상대 배율 문구 — "상대 배율 ÷N" · Max "상대 배율 제거" */
-function oppMultiplierText(level: number): string {
-  const div = enhanceMermaidOppDivide(level);
-  return Number.isFinite(div) ? `상대 배율 ÷${div}` : '상대 배율 제거';
-}
-
-/** 카드 강화 판의 호버 툴팁 한 줄 */
-export function describeEnhanceSkillShort(animal: Animal, level: number): string {
-  const v = enhanceValue(animal, level);
-  const cd = enhanceCooldown(animal, level);
-  const cdText = cd === 0 ? '' : ` (쿨타임 ${cd}턴)`;
-  switch (animal) {
-    case 'sheep': {
-      const stack = enhanceSheepExpStack(level);
-      const exp = enhanceSheepExp(level) * stack;
-      const cdCut = enhanceSheepCooldownCut(level) > 0 ? `, 다른 카드 쿨타임 ${cooldownCutText(level)}` : '';
-      return `다음 턴에 카드를 ${v}장 더 뽑습니다(배율은 장수에만), 무작위 카드 경험치 +${exp}${stack > 1 ? `(중첩 ×${stack})` : ''}${cdCut}.${cdText}`;
-    }
-    case 'rabbit': {
-      const cleanse = enhanceRabbitCleanse(level);
-      return `체력이 ${v}만큼 오르고, 부가 능력으로 회복량의 ${enhanceRabbitShieldPct(level)}%만큼 보호막이 생깁니다(체력이 가득 차도), 지속 회복 +${enhanceRabbitRegenTurns(level)}턴(턴당 즉시 회복의 50%, 최대 ${ENHANCE_REGEN_MAX_TURNS}턴)${cleanse > 0 ? `, 나에게 걸린 부정한 효과 하나 ${cutText(cleanse, '정화')}` : ''}.${cdText}`;
-    }
-    case 'mermaid': {
-      const divide = enhanceMermaidDivide(level);
-      const evade = enhanceMermaidEvadePct(level);
-      return `다음 기술의 효과가 ${v}배가 됩니다(겹쳐 쓰면 ${mermaidStackText(level)})${enhanceMermaidOppDivide(level) > 1 ? `, ${oppMultiplierText(level)}` : ''}${divide > 1 ? `, 상대 기술 효과 ÷${divide}(${enhanceMermaidDivideTurns(level)}턴, 최대 ${ENHANCE_DIVISOR_MAX_TURNS}턴)` : ''}${evade > 0 ? `, 내 다음 차례까지 상대 기술을 ${evade}% 확률로 회피` : ''}.${cdText}`;
-    }
-    case 'tiger': {
-      const cut = enhanceTigerHealCut(level);
-      return `상대 체력을 ${v}만큼 깎습니다, 출혈 +${enhanceTigerBleedTurns(level)}턴(턴당 체력에 든 피해의 50%, 최대 ${ENHANCE_BLEED_MAX_TURNS}턴)${cut > 0 ? `, 상대 회복 효율 −${cut}%(다음 1턴)` : ''}${enhanceTigerPurges(level) ? ', 상대의 이로운 효과 모두 제거' : ''}.${cdText}`;
-    }
-  }
+/** 카드 강화 판의 한 줄 설명(툴팁 · 카드 상세) — 고른 능력을 모두 쓴다 */
+export function describeEnhanceSkillShort(gameState: ClientGameState, side: SideId, animal: Animal): string {
+  const picks = treePicksText(gameState, side, animal);
+  return `${powerOf(gameState, side, animal)}.${picks ? ` 고른 능력: ${picks}.` : ''} (${cooldownText(enhanceCooldownOf(gameState, side, animal))})`;
 }
 
 // 팀 패널 호버 툴팁용 — 한 줄로 압축한 요약(캐치프레이즈 없이 효과만).

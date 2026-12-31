@@ -3,7 +3,7 @@
 // 양은 서버와 같은 함수로 센다(shared dotDue · acornBleedTaken · regenHeal). ⚠️ **순서**는 서버 tickEnhanceStatus를 따라 적었다 —
 //    출혈이 먼저이고 그것으로 0이 되면 회복은 들지 않는다. 쓰러짐 방지 · 위기 회복은 예상에 넣지 않는다.
 import type { ClientGameState, SideId } from 'shared';
-import { acornBleedTaken, dotDue, losesAtZero, regenHeal } from 'shared';
+import { acornBleedTaken, dotDue, enhanceWorsenOf, losesAtZero, regenHeal } from 'shared';
 
 export interface HpForecast {
   /** 지금 체력(화면상 값) */
@@ -29,7 +29,7 @@ export function hpForecastOf(gameState: ClientGameState, side: SideId): HpForeca
   const shield = 0;
   const bleed = enh.bleed?.[side];
   if (dotDue(bleed)) {
-    const taken = acornBleedTaken(gameState, side, bleed.amount);
+    const taken = acornBleedTaken(gameState, side, Math.round(bleed.amount * enhanceWorsenOf(gameState, side)));
     // 보호막은 출혈을 막지 못한다(서버 acornBleed와 같다)
     bleedAmt = Math.min(taken, Math.max(0, cur));
     cur -= bleedAmt;

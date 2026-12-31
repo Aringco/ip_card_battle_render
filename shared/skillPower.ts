@@ -1,7 +1,7 @@
 import type { Animal, GameState, SideId } from './types';
 import { ACORN_CAPS, acornAttackPct, acornBleedAmount, acornBleedTaken, acornHpPct, acornRegenAmount, acornSideOf, acornSkillFactor, acornStats, squadCardsOf } from './acorn';
 import { squadSkillPct } from './acornSquad';
-import { enhanceCardTier, enhanceLevel, enhanceVulnOf, enhanceWeakOf } from './enhance';
+import { enhanceCardTier, enhanceLevel, enhanceVulnOf, enhanceWeakOf, enhanceWorsenOf } from './enhance';
 import { losesAtZero } from './sides';
 import { TREE, TREE_BASE, TREE_PROMO, TREE_SHEEP_EXP, treeRank, treeStrength } from './skillTree';
 import type { TreeCardId, TreeSide } from './skillTree';
@@ -176,7 +176,7 @@ export function defendHit(def: AttackDefense, raw: number, shield: number): { ab
 export function burstDamageOf(state: S, victim: SideId, burst: number): number {
   const b = state.enhance?.bleed[victim];
   if (!b || b.turns <= 0 || burst <= 0) return 0;
-  return acornBleedTaken(state, victim, Math.round((b.amount * b.turns * burst) / 100));
+  return acornBleedTaken(state, victim, Math.round((b.amount * b.turns * burst * enhanceWorsenOf(state, victim)) / 100));
 }
 
 /** 이 공격이 끝난 뒤의 대상 — 확률(치명 · 광란 · 회피 · 추가 발동 · 쓰러짐 방지 · 반사)은 넣지 않는다. 미리보기 · 끝내는 수 · 봇이 함께 쓴다 */
@@ -283,6 +283,12 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
 /** 증폭을 더한 뒤의 배수(pendingMultiplier — 1 = 없음). 이미 상한보다 높으면(걸작을 가진 아군이 걸어 준 것) 깎지 않는다 */
 export function ampAfter(current: number, addPct: number, capPct: number): number {
   return Math.max(current, Math.min(1 + capPct / 100, round2(current + addPct / 100)));
+}
+/** 상대가 쌓아 둔 증폭에 디자인어가 하는 일 — 훔치기 먼저, 그다음 남은 것을 깎는다(모두 배수의 몫, 0.4 = 40%p) */
+export function struckAmp(current: number, plan: Pick<MermaidPlan, 'steal' | 'cut'>): { stolen: number; cut: number; left: number } {
+  const stolen = round2(((current - 1) * plan.steal) / 100);
+  const cut = round2(((current - 1 - stolen) * plan.cut) / 100);
+  return { stolen, cut, left: round2(current - stolen - cut) };
 }
 /** 증폭을 쓴 뒤 남는 배수 — 겹무늬가 걸려 있으면 절반, 아니면 여운만큼 */
 export function ampLeft(state: S, side: SideId): number {
